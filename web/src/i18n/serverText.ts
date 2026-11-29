@@ -156,6 +156,8 @@ export const partyEventText = byCode<PartyEvent>({
     t("partyEvent.requestMovedDown", { song: params.title }),
   requestPlayNext: ({ params }) =>
     t("partyEvent.requestPlayNext", { song: params.title }),
+  requestSungNow: ({ params }) =>
+    t("partyEvent.requestSungNow", { song: params.title }),
   requestRemoved: ({ params }) =>
     t("partyEvent.requestRemoved", { song: params.title }),
   requestedPlayersChanged: ({ params }) =>

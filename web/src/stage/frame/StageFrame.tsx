@@ -90,8 +90,18 @@ export function StageFrame({
   const head = stage?.party?.head ?? null;
   // The song browser over the head's waiting Line-up, while it holds.
   const [browsingHead, setBrowsingHead] = useState<RequestId | null>(null);
-  const shown = browsedScene(serverScene, stage, browsingHead);
+  // The song browser's + Queue asked to stay when its Request becomes the head.
+  const [staying, setStaying] = useState(false);
+  const shown = browsedScene(serverScene, stage, browsingHead, staying);
   if (shown.browsing !== browsingHead) setBrowsingHead(shown.browsing);
+  // Used once that head is browsed over; a Song or results end it too.
+  if (
+    staying &&
+    (shown.browsing !== null ||
+      (serverScene !== "songBrowser" && serverScene !== "lineUp"))
+  ) {
+    setStaying(false);
+  }
   const { scene, browsing } = shown;
   const rules = SCENE_RULES[scene];
   const [overlay, setOverlay] = useState<OverlayId | null>(null);
@@ -163,6 +173,7 @@ export function StageFrame({
       backToLineUp: () => {
         setBrowsingHead(null);
       },
+      stayOnSongBrowser: setStaying,
       store,
       takeStageBack,
     };

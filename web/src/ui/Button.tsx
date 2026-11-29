@@ -22,7 +22,7 @@ const FILL_CLASSES: Record<ButtonFill, string> = {
 const SIZE_CLASSES = {
   /** About 76 px tall in the reference frame. */
   medium: "min-h-19 px-10 text-3xl font-semibold",
-  /** About 104 px tall with 48 px text: Start, Sing!. */
+  /** About 104 px tall with 48 px text: Start, Sing now. */
   big: "min-h-26 px-20 text-5xl font-bold",
 } as const;
 

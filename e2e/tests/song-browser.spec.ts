@@ -1,10 +1,11 @@
 import { expect, newParty, test } from "../fixtures";
 
 // The song browser (#177): with an empty Queue the Stage rests on the cover
-// carousel; ← and → step the selected Song and Sing! (here Enter on the
-// selected cover) adds it as a Request from the Stage, whose Line-up shows.
+// carousel; ← and → step the selected Song. + Queue (`A`) adds it at the end
+// of the Queue and stays on the song browser; Sing now (here Enter on the
+// selected cover) puts it first, and its Line-up shows.
 
-test("the Stage picks a Song in the carousel and Sing! shows its Line-up", async ({
+test("the Stage queues a Song with + Queue, then sings another now", async ({
   stage,
 }) => {
   await newParty(stage);
@@ -14,7 +15,10 @@ test("the Stage picks a Song in the carousel and Sing! shows its Line-up", async
   const title = () => stage.getByTestId("song-info").getByRole("heading");
 
   await expect(stage.getByTestId("stage-logo")).toHaveText("OpenStar");
-  await expect(stage.getByRole("button", { name: "Sing!" })).toBeVisible();
+  await expect(stage.getByRole("button", { name: "Sing now" })).toBeVisible();
+  await expect(
+    stage.getByRole("button", { name: "Add to the Queue" }),
+  ).toBeVisible();
   await expect(title()).not.toBeEmpty();
   const first = (await title().textContent()) ?? "";
 
@@ -28,6 +32,18 @@ test("the Stage picks a Song in the carousel and Sing! shows its Line-up", async
   await stage.keyboard.press("ArrowRight");
   await expect(title()).toHaveText(picked);
 
+  // + Queue: the first Song queued is the head, but the Stage stays here,
+  // with the Up next banner leading to its Line-up.
+  await stage.keyboard.press("a");
+  await expect(stage.getByTestId("song-queued")).toHaveText("Number 1");
+  await expect(frame).toHaveAttribute("data-scene", "songBrowser");
+  await expect(stage.getByTestId("browse-up-next")).toHaveAccessibleName(
+    `Up next: ${first}. Back to Line-up`,
+  );
+
+  // Sing now goes ahead of it: its Line-up shows at once.
+  await stage.keyboard.press("ArrowRight");
+  await expect(title()).toHaveText(picked);
   // The focus follows the selection a render later; Enter needs it there.
   await expect(stage.getByTestId("carousel-selected")).toBeFocused();
   await stage.keyboard.press("Enter");

@@ -1,7 +1,7 @@
 // What each overlay shows, and the overlay itself: a veil over the whole
 // screen and a cream modal (44 px radius) in the reference frame, or, for a
-// page (Downloads), cream over the whole reference frame. Songs,
-// Queue and People are `../overlays/`. Mics is `mics/MicsScreen.tsx`,
+// page (Downloads), cream over the whole reference frame. Queue and People
+// are `../overlays/`. Mics is `mics/MicsScreen.tsx`,
 // Calibrate mics `calibration/StageCalibration.tsx`, Check A/V sync
 // `avSync/StageAvSync.tsx`, Downloads `../overlays/DownloadsOverlay.tsx` (the
 // Admin area's Downloads section), Options `stageOptions/OptionsScreen.tsx`.
@@ -21,7 +21,6 @@ import { DownloadsOverlay } from "../overlays/DownloadsOverlay";
 import { PeopleOverlay } from "../overlays/PeopleOverlay";
 import { QueueOverlay } from "../overlays/QueueOverlay";
 import { SongDetailOverlay } from "../overlays/SongDetailOverlay";
-import { SongsOverlay } from "../overlays/SongsOverlay";
 import type { OverlayId } from "./overlayIds";
 import { ReferenceBox } from "./ReferenceBox";
 import { StageLayer, useStageFrame } from "./stageFrameContext";
@@ -38,7 +37,6 @@ export interface OverlayDefinition {
 }
 
 export const OVERLAYS: Record<OverlayId, OverlayDefinition> = {
-  songs: { title: "stage.overlay.songs", component: SongsOverlay },
   queue: { title: "stage.overlay.queue", component: QueueOverlay },
   people: { title: "stage.overlay.people", component: PeopleOverlay },
   mics: { title: "stage.overlay.mics", component: MicsScreen },

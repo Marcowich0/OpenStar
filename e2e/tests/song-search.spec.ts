@@ -52,46 +52,6 @@ test("the host searches the Library with / and Esc clears it", async ({
   ).toBeGreaterThan(1);
 });
 
-test("the Duets chip narrows the Songs overlay's carousel too", async ({
-  stage,
-}) => {
-  await newParty(stage);
-  await stage.reload();
-  await expect(stage.getByTestId("carousel-selected")).toBeFocused();
-  await stage.keyboard.press("/");
-  const filters = stage.getByRole("group", { name: "Filters" });
-  await expect(filters.getByRole("button", { name: "Duets" })).toBeVisible();
-  await stage.keyboard.press("ArrowDown");
-  await stage.keyboard.press("ArrowRight");
-  const duets = filters.getByRole("button", { name: "Duets" });
-  await expect(duets).toBeFocused();
-  await stage.keyboard.press("Enter");
-  await expect(duets).toHaveAttribute("aria-pressed", "true");
-  await expect(title(stage)).toHaveText("Two Voices");
-
-  await stage.keyboard.press("s");
-  const songs = stage.getByRole("dialog", { name: "Songs" });
-  await expect(songs.getByTestId("songs-overlay-title")).toHaveText(
-    "Two Voices",
-  );
-  await expect(songs.locator('[data-testid^="carousel-cover-"]')).toHaveCount(
-    1,
-  );
-  // The overlay's `/` opens the same search; Esc clears it there first,
-  // and the Song found stays selected.
-  await songs.getByTestId("carousel-selected").focus();
-  await stage.keyboard.press("Escape");
-  await expect(stage.getByRole("searchbox")).toHaveCount(0);
-  expect(
-    await songs.locator('[data-testid^="carousel-cover-"]').count(),
-  ).toBeGreaterThan(1);
-  await expect(songs.getByTestId("songs-overlay-title")).toHaveText(
-    "Two Voices",
-  );
-  await stage.keyboard.press("Escape");
-  await expect(songs).toHaveCount(0);
-});
-
 test("the host searches with the mouse: the Search button, then a click on a cover", async ({
   stage,
 }) => {
@@ -208,11 +168,11 @@ test("Enter on the best-score chip opens the Song detail, Esc closes it", async 
   await expect(title(stage)).toHaveText("Two Voices");
   await stage.keyboard.press("Escape");
 
-  // ↓ from the cover reaches Sing!, ↑ from there the best-score chip.
+  // ↓ from the cover reaches Sing now, ↑ from there the best-score chip.
   const best = stage.getByRole("button", { name: "Best 9,480 · Sofie" });
   await expect(stage.getByTestId("carousel-selected")).toBeFocused();
   await stage.keyboard.press("ArrowDown");
-  await expect(stage.getByRole("button", { name: "Sing!" })).toBeFocused();
+  await expect(stage.getByRole("button", { name: "Sing now" })).toBeFocused();
   await stage.keyboard.press("ArrowUp");
   await expect(best).toBeFocused();
   await stage.keyboard.press("Enter");

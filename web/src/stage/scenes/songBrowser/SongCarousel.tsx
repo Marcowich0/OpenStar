@@ -2,8 +2,8 @@
 // Song at a time, its neighbours stepping out to each side, wrapping round.
 // ← and → step the selected Song while the focus is on the selected cover
 // (or on another element inside a `[data-carousel-arrows]` region, such as
-// Sing!); a click on a neighbour selects it; Enter or a click on the
-// selected cover picks it. The Songs overlay (#180) reuses it.
+// Sing now and + Queue); a click on a neighbour selects it; Enter or a click
+// on the selected cover picks it (Sing now).
 
 import { useLayoutEffect, useRef } from "react";
 

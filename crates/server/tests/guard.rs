@@ -393,6 +393,7 @@ fn every_client_message() -> Vec<ClientMessage> {
             song_id: SongId(1),
             requested_players: None,
         },
+        ClientMessage::SingNow { song_id: SongId(1) },
         ClientMessage::MoveRequest {
             request_id: RequestId(1),
             to: QueueMove::Next,
@@ -967,6 +968,7 @@ const V1_ACTIONS: &[Action] = {
             needs: Nothing,
             via: &[
                 Ws("addRequest"),
+                Ws("singNow"),
                 Ws("moveRequest"),
                 Ws("setRequestedPlayers"),
                 Ws("removeRequest"),

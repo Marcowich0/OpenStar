@@ -129,6 +129,7 @@ export const wrongParam = byCode<PartyEvent>({
   requestMovedUp: ({ params }) => params.title,
   requestMovedDown: ({ params }) => params.title,
   requestPlayNext: ({ params }) => params.title,
+  requestSungNow: ({ params }) => params.title,
   requestRemoved: ({ params }) => params.title,
   requestedPlayersChanged: ({ params }) => params.title,
   requestDroppedSongGone: ({ params }) => params.title,

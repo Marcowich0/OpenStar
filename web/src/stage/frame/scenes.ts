@@ -53,15 +53,23 @@ export function pickScene(stage: StageState | null): SceneId {
  * song browser (the Line-up's ◀ Song browser, or `H`). It holds only while
  * the server's scene is still that same head's Line-up. A Song that starts,
  * its results, Stage moved here, an empty Queue or a different head (a
- * Request removed, skipped or played next) all end it, so a Stage left on
- * the song browser comes back to the Line-up the Phones are filling.
+ * Request removed, skipped, played next or sung now) all end it, so a Stage
+ * left on the song browser comes back to the Line-up the Phones are filling.
+ *
+ * `staying` is the song browser's + Queue with an empty Queue: the Request
+ * it adds becomes the head, and the Stage stays on the song browser over
+ * that head's Line-up instead of opening it.
  */
 export function browsedScene(
   scene: SceneId,
   stage: StageState | null,
   browsing: RequestId | null,
+  staying = false,
 ): { scene: SceneId; browsing: RequestId | null } {
-  const holds =
-    browsing !== null && scene === "lineUp" && stage?.party?.head === browsing;
+  const head = stage?.party?.head ?? null;
+  if (staying && scene === "lineUp" && head !== null) {
+    return { scene: "songBrowser", browsing: head };
+  }
+  const holds = browsing !== null && scene === "lineUp" && head === browsing;
   return holds ? { scene: "songBrowser", browsing } : { scene, browsing: null };
 }

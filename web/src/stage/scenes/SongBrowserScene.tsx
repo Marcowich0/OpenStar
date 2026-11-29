@@ -1,12 +1,14 @@
 // The song browser (v1 spec #55, "Song browser and join card"): the Stage's
 // resting scene whenever the Queue is empty. The logo, the big cover
-// carousel, the selected Song's info and the breathing Sing!, which adds it
-// as a Request from the Stage; the head of the Queue then shows its Line-up.
+// carousel, the selected Song's info and its two actions
+// (`songBrowser/SongActions.tsx`): the breathing ▶ Sing now, which puts it
+// at the front of the Queue and opens its Line-up, and + Queue, which adds
+// it at the end and stays here.
 // Right of the logo, one control group: Search (`/`, #179) and Mute for the
 // carousel preview (`M`, `songBrowser/previewMute.tsx`).
 // The join card (`../joinCard/`) sits in the bottom-right corner; it holds
 // `data-testid="party-join-code"`, which the e2e tests read. While it shows,
-// the carousel, the info and Sing! are centred in the room left of its lane,
+// the carousel, the info and the actions are centred in the room left of its lane,
 // and covers that would reach into the lane fade out, so nothing ever runs
 // under the QR code. Hidden to its chip, the browser takes the whole width.
 
@@ -14,14 +16,10 @@ import { useState } from "react";
 
 import type { SongId } from "../../generated/SongId";
 import type { SongSummary } from "../../generated/SongSummary";
-import type { UserMessage } from "../../generated/UserMessage";
 import type { LiveState } from "../../live/liveState";
 import { useLive } from "../../live/useLive";
-import { userMessageText } from "../../i18n/serverText";
 import { t } from "../../i18n/t";
 import { tokenVar } from "../../theme/tokens";
-import { Button } from "../../ui/Button";
-import { Chip } from "../../ui/Chip";
 import { REFERENCE_WIDTH } from "../frame/referenceFrame";
 import { useStageFrame } from "../frame/stageFrameContext";
 import { TALL_CARD_WIDTH_PX, useJoinCardHidden } from "../joinCard/JoinCard";
@@ -29,10 +27,10 @@ import { StageJoinCard } from "../joinCard/StageJoinCard";
 import { StageSongSearch } from "../search/StageSongSearch";
 import { useStageSongs } from "../search/songSearch";
 import { FULL_REACH, reachWithin } from "./songBrowser/carousel";
-import { CAROUSEL_ARROWS, SongCarousel } from "./songBrowser/SongCarousel";
+import { SongActionButtons, useSongActions } from "./songBrowser/SongActions";
+import { SongCarousel } from "./songBrowser/SongCarousel";
 import { SongInfo } from "./songBrowser/SongInfo";
 import { PreviewMuteButton, usePreviewMute } from "./songBrowser/previewMute";
-import { addStageRequest } from "./songBrowser/stageRequest";
 import { useCarouselPreview } from "./songBrowser/useCarouselPreview";
 
 /** Check A/V sync runs or a Calibrate mics run is open. */
@@ -56,11 +54,10 @@ const STAR = "M32 4l8 18 19 2-14 13 4 19-17-10-17 10 4-19L5 24l19-2z";
 
 export function SongBrowserScene() {
   const { store, openSongDetail } = useStageFrame();
+  const actions = useSongActions();
   // `/` opens the search, which narrows the carousel (#179).
   const { songs, filters, narrowed } = useStageSongs();
   const [selectedId, setSelectedId] = useState<SongId | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [refusal, setRefusal] = useState<UserMessage | null>(null);
   const [cardHidden, setCardHidden] = useJoinCardHidden();
 
   // The selection is kept by Song, so it survives a Library change.
@@ -81,17 +78,7 @@ export function SongBrowserScene() {
     const nextSong = songs?.[next];
     if (!nextSong) return;
     setSelectedId(nextSong.id);
-    setRefusal(null);
-  };
-
-  const sing = (picked: SongSummary) => {
-    if (picked.preparing || adding) return;
-    setAdding(true);
-    setRefusal(null);
-    void addStageRequest(store, picked.id).then((result) => {
-      setAdding(false);
-      if (!result.ok) setRefusal(result.reason);
-    });
+    actions.clear();
   };
 
   return (
@@ -145,7 +132,7 @@ export function SongBrowserScene() {
               songs={songs}
               selected={index}
               onSelect={select}
-              onPick={sing}
+              onPick={actions.singNow}
               reach={cardHidden ? FULL_REACH : LANE_REACH}
               className="absolute inset-x-0 top-[190px] h-[460px]"
             />
@@ -157,31 +144,11 @@ export function SongBrowserScene() {
               }}
               className="absolute inset-x-0 top-[670px]"
             />
-            <div
-              {...{ [CAROUSEL_ARROWS]: "" }}
+            <SongActionButtons
+              song={song}
+              actions={actions}
               className="absolute bottom-14 left-1/2 -translate-x-1/2"
-            >
-              <Button
-                fill="green"
-                size="big"
-                breathing
-                isDisabled={song.preparing}
-                onPress={() => {
-                  sing(song);
-                }}
-                className="px-[84px] text-[56px]"
-              >
-                {t("stage.sing")}
-              </Button>
-              {refusal && (
-                // Wrapped to stay in the room, short of the join card's lane.
-                <span className="absolute top-1/2 left-full ml-10 w-max max-w-[480px] -translate-y-1/2">
-                  <Chip tone="warn" className="whitespace-normal!">
-                    {userMessageText(refusal)}
-                  </Chip>
-                </span>
-              )}
-            </div>
+            />
           </>
         )}
       </div>

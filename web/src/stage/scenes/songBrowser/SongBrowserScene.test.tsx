@@ -23,6 +23,7 @@ import type { PreviewSong } from "../../../playback/songPreview";
 import { StageFrame } from "../../frame/StageFrame";
 import { JOIN_CARD_HIDDEN_KEY } from "../../joinCard/JoinCard";
 import { JOIN_LANE_PX } from "../SongBrowserScene";
+import { QUEUED_MS } from "./SongActions";
 
 // The preview plays through the Stage's AudioContext, which jsdom lacks.
 const preview = vi.hoisted(() => ({
@@ -264,13 +265,26 @@ function click(element: Element) {
 
 const title = () => screen.getByRole("heading", { level: 1 });
 const info = () => screen.getByTestId("song-info");
-const sing = () => screen.getByRole("button", { name: "Sing!" });
+const sing = () => screen.getByRole("button", { name: "Sing now" });
+const queueIt = () => screen.getByRole("button", { name: "Add to the Queue" });
 const selectedCover = () => screen.getByTestId("carousel-selected");
 const adds = (sent: ClientMessage[]) =>
   sent.filter((m) => m.type === "addRequest");
+const singNows = (sent: ClientMessage[]) =>
+  sent.filter((m) => m.type === "singNow");
+const sceneOf = (container: HTMLElement) =>
+  container.querySelector("[data-stage-frame]")?.getAttribute("data-scene");
+/** A Request from the Stage, as the server sends it back. */
+const stageRequest = (requestId: number, songId: number) => ({
+  requestId,
+  kind: "song" as const,
+  songId,
+  requestedPlayers: [],
+  adder: null,
+});
 
 describe("the song browser", () => {
-  it("is the resting scene: logo, the selected Song and Sing!, no Up next card", () => {
+  it("is the resting scene: logo, the selected Song, Sing now and + Queue, no Up next card", () => {
     const { container } = setup();
     expect(
       container.querySelector("[data-stage-frame]")?.getAttribute("data-scene"),
@@ -279,6 +293,7 @@ describe("the song browser", () => {
     expect(title()).toHaveTextContent("Africa");
     expect(within(info()).getByText("Africa Band")).toBeVisible();
     expect(sing()).toBeVisible();
+    expect(queueIt()).toBeVisible();
     expect(screen.queryByText(/up next/i)).toBeNull();
     // The join card (#178) keeps the Join code.
     expect(screen.getByTestId("party-join-code")).toHaveTextContent("4821");
@@ -410,9 +425,7 @@ describe("the song browser", () => {
       env.IS_REACT_ACT_ENVIRONMENT = before;
     }
     expect(title()).toHaveTextContent("Moon");
-    expect(adds(sent)).toEqual([
-      { type: "addRequest", songId: 3, requestedPlayers: null },
-    ]);
+    expect(singNows(sent)).toEqual([{ type: "singNow", songId: 3 }]);
   });
 
   it("selects a neighbour on a click", () => {
@@ -452,53 +465,52 @@ describe("the song browser", () => {
   });
 });
 
-describe("Sing!", () => {
-  it("adds the selected Song as a Request from the Stage, naming no Players", () => {
+describe("Sing now", () => {
+  it("puts the selected Song first as a Request from the Stage", () => {
     const { sent } = setup();
     press("ArrowRight");
     click(sing());
-    expect(adds(sent)).toEqual([
-      { type: "addRequest", songId: 2, requestedPlayers: null },
-    ]);
+    expect(singNows(sent)).toEqual([{ type: "singNow", songId: 2 }]);
+    expect(adds(sent)).toEqual([]);
   });
 
   it("is also Enter on the selected cover", () => {
     const { sent } = setup();
     press("Enter");
-    expect(adds(sent)).toEqual([
-      { type: "addRequest", songId: 1, requestedPlayers: null },
-    ]);
+    expect(singNows(sent)).toEqual([{ type: "singNow", songId: 1 }]);
   });
 
-  it("adds once while the server has not answered", () => {
+  it("sends once while the server has not answered", () => {
     const { sent } = setup();
     click(sing());
     click(sing());
-    expect(adds(sent)).toHaveLength(1);
+    press("a");
+    expect(singNows(sent)).toHaveLength(1);
+    expect(adds(sent)).toEqual([]);
   });
 
-  it("shows the Line-up once the Request heads the Queue, with no toast", () => {
+  it("shows its Line-up once the Request heads the Queue, with no toast", () => {
     const { sent, changeParty, container } = setup();
     click(sing());
-    expect(adds(sent)).toHaveLength(1);
-    changeParty(
-      party({
-        queue: [
-          {
-            requestId: 1,
-            kind: "song",
-            songId: 1,
-            requestedPlayers: [],
-            adder: null,
-          },
-        ],
-        head: 1,
-      }),
-    );
-    expect(
-      container.querySelector("[data-stage-frame]")?.getAttribute("data-scene"),
-    ).toBe("lineUp");
+    expect(singNows(sent)).toHaveLength(1);
+    changeParty(party({ queue: [stageRequest(1, 1)], head: 1 }));
+    expect(sceneOf(container)).toBe("lineUp");
     expect(screen.queryByText(/added/i)).toBeNull();
+  });
+
+  it("from the song browser over a waiting Line-up, opens the new head's Line-up", () => {
+    const { sent, changeParty, container } = setup();
+    changeParty(party({ queue: [stageRequest(1, 1)], head: 1 }));
+    expect(sceneOf(container)).toBe("lineUp");
+    press("h");
+    expect(sceneOf(container)).toBe("songBrowser");
+    press("ArrowRight");
+    click(sing());
+    expect(singNows(sent)).toEqual([{ type: "singNow", songId: 2 }]);
+    changeParty(
+      party({ queue: [stageRequest(2, 2), stageRequest(1, 1)], head: 2 }),
+    );
+    expect(sceneOf(container)).toBe("lineUp");
   });
 
   it("shows the server's refusal", async () => {
@@ -513,19 +525,104 @@ describe("Sing!", () => {
   });
 });
 
+describe("+ Queue", () => {
+  it("adds the selected Song at the end of the Queue, naming no Players", () => {
+    const { sent } = setup();
+    press("ArrowRight");
+    click(queueIt());
+    expect(adds(sent)).toEqual([
+      { type: "addRequest", songId: 2, requestedPlayers: null },
+    ]);
+    expect(singNows(sent)).toEqual([]);
+  });
+
+  it("is also A, either case, but not while typing in the search box", () => {
+    const { sent, reject } = setup();
+    press("A");
+    expect(adds(sent)).toHaveLength(1);
+    reject("songPreparing");
+    press("/");
+    press("a");
+    expect(adds(sent)).toHaveLength(1);
+  });
+
+  it("stays on the song browser when its Request becomes the head, and says its place", async () => {
+    const { changeParty, container } = setup();
+    click(queueIt());
+    changeParty(party({ queue: [stageRequest(1, 1)], head: 1 }));
+    expect(sceneOf(container)).toBe("songBrowser");
+    expect(await screen.findByTestId("song-queued")).toHaveTextContent(
+      "Number 1",
+    );
+    // The Up next banner leads to its Line-up.
+    expect(screen.getByText(/up next/i)).toBeVisible();
+    press("h");
+    expect(sceneOf(container)).toBe("lineUp");
+  });
+
+  it("says the place after the Requests already waiting", async () => {
+    const { changeParty } = setup();
+    changeParty(party({ queue: [stageRequest(1, 1)], head: 1 }));
+    press("h");
+    press("ArrowRight");
+    click(queueIt());
+    changeParty(
+      party({ queue: [stageRequest(1, 1), stageRequest(2, 2)], head: 1 }),
+    );
+    expect(await screen.findByTestId("song-queued")).toHaveTextContent(
+      "Number 2",
+    );
+  });
+
+  it("goes back to + Queue after a moment", async () => {
+    vi.useFakeTimers();
+    try {
+      const { changeParty } = setup();
+      click(queueIt());
+      changeParty(party({ queue: [stageRequest(1, 1)], head: 1 }));
+      await act(async () => {});
+      expect(screen.getByTestId("song-queued")).toHaveTextContent("Number 1");
+      act(() => {
+        vi.advanceTimersByTime(QUEUED_MS);
+      });
+      expect(screen.queryByTestId("song-queued")).toBeNull();
+      expect(queueIt()).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows a refusal, and the next head then opens its Line-up as usual", async () => {
+    const { reject, changeParty, container } = setup();
+    click(queueIt());
+    reject("songPreparing");
+    expect(
+      await screen.findByText(
+        "That Song is still being prepared. Try again in a moment",
+      ),
+    ).toBeVisible();
+    // A Phone's Request that heads the Queue now shows its Line-up.
+    changeParty(party({ queue: [stageRequest(1, 1)], head: 1 }));
+    expect(sceneOf(container)).toBe("lineUp");
+  });
+});
+
 describe("a Song still preparing", () => {
   const preparing = [
     song(1, "Africa", { preparing: true }),
     song(2, "Islands"),
   ];
 
-  it("shows 'Preparing' on its cover and cannot be added: Sing! is disabled and shakes", () => {
+  it("shows 'Preparing' on its cover and cannot be sung or queued: both shake", () => {
     const { sent } = setup(preparing);
     expect(within(selectedCover()).getByText("Preparing")).toBeVisible();
     expect(sing()).toHaveAttribute("aria-disabled", "true");
+    expect(queueIt()).toHaveAttribute("aria-disabled", "true");
     click(sing());
     expect(sing()).toHaveAttribute("data-shaking");
     press("Enter");
+    press("a");
+    expect(singNows(sent)).toEqual([]);
     expect(adds(sent)).toEqual([]);
   });
 });
@@ -793,20 +890,6 @@ describe("search", () => {
     expect(box()).toHaveValue("isl");
   });
 
-  it("narrows the Songs overlay's carousel too", () => {
-    const { answer } = setup();
-    answer({ search: "isl" }, [SONGS[1] as SongSummary]);
-    press("/");
-    type("isl");
-    press("ArrowDown");
-    press("s");
-    const songs = screen.getByRole("dialog", { name: "Songs" });
-    expect(within(songs).getByTestId("carousel-selected")).toHaveAccessibleName(
-      "Islands",
-    );
-    expect(within(songs).queryByTestId("carousel-cover-1")).toBeNull();
-  });
-
   it("keeps the focus in the box when the Songs arrive after it opened", async () => {
     const { songsArrive } = setup(null);
     press("/");
@@ -827,11 +910,12 @@ describe("search", () => {
     expect(screen.getByRole("button", { name: "Search" })).toBeVisible();
   });
 
-  it("takes s, q, p and m typed into the box as text, not as Stage keys", () => {
-    setup();
+  it("takes q, p, m and a typed into the box as text, not as Stage keys", () => {
+    const { sent } = setup();
     press("/");
-    for (const key of ["s", "q", "p", "m", "S", "M"]) press(key);
+    for (const key of ["q", "p", "m", "a", "M", "A"]) press(key);
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(adds(sent)).toEqual([]);
     expect(
       screen.getByRole("button", { name: "Mute preview" }),
     ).toHaveAttribute("aria-pressed", "false");
@@ -845,9 +929,9 @@ describe("search", () => {
     type("isl");
     press("Enter");
     expect(document.activeElement).toBe(selectedCover());
-    expect(adds(sent)).toHaveLength(0);
+    expect(singNows(sent)).toHaveLength(0);
     press("Enter");
-    expect(adds(sent).at(-1)).toMatchObject({ songId: 2 });
+    expect(singNows(sent).at(-1)).toMatchObject({ songId: 2 });
   });
 
   it("selects a neighbour on a click while the box is open", () => {

@@ -337,6 +337,15 @@ pub enum ClientMessage {
         song_id: library::SongId,
         requested_players: Option<Vec<PartyMemberId>>,
     },
+    /// Sing now from the Stage's song browser: a Request for a Library Song,
+    /// naming no Players, at the front of the Queue as the head, so its
+    /// Line-up opens at once. The Request that was waiting moves to second
+    /// place, and its Line-up is prefilled again when it is the head once
+    /// more. While results show, it is first after Next. Refused with
+    /// [`UserMessage::NotTheStage`] from anyone but the active Stage, with
+    /// [`UserMessage::NotWhileSongPlays`] while a Song plays, and for the
+    /// Song as [`ClientMessage::AddRequest`] is.
+    SingNow { song_id: library::SongId },
     /// Moves a Request one place up or down, or to directly after the head.
     /// A Remote command.
     MoveRequest {

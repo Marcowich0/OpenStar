@@ -96,6 +96,7 @@ describe("a toast's content", () => {
       ["requestMovedUp", "Mia moved Africa up"],
       ["requestMovedDown", "Mia moved Africa down"],
       ["requestPlayNext", "Mia made Africa play next"],
+      ["requestSungNow", "Mia put Africa up now"],
       ["requestRemoved", "Mia removed Africa"],
       ["requestedPlayersChanged", "Mia changed who sings Africa"],
     ];
@@ -358,6 +359,7 @@ describe("a Phone's own changes", () => {
       ["requestMovedUp", "You moved Africa up"],
       ["requestMovedDown", "You moved Africa down"],
       ["requestPlayNext", "You made Africa play next"],
+      ["requestSungNow", "You put Africa up now"],
       ["requestRemoved", "You removed Africa"],
       ["requestedPlayersChanged", "You changed who sings Africa"],
     ];

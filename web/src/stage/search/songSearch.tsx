@@ -1,7 +1,6 @@
 // The song browser's search (v1 spec #55, "Song browser and join card"): the
-// typed words and the filter chips, held by the frame so the song browser and
-// the Songs overlay narrow the same carousel. Matching is the server's
-// (`GET /api/songs`, the Library index's search and filter fields), as on the
+// typed words and the filter chips, held by the frame. Matching is the
+// server's (`GET /api/songs`, the Library index's search and filter fields), as on the
 // Remote's Songs tab.
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";

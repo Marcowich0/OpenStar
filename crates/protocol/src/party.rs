@@ -639,6 +639,9 @@ pub enum PartyEvent {
     RequestMovedDown(RequestChange),
     /// A Request moved to directly after the head (Play next).
     RequestPlayNext(RequestChange),
+    /// The Stage's Sing now: a Request was added at the front of the Queue
+    /// as the head, ahead of the Request that was waiting.
+    RequestSungNow(RequestChange),
     /// A Request left the Queue because someone removed it.
     RequestRemoved(RequestChange),
     /// A Request's requested Players changed.

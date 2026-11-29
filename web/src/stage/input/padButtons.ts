@@ -20,4 +20,6 @@ export const PAD_BUTTONS: readonly PadButton[] = [
   { button: 1, key: "Escape", hint: "Esc", glyph: "pad.b" },
   { button: 9, key: " ", hint: "Space", glyph: "pad.start" },
   { button: 3, key: "/", hint: "/", glyph: "pad.y" },
+  // The song browser's + Queue.
+  { button: 2, key: "a", hint: "A", glyph: "pad.x" },
 ];

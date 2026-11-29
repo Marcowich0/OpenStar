@@ -155,8 +155,12 @@ The ordered list of Requests waiting to be sung on the Stage.
 _Avoid_: Playlist, setlist
 
 **Request**:
-One entry in the Queue: a Song plus the Players asked to sing it.
+One entry in the Queue: a Song plus the Players asked to sing it. A Request that names no Players seats everyone who can get a Mic when it reaches the head, up to the Line-up's seats.
 _Avoid_: Queue item, booking, slot
+
+**Sing now**:
+The song browser's way to sing a Song at once: its Request goes to the front of the Queue as the head, ahead of the one waiting, and its Line-up opens. Only the Stage has it; its other action, + Queue, adds the Request at the end and stays on the song browser.
+_Avoid_: Play now, Quick play
 
 ### Play
 

@@ -145,7 +145,7 @@ describe("the Queue tab", () => {
     expect(cards).toEqual([
       expect.stringMatching(/^1.*Shallow.*Bo, Jonas.*added by Jonas/),
       expect.stringMatching(/^2.*Africa.*Kim.*added by Bo/),
-      expect.stringMatching(/^3.*Mr\. Brightside.*Anyone.*from the Stage/),
+      expect.stringMatching(/^3.*Mr\. Brightside.*Everyone.*from the Stage/),
       expect.stringMatching(/^4.*Take On Me.*Bo.*added by Kim/),
     ]);
   });

@@ -57,7 +57,7 @@ test("the Stage opens Downloads from its Setup menu, in place", async ({
     ),
   ).toBe(true);
 
-  // Typing goes to the search box; S is not the Songs overlay here.
+  // Typing goes to the search box, not to the Stage's letter keys.
   const search = overlay.getByRole("searchbox", {
     name: "Search USDB",
   });

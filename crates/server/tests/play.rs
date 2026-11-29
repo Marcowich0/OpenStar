@@ -627,7 +627,7 @@ async fn skip_removes_the_request_without_results_and_brings_up_the_next_line_up
 #[tokio::test]
 async fn a_phone_that_joins_during_a_song_is_a_remote_and_sings_in_the_next_line_up() {
     let (app, solo, encore) = app_with_songs().await;
-    let (mut stage, mut bo_phone, _bo_id, request, code) = bo_with_a_request(&app, solo).await;
+    let (mut stage, mut bo_phone, bo_id, request, code) = bo_with_a_request(&app, solo).await;
     stage
         .send(&ClientMessage::AddRequest {
             song_id: encore,
@@ -677,22 +677,17 @@ async fn a_phone_that_joins_during_a_song_is_a_remote_and_sings_in_the_next_line
         UserMessage::LineUpNotWaiting
     );
 
-    // After the results, she takes a seat in the next Line-up.
+    // After the results, the Stage's next Request seats her with Bo: a
+    // Request naming no one seats everyone who gets a Mic when it reaches
+    // the head, so someone who joined meanwhile is in.
     reach_results(&app, &party, RoundEnd::Played).await;
     all_hear(&mut [&mut stage, &mut bo_phone, &mut ann_phone]).await;
     ann_phone.send(&ClientMessage::CloseResults).await;
-    all_hear(&mut [&mut stage, &mut bo_phone, &mut ann_phone]).await;
-    ann_phone
-        .send(&ClientMessage::EditLineUp {
-            request_id: encore_request,
-            edit: LineUpEdit::AddSeat {
-                who: SeatWho::Member { member_id: ann_id },
-            },
-        })
-        .await;
     let (party, _) = all_hear(&mut [&mut stage, &mut bo_phone, &mut ann_phone]).await;
     let line_up = party.line_up.unwrap();
-    assert_eq!(line_up.seats[0].member_id, ann_id);
+    assert_eq!(line_up.request_id, encore_request);
+    let seated: Vec<PartyMemberId> = line_up.seats.iter().map(|seat| seat.member_id).collect();
+    assert_eq!(seated, vec![bo_id, ann_id]);
     assert!(line_up.can_start);
 }
 

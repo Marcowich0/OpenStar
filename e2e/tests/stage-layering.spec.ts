@@ -93,7 +93,6 @@ const OVERLAYS: readonly {
   id: string;
   open: (stage: Page) => Promise<void>;
 }[] = [
-  { id: "songs", open: (stage) => stage.keyboard.press("s") },
   { id: "queue", open: (stage) => stage.keyboard.press("q") },
   { id: "people", open: (stage) => stage.keyboard.press("p") },
   ...(

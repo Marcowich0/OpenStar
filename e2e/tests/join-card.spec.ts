@@ -22,7 +22,7 @@ async function withPublicUrl(stage: Page) {
 
 /**
  * What on the song browser overlaps the join card: every shown cover, the
- * Song's title, artist and chips, and Sing!.
+ * Song's title, artist and chips, Sing now and + Queue.
  */
 async function overCard(stage: Page): Promise<string[]> {
   return stage.evaluate(() => {

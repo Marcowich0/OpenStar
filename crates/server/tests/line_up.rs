@@ -194,19 +194,26 @@ async fn a_request_reaching_the_head_gets_a_prefilled_line_up_that_waits() {
 }
 
 #[tokio::test]
-async fn a_duet_alternates_voices_and_a_stage_request_gives_an_empty_line_up() {
+async fn a_duet_alternates_voices_and_a_stage_request_seats_everyone_who_gets_a_mic() {
     let (app, solo, duet) = app_with_songs().await;
     let (mut stage, code) = first_stage(&app).await;
     let (mut bo, bo_id) = joined_phone(&app, &mut stage, &code, 1, "Bo", PaletteKey::Sky).await;
     let (_ann, ann_id) = joined_phone(&app, &mut stage, &code, 2, "Ann", PaletteKey::Teal).await;
     party_changed(&mut bo).await;
 
-    // The Stage's Request names nobody: an empty Line-up that cannot start.
+    // The Stage's Request names nobody: every Party member who gets a Mic
+    // sits, in Party order, each on their own Phone, ready to start.
     stage.send(&add(solo, None)).await;
     let (party, _) = party_changed(&mut stage).await;
-    let empty = party.line_up.unwrap();
-    assert_eq!(empty.seats, vec![]);
-    assert!(!empty.can_start);
+    let everyone = party.line_up.unwrap();
+    assert_eq!(
+        everyone.seats,
+        vec![
+            seat(bo_id, phone_mic(1), SeatVoice::P1),
+            seat(ann_id, phone_mic(2), SeatVoice::P1),
+        ]
+    );
+    assert!(everyone.can_start);
 
     bo.send(&add(duet, Some(vec![ann_id, bo_id]))).await;
     let (party, _) = party_changed(&mut stage).await;

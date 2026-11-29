@@ -1,5 +1,5 @@
 //! The Queue over real HTTP and WebSocket: adding Requests from a Phone and
-//! from the Stage, moving and removing them, changing requested Players,
+//! from the Stage, the Stage's Sing now, moving and removing them, changing requested Players,
 //! refusals, restart survival and New party.
 
 use std::path::Path;
@@ -264,6 +264,67 @@ async fn queue_up(
         ids = order(&party);
     }
     ids
+}
+
+#[tokio::test]
+async fn sing_now_puts_a_stage_request_first_as_the_head_with_everyone_seated() {
+    let (app, africa, rosanna) = app_with_songs().await;
+    let (mut stage, code) = first_stage(&app).await;
+    let (mut bo, bo_id) = joined_phone(&app, &mut stage, &code, 1, "Bo", PaletteKey::Sky).await;
+    let ids = queue_up(&mut stage, &mut [&mut bo], &[africa, africa]).await;
+    let [waiting, behind] = ids[..] else {
+        panic!("{ids:?}")
+    };
+
+    stage
+        .send(&ClientMessage::SingNow { song_id: rosanna })
+        .await;
+    let (party, change_event) = party_changed(&mut stage).await;
+    assert_eq!(party_changed(&mut bo).await.0, party);
+    let sung = party.queue[0].request_id;
+    assert_eq!(order(&party), vec![sung, waiting, behind]);
+    assert_eq!(party.head, Some(sung));
+    assert_eq!(party.queue[0].requested_players, vec![]);
+    assert_eq!(party.queue[0].adder, None);
+    assert_eq!(
+        change_event,
+        ChangeEvent {
+            actor: Actor::Stage,
+            event: PartyEvent::RequestSungNow(change(sung, rosanna, "Rosanna")),
+        }
+    );
+    // Its Line-up is the one waiting, with Bo seated on his Phone.
+    let line_up = party.line_up.unwrap();
+    assert_eq!(line_up.request_id, sung);
+    let seated: Vec<PartyMemberId> = line_up.seats.iter().map(|seat| seat.member_id).collect();
+    assert_eq!(seated, vec![bo_id]);
+    assert!(line_up.can_start);
+
+    // Removing it brings the Request that was waiting back as the head,
+    // its Line-up prefilled again.
+    stage
+        .send(&ClientMessage::RemoveRequest { request_id: sung })
+        .await;
+    let (party, _) = party_changed(&mut stage).await;
+    assert_eq!(party.head, Some(waiting));
+    assert_eq!(party.line_up.unwrap().request_id, waiting);
+}
+
+#[tokio::test]
+async fn only_the_stage_sings_now_and_only_library_songs() {
+    let (app, africa, _) = app_with_songs().await;
+    let (mut stage, code) = first_stage(&app).await;
+    let (mut bo, _) = joined_phone(&app, &mut stage, &code, 1, "Bo", PaletteKey::Sky).await;
+
+    bo.send(&ClientMessage::SingNow { song_id: africa }).await;
+    assert_eq!(rejected(&mut bo).await, UserMessage::NotTheStage);
+
+    stage
+        .send(&ClientMessage::SingNow {
+            song_id: SongId(9_999),
+        })
+        .await;
+    assert_eq!(rejected(&mut stage).await, UserMessage::SongNotInLibrary);
 }
 
 #[tokio::test]

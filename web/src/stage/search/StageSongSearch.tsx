@@ -1,4 +1,4 @@
-// The search box at the top of the song browser (and of the Songs overlay):
+// The search box at the top of the song browser:
 // `/` or the Search button opens it, typing narrows the carousel, the filter
 // chips are the Remote's Songs tab's. While closed, the Search button stands
 // where the box opens, so a mouse finds it too. ↓ moves from the box to the

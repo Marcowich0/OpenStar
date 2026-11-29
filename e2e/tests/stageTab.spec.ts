@@ -89,10 +89,10 @@ test("a Phone seats itself on its own Mic from the Stage tab and presses Start",
   // button; reduced motion stops the breathing.
   await mine.emulateMedia({ reducedMotion: "reduce" });
   await joinAs(mine, code, singer);
-  const theirs = await openPhone();
-  await joinAs(theirs, code, friend);
+  await mine.getByRole("tab", { name: "Stage" }).click();
 
-  // Nobody asked to sing it, so the Line-up waits empty.
+  // Nobody is named, so the Line-up seats everyone who gets a Mic: so far
+  // only this Phone's member, on this Phone (the Mic prefill).
   const { queue } = await sendFromPhone(mine, {
     type: "addRequest",
     songId: song.id,
@@ -100,18 +100,13 @@ test("a Phone seats itself on its own Mic from the Stage tab and presses Start",
   });
   const requestId = queue.at(-1)?.requestId;
   if (requestId === undefined) throw new Error("the Request was not added");
+  // A Phone that joins once the Line-up waits sits out until someone seats it.
+  const theirs = await openPhone();
+  await joinAs(theirs, code, friend);
   try {
-    await mine.getByRole("tab", { name: "Stage" }).click();
-    await expect(mine.getByText("Up next: who sings?")).toBeVisible();
-    await expect(mine.getByRole("heading", { name: song.title })).toBeVisible();
-    const start = mine.getByRole("button", { name: "Start" });
-    await expect(start).toHaveAttribute("aria-disabled", "true");
-
-    // Add a singer seats the first free member, this Phone's own, and the
-    // Mic prefill gives it this Phone. Seated on this Phone, it is a Mic: the
-    // mic takeover replaces the Remote (#167), which opens again on top with
-    // Queue & controls, and the seat's sheet opens from its row.
-    await mine.getByRole("button", { name: "Add a singer" }).click();
+    // Seated on this Phone, it is a Mic: the mic takeover replaces the
+    // Remote (#167), which opens again on top with Queue & controls, and the
+    // seat's sheet opens from its row.
     await expect(
       mine.getByRole("heading", { name: `You're up, ${singer}!` }),
     ).toBeVisible();
@@ -119,6 +114,8 @@ test("a Phone seats itself on its own Mic from the Stage tab and presses Start",
     await expect(
       mine.getByRole("button", { name: "Back to my mic" }),
     ).toBeVisible();
+    await expect(mine.getByRole("heading", { name: song.title })).toBeVisible();
+    const start = mine.getByRole("button", { name: "Start" });
     await mine.getByRole("button", { name: new RegExp(`^${singer}`) }).click();
     const sheet = mine.getByRole("dialog", { name: singer });
     const mic = sheet.getByRole("group", { name: "Mic" });

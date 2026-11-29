@@ -73,10 +73,10 @@ function BrowserStandIn() {
       <span data-stage-default>
         <Button
           onPress={() => {
-            openOverlay("songs");
+            openOverlay("queue");
           }}
         >
-          Or browse songs here
+          Or see the Queue here
         </Button>
       </span>
     </div>
@@ -198,16 +198,17 @@ describe("StageFrame scenes", () => {
   it("starts a scene focused on its default control", () => {
     setup();
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Or browse songs here" }),
+      screen.getByRole("button", { name: "Or see the Queue here" }),
     );
   });
 });
 
 describe("StageFrame overlays", () => {
-  it("toggles Songs, Queue and People with S, Q and P", () => {
+  it("toggles Queue and People with Q and P, and S opens nothing", () => {
     setup(party({ members: [member(1), member(2)] }));
+    // The Songs overlay is gone: songs are added on the song browser.
     key("s");
-    expect(overlay()).toHaveAccessibleName("Songs");
+    expect(overlay()).toBeNull();
     key("q");
     expect(overlay()).toHaveAccessibleName("Queue");
     key("P");
@@ -282,20 +283,12 @@ describe("StageFrame overlays", () => {
     expect(overlay()).toBeNull();
   });
 
-  it("offers Add songs where the song browser isn't showing, and S opens Songs", () => {
+  it("has no Add songs pill: the Line-up reaches the song browser instead", () => {
     const { changeParty } = setup();
-    const pills = within(screen.getByTestId("pill-row"));
-    // The song browser is the song list already: no pill duplicates it.
-    expect(pills.queryByRole("button", { name: "Add songs" })).toBeNull();
     changeParty(party({ queue: [request(1)], head: 1 }));
-    act(() => {
-      fireEvent.click(pills.getByRole("button", { name: "Add songs" }));
-    });
-    expect(overlay()).toHaveAccessibleName("Songs");
-    key("s");
-    expect(overlay()).toBeNull();
-    key("s");
-    expect(overlay()).toHaveAccessibleName("Songs");
+    const pills = within(screen.getByTestId("pill-row"));
+    expect(pills.queryByRole("button", { name: "Add songs" })).toBeNull();
+    expect(pills.getByRole("button", { name: /Queue/ })).toBeInTheDocument();
   });
 
   it("shows Setup on the song browser and the Line-up only", () => {
@@ -313,8 +306,8 @@ describe("StageFrame overlays", () => {
       fireEvent.click(setupPill);
     });
     expect(screen.getByRole("menu")).toBeInTheDocument();
-    // S does nothing while a pick list is open.
-    key("s");
+    // Q does nothing while a pick list is open.
+    key("q");
     expect(overlay()).toBeNull();
     key("Escape");
     expect(screen.queryByRole("menu")).toBeNull();
@@ -370,7 +363,7 @@ describe("StageFrame overlays", () => {
     expect(overlay()).toBeNull();
     expect(screen.queryByTestId("pill-row")).toBeNull();
     key("q");
-    key("s");
+    key("p");
     expect(overlay()).toBeNull();
   });
 
@@ -396,7 +389,7 @@ describe("StageFrame focus", () => {
 
   it("moves the one focus with the arrows to the nearest control that way", () => {
     setup();
-    const browse = placeAt("Or browse songs here", 800, 800);
+    const browse = placeAt("Or see the Queue here", 800, 800);
     const queue = placeAt("Queue 0", 1200, 50);
     const people = placeAt("People 0", 1350, 50);
     placeAt("Setup", 1500, 50);
@@ -433,16 +426,16 @@ describe("StageFrame focus", () => {
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
     key("Escape");
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Or browse songs here" }),
+      screen.getByRole("button", { name: "Or see the Queue here" }),
     );
   });
 
   it("picks the focused control with Enter", () => {
     setup();
-    // The focused "Or browse songs here" opens Songs.
+    // The focused "Or see the Queue here" opens the Queue.
     key("Enter");
     keyUp("Enter");
-    expect(overlay()).toHaveAccessibleName("Songs");
+    expect(overlay()).toHaveAccessibleName("Queue");
   });
 });
 
@@ -534,8 +527,8 @@ describe("useStageKeys", () => {
   it("lets a scene bind keys before the frame's own, on its layer only", () => {
     const onSpace = vi.fn();
     function BoundScene() {
-      // S is passed on (returning false), so the frame still opens Songs.
-      useStageKeys({ " ": onSpace, s: () => false });
+      // Q is passed on (returning false), so the frame still opens the Queue.
+      useStageKeys({ " ": onSpace, q: () => false });
       return <button type="button">Bound</button>;
     }
     setup(party(), {
@@ -543,9 +536,9 @@ describe("useStageKeys", () => {
     });
     key(" ");
     expect(onSpace).toHaveBeenCalledOnce();
-    key("s");
-    expect(overlay()).toHaveAccessibleName("Songs");
-    // The Songs overlay is on top now: the scene's binding stays quiet.
+    key("q");
+    expect(overlay()).toHaveAccessibleName("Queue");
+    // The Queue overlay is on top now: the scene's binding stays quiet.
     key(" ");
     expect(onSpace).toHaveBeenCalledOnce();
   });

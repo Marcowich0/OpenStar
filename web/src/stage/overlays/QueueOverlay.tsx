@@ -114,7 +114,7 @@ function QueueRow({
   const adder = memberName(party.members, profiles, request.adder);
   const who =
     players.length === 0
-      ? t("queue.anyone")
+      ? t("queue.everyone")
       : NAMES.format(players.map((s) => s.look.name));
   const by =
     request.adder === null

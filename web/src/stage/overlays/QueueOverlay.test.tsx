@@ -88,15 +88,15 @@ describe("the Queue overlay", () => {
       all.map((r) => within(r).getByTestId("queue-row-title").textContent),
     ).toEqual(["Africa", "Islands", "Moon", "Wave"]);
     expect(all[0]).toHaveTextContent("Bo, Jonas · added by Bo");
-    expect(all[1]).toHaveTextContent("Anyone · from the Stage");
-    expect(all[2]).toHaveTextContent("Anyone · added by Jonas");
+    expect(all[1]).toHaveTextContent("Everyone · from the Stage");
+    expect(all[2]).toHaveTextContent("Everyone · added by Jonas");
     expect(all[3]).toHaveTextContent("Kim · added by Kim");
   });
 
   it("names no adder for a Request whose adder left the Party", () => {
     openQueue(party({ queue: [request(15, 1, { adder: 9 })], head: 15 }));
     const [only] = rows() as [HTMLElement];
-    expect(only).toHaveTextContent("Anyone");
+    expect(only).toHaveTextContent("Everyone");
     expect(only).not.toHaveTextContent("from the Stage");
     expect(only).not.toHaveTextContent("added by");
   });

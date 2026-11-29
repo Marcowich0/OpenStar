@@ -282,7 +282,7 @@ export const en = {
   "queue.title": "Queue",
   "queue.list": "Queue",
   "queue.place": "{place, number}",
-  "queue.anyone": "Anyone",
+  "queue.everyone": "Everyone",
   "queue.addedBy": "added by {name}",
   "queue.fromStage": "from the Stage",
   "queue.whoBy": "{who} · {by}",
@@ -398,7 +398,11 @@ export const en = {
   // The Stage, the Mic bridge page and the Admin area.
   // The fold that holds owner-only setup detail on the Stage (`ui/OwnerFold`).
   "ownerFold.title": "For the owner",
-  "stage.sing": "Sing!",
+  // The song browser's two actions for the selected Song.
+  "stage.browser.singNow": "Sing now",
+  "stage.browser.queue": "Queue",
+  "stage.browser.queueAdd": "Add to the Queue",
+  "stage.browser.queued": "Number {number, number}",
   "stage.start": "Start",
   "stage.volume": "Volume {volume, number}",
   "stage.takeBack": "Make this the Stage again",
@@ -416,7 +420,6 @@ export const en = {
   "sing.pauseHint.gamepad": "Start: pause",
 
   // The Stage frame (#120): the pill row, the Setup menu and the overlays.
-  "stage.pill.songs": "Add songs",
   "stage.pill.queue": "Queue {count, number}",
   "stage.pill.people": "People {count, number}",
   "stage.pill.setup": "Setup",
@@ -425,7 +428,6 @@ export const en = {
   "stage.browse.back": "Back to Line-up",
   "stage.browse.backTo": "Up next: {song}. Back to Line-up",
   "stage.setup.menu": "Setup",
-  "stage.overlay.songs": "Songs",
   "stage.overlay.queue": "Queue",
   "stage.overlay.people": "People",
   "stage.overlay.mics": "Mics",
@@ -622,7 +624,6 @@ export const en = {
     "Enter adds or takes off a singer, up to {seats, number}",
   "stage.queue.singersHint.pad":
     "Ⓐ adds or takes off a singer, up to {seats, number}",
-  "stage.songs.added": "Added {song}",
   "stage.people.count": "{count, number} of 12 colours taken",
   "stage.people.members": "Party members",
   "stage.people.nobody": "Nobody has joined yet",
@@ -705,6 +706,7 @@ export const en = {
   // The pad button glyphs a key hint shows after gamepad input (#275).
   "pad.a": "Ⓐ",
   "pad.b": "Ⓑ",
+  "pad.x": "Ⓧ",
   "pad.y": "Ⓨ",
   "pad.start": "Start",
   "stage.pause.legend": "How to read the screen",
@@ -1208,6 +1210,7 @@ export const en = {
   "partyEvent.requestMovedUp": "{song} moved up",
   "partyEvent.requestMovedDown": "{song} moved down",
   "partyEvent.requestPlayNext": "{song} plays next",
+  "partyEvent.requestSungNow": "{song} is up now",
   "partyEvent.requestRemoved": "{song} was removed from the Queue",
   "partyEvent.requestedPlayersChanged": "The singers of {song} changed",
   "partyEvent.micBlocked": "{name}'s mic is blocked",
@@ -1250,6 +1253,7 @@ export const en = {
   "toast.requestMovedUp": "{actor} moved {song} up",
   "toast.requestMovedDown": "{actor} moved {song} down",
   "toast.requestPlayNext": "{actor} made {song} play next",
+  "toast.requestSungNow": "{actor} put {song} up now",
   "toast.requestRemoved": "{actor} removed {song}",
   "toast.requestedPlayersChanged": "{actor} changed who sings {song}",
   // A Phone's own changes, in the second person (`phone/PhoneToasts.tsx`).
@@ -1258,6 +1262,7 @@ export const en = {
   "toast.youRequestMovedUp": "You moved {song} up",
   "toast.youRequestMovedDown": "You moved {song} down",
   "toast.youRequestPlayNext": "You made {song} play next",
+  "toast.youRequestSungNow": "You put {song} up now",
   "toast.youRequestRemoved": "You removed {song}",
   "toast.youRequestedPlayersChanged": "You changed who sings {song}",
   "toast.youJoined": "You joined the Party in {colour}",

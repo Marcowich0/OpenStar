@@ -1,7 +1,7 @@
 // The key that works a Stage control, shown on it as a key cap (not words).
 // While the gamepad was used last (`inputDevice.ts`) it shows the pad button
 // that sends the key instead (`padButtons.ts`): Ⓐ for Enter, Ⓑ for Esc,
-// Start for Space, Ⓨ for `/`. A key no pad button sends (`M`) hides meanwhile.
+// Start for Space, Ⓨ for `/`, Ⓧ for `A`. A key no pad button sends (`M`) hides meanwhile.
 
 import type { ReactNode } from "react";
 

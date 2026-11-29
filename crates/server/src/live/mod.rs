@@ -1133,6 +1133,10 @@ impl LiveState {
                 let added = self.add_request(id, song_id, requested_players).await;
                 self.refuse_on_error(id, added);
             }
+            Ok(ClientMessage::SingNow { song_id }) => {
+                let sung = self.sing_now(id, song_id).await;
+                self.refuse_on_error(id, sung);
+            }
             Ok(ClientMessage::MoveRequest { request_id, to }) => {
                 let moved = self.move_request(id, request_id, to).await;
                 self.refuse_on_error(id, moved);
@@ -2004,6 +2008,42 @@ impl LiveState {
         let mut party = self.party()?;
         let (requested_players, adder) =
             queue::new_request_players(&party, actor, requested_players)?;
+        let (request, change) = self
+            .new_request(&party, song_id, requested_players, adder)
+            .await?;
+        queue::add(&mut party, request);
+        self.commit_queue(party, actor, PartyEvent::RequestAdded(change))
+            .await
+    }
+
+    /// Sing now from the Stage, connection `id`: a Request for `song_id`,
+    /// naming no Players, at the front of the Queue as the head (see
+    /// [`queue::sing_now`]). Refused with [`UserMessage::NotTheStage`] from
+    /// anyone but the active Stage; the Song as for [`Self::add_request`].
+    async fn sing_now(&mut self, id: ConnectionId, song_id: SongId) -> Result<(), UserMessage> {
+        if self.stage().connection != Some(id) {
+            return Err(UserMessage::NotTheStage);
+        }
+        let mut party = self.party()?;
+        if party.playing.is_some() {
+            return Err(UserMessage::NotWhileSongPlays);
+        }
+        let (request, change) = self.new_request(&party, song_id, Vec::new(), None).await?;
+        queue::sing_now(&mut party, request)?;
+        self.commit_queue(party, Actor::Stage, PartyEvent::RequestSungNow(change))
+            .await
+    }
+
+    /// A new Request for `song_id`, stored in `party` (not yet placed in its
+    /// Queue), and its change for the event. Only a Song in the Library
+    /// that is not preparing.
+    async fn new_request(
+        &self,
+        party: &PartySnapshot,
+        song_id: SongId,
+        requested_players: Vec<PartyMemberId>,
+        adder: Option<PartyMemberId>,
+    ) -> Result<(Request, RequestChange), UserMessage> {
         let title = match self.lookup_song(song_id).await? {
             SongLookup::NotInLibrary => return Err(UserMessage::SongNotInLibrary),
             SongLookup::Preparing { .. } => return Err(UserMessage::SongPreparing),
@@ -2027,9 +2067,7 @@ impl LiveState {
             song_id,
             title,
         };
-        queue::add(&mut party, request);
-        self.commit_queue(party, actor, PartyEvent::RequestAdded(change))
-            .await
+        Ok((request, change))
     }
 
     async fn move_request(

@@ -159,6 +159,17 @@ fn mic_blocked_report_wire_format() {
 }
 
 #[test]
+fn sing_now_wire_format() {
+    assert_eq!(
+        serde_json::to_string(&ClientMessage::SingNow {
+            song_id: SongId(12)
+        })
+        .unwrap(),
+        r#"{"type":"singNow","songId":12}"#
+    );
+}
+
+#[test]
 fn queue_messages_wire_format() {
     insta::assert_json_snapshot!(vec![
         ClientMessage::AddRequest {

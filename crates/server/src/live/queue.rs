@@ -58,6 +58,24 @@ pub fn add(party: &mut PartySnapshot, request: Request) {
     }
 }
 
+/// Sing now from the Stage: puts `request` at the front of the Queue and
+/// makes it the head, so its Line-up is prefilled at once. The Request that
+/// was waiting moves to second place and loses its Line-up; it is prefilled
+/// again when it reaches the head once more. While results show, it goes
+/// to the front and becomes the head at Next. Refused while a Song plays
+/// with [`UserMessage::NotWhileSongPlays`].
+pub fn sing_now(party: &mut PartySnapshot, request: Request) -> Result<(), UserMessage> {
+    if party.playing.is_some() {
+        return Err(UserMessage::NotWhileSongPlays);
+    }
+    let id = request.request_id;
+    party.queue.insert(0, request);
+    if party.results.is_none() {
+        party.head = Some(id);
+    }
+    Ok(())
+}
+
 /// Moves Request `id` one place up, one place down, or to directly after
 /// the head. The head never moves and nothing moves above it; a move that
 /// would go past either end is refused with [`UserMessage::RequestCannotMove`].
@@ -203,6 +221,53 @@ mod tests {
         add(&mut party, request(7));
         assert_eq!(order(&party), vec![7]);
         assert_eq!(party.head, None);
+    }
+
+    #[test]
+    fn sing_now_goes_to_the_front_as_the_head_and_the_waiting_head_moves_back() {
+        let mut party = queue_of(3);
+        sing_now(&mut party, request(9)).unwrap();
+        assert_eq!(order(&party), vec![9, 1, 2, 3]);
+        assert_eq!(party.head, Some(RequestId(9)));
+    }
+
+    #[test]
+    fn sing_now_with_an_empty_queue_makes_the_head() {
+        let mut party = party_with_members(1);
+        sing_now(&mut party, request(9)).unwrap();
+        assert_eq!(order(&party), vec![9]);
+        assert_eq!(party.head, Some(RequestId(9)));
+    }
+
+    #[test]
+    fn sing_now_while_results_show_is_first_after_next() {
+        let mut party = queue_of(2);
+        party.head = None;
+        party.results = Some(openstar_protocol::SongResults {
+            request_id: RequestId(6),
+            song_id: SongId(6),
+            ended: openstar_protocol::SongEnd::Played,
+            players: Vec::new(),
+        });
+        sing_now(&mut party, request(9)).unwrap();
+        assert_eq!(order(&party), vec![9, 1, 2]);
+        assert_eq!(party.head, None);
+    }
+
+    #[test]
+    fn sing_now_is_refused_while_a_song_plays() {
+        let mut party = queue_of(2);
+        party.playing = Some(openstar_protocol::PlayingSong {
+            request_id: RequestId(1),
+            song_id: SongId(1),
+            paused: false,
+        });
+        let before = party.clone();
+        assert_eq!(
+            sing_now(&mut party, request(9)),
+            Err(UserMessage::NotWhileSongPlays)
+        );
+        assert_eq!(party, before);
     }
 
     #[test]

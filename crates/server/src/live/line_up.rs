@@ -72,6 +72,12 @@ impl SeatMicState {
 /// The Line-up of `request` as it reaches the head of `party`'s Queue: one
 /// seat per requested Player, in the Request's order, up to [`SEATS`].
 /// Requested Players no longer in the Party are skipped.
+///
+/// A Request that names no Players (the Stage's, unless someone chose
+/// singers since) seats everyone who can sing it now: every Party member,
+/// in Party order, that the Mic prefill finds a free Mic for, up to
+/// [`SEATS`]. A member left without a Mic gets no seat, so the default
+/// never blocks Start.
 pub fn prefill(
     party: &PartySnapshot,
     request: &Request,
@@ -80,15 +86,36 @@ pub fn prefill(
     mics: &MicChoices,
 ) -> LineUp {
     let mut taken: Vec<MicKey> = Vec::new();
-    let seats = request
-        .requested_players
-        .iter()
-        .filter_map(|id| party.members.iter().find(|m| m.member_id == *id))
-        .take(SEATS)
+    let seated: Vec<(&PartyMember, Option<MicKey>)> = if request.requested_players.is_empty() {
+        party
+            .members
+            .iter()
+            .filter_map(|member| {
+                prefill_mic(party, member.member_id, mics, &mut taken)
+                    .map(|mic| (member, Some(mic)))
+            })
+            .take(SEATS)
+            .collect()
+    } else {
+        request
+            .requested_players
+            .iter()
+            .filter_map(|id| party.members.iter().find(|m| m.member_id == *id))
+            .take(SEATS)
+            .map(|member| {
+                (
+                    member,
+                    prefill_mic(party, member.member_id, mics, &mut taken),
+                )
+            })
+            .collect()
+    };
+    let seats = seated
+        .into_iter()
         .enumerate()
-        .map(|(index, member)| Seat {
+        .map(|(index, (member, mic))| Seat {
             member_id: member.member_id,
-            mic: prefill_mic(party, member.member_id, mics, &mut taken),
+            mic,
             voice: if duet && index % 2 == 1 {
                 SeatVoice::P2
             } else {
@@ -516,9 +543,69 @@ mod tests {
     }
 
     #[test]
-    fn a_request_with_no_requested_players_gives_an_empty_line_up() {
+    fn a_request_naming_no_one_seats_no_one_when_there_is_no_mic() {
         let party = party(2, &[]);
         assert!(solo(&party, &[]).seats.is_empty());
+    }
+
+    #[test]
+    fn a_request_naming_no_one_seats_everyone_who_gets_a_mic_in_party_order() {
+        // One Local mic, which member 1 takes; members 2 and 4 on their own
+        // Phones; 3 and 5 are left with no Mic and sit out, so Start isn't
+        // blocked.
+        let mut party = party(5, &[]);
+        join_phone(&mut party, "bo", 2);
+        join_phone(&mut party, "dee", 4);
+        let mics = MicChoices {
+            local_mics: vec!["mic-a".into()],
+            last_local_mics: HashMap::new(),
+        };
+        let line_up = prefill(&party, &request(&[]), false, &HashMap::new(), &mics);
+        assert_eq!(who(&line_up), vec![1, 2, 4]);
+        let mic_of = |seat: usize| line_up.seats[seat].mic.clone();
+        assert_eq!(
+            mic_of(0),
+            Some(MicKey::LocalMic {
+                local_mic_id: "mic-a".into()
+            })
+        );
+        assert_eq!(
+            mic_of(1),
+            Some(MicKey::Phone {
+                phone_id: "bo".into()
+            })
+        );
+        assert!(line_up.seats.iter().all(|seat| seat.mic.is_some()));
+    }
+
+    #[test]
+    fn a_request_naming_no_one_fills_at_most_the_seat_count() {
+        let mut party = party(6, &[]);
+        for n in 1..=6 {
+            join_phone(&mut party, &format!("phone-{n}"), n);
+        }
+        let line_up = solo(&party, &[]);
+        assert_eq!(who(&line_up), vec![1, 2, 3, 4][..SEATS].to_vec());
+    }
+
+    #[test]
+    fn a_duet_naming_no_one_alternates_the_voices_of_the_seated() {
+        let mut party = party(3, &[]);
+        join_phone(&mut party, "a", 1);
+        join_phone(&mut party, "c", 3);
+        let line_up = prefill(
+            &party,
+            &request(&[]),
+            true,
+            &HashMap::new(),
+            &MicChoices::default(),
+        );
+        let voices: Vec<(u32, SeatVoice)> = line_up
+            .seats
+            .iter()
+            .map(|seat| (seat.member_id.0, seat.voice))
+            .collect();
+        assert_eq!(voices, vec![(1, SeatVoice::P1), (3, SeatVoice::P2)]);
     }
 
     #[test]

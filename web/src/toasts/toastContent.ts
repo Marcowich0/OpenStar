@@ -246,6 +246,15 @@ export function toastContent(
         (song) => tParts("partyEvent.requestPlayNext", { song }),
         (song) => tParts("toast.youRequestPlayNext", { song }),
       );
+    case "requestSungNow":
+      return queueChange(
+        actor,
+        mine,
+        event.params,
+        (name, song) => tParts("toast.requestSungNow", { actor: name, song }),
+        (song) => tParts("partyEvent.requestSungNow", { song }),
+        (song) => tParts("toast.youRequestSungNow", { song }),
+      );
     case "requestRemoved":
       return queueChange(
         actor,

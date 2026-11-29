@@ -30,7 +30,7 @@ const GUARDED = [
 /** The screens that must offer no guarded action. */
 const ROOTS = {
   "the Remote's four tabs": "./phone/Remote.tsx",
-  "the Stage's S overlay": "./stage/overlays/SongsOverlay.tsx",
+  "the Stage's song browser": "./stage/scenes/SongBrowserScene.tsx",
   "the Stage's Q overlay": "./stage/overlays/QueueOverlay.tsx",
   "the Stage's P overlay": "./stage/overlays/PeopleOverlay.tsx",
 };

@@ -117,6 +117,18 @@ describe("browsedScene", () => {
     expect(browse(waiting, 1)).toEqual({ scene: "songBrowser", browsing: 1 });
   });
 
+  it("stays on the song browser over the head the browser's + Queue made", () => {
+    expect(browsedScene(pickScene(waiting), waiting, null, true)).toEqual({
+      scene: "songBrowser",
+      browsing: 1,
+    });
+    // Until that head appears, the song browser shows as usual.
+    expect(browsedScene(pickScene(stage()), stage(), null, true)).toEqual({
+      scene: "songBrowser",
+      browsing: null,
+    });
+  });
+
   it("brings the Line-up back once the head is a different Request", () => {
     const next = stage({
       party: party({ queue: [{ ...request, requestId: 2 }], head: 2 }),

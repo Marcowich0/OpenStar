@@ -116,6 +116,7 @@ pub fn ws_access(message: &ClientMessage) -> Access {
         | ClientMessage::EditMember { .. }
         // The Queue is everyone's: removing a Request deletes no kept data.
         | ClientMessage::AddRequest { .. }
+        | ClientMessage::SingNow { .. }
         | ClientMessage::MoveRequest { .. }
         | ClientMessage::SetRequestedPlayers { .. }
         | ClientMessage::RemoveRequest { .. }
