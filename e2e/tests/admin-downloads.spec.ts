@@ -123,6 +123,10 @@ test("Downloads searches the USDB mirror at Phone width without a PIN", async ({
   await expect(inLibrary).toContainText("In Library");
   await expect(rows.filter({ hasText: "In Library" })).toHaveCount(1);
 
+  // Covers load only for rows on screen (`coverQueue.ts`), and at Phone
+  // width the mirror's panel pushes the results below the fold.
+  await results.scrollIntoViewIfNeeded();
+
   // The cover came through the server and shows as an image; the song
   // without one shows its tile.
   const cover = rows.filter({ hasText: "Downloadable Tune" }).locator("img");
@@ -138,6 +142,8 @@ test("Downloads searches the USDB mirror at Phone width without a PIN", async ({
   await page.getByRole("button", { name: "Sort and filter" }).click();
   await page.getByRole("radio", { name: "Best rated" }).click();
   await expect(rows.nth(0)).toContainText("Downloadable Tune");
+  // The open panel pushed the rows off screen, which stops their covers.
+  await results.scrollIntoViewIfNeeded();
 
   // Each shown cover was asked of USDB once (paced, one a second). The
   // fake is shared by the whole run, so count this test's songs only.
