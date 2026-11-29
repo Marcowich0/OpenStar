@@ -188,6 +188,7 @@ export function StageFrame({
     store,
     takeStageBack,
     setBrowsingHead,
+    setStaying,
   ]);
   const internals = useMemo<FrameInternals>(
     () => ({ api, layersRef, keysRef }),

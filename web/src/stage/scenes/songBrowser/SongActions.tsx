@@ -1,11 +1,12 @@
 // The song browser's two actions for the selected Song: the big breathing
-// ▶ Sing now (Enter on a cover too, Ⓐ), which puts it at the front of the
+// ▶ Sing now (Enter, Ⓐ), which puts it at the front of the
 // Queue and opens its Line-up, and the small + Queue beside it (`A`, Ⓧ),
 // which adds it at the end and keeps the Stage on the song browser, even
 // when it becomes the head (`stayOnSongBrowser`). Both are Requests from
 // the Stage, so their Line-up seats everyone who gets a Mic. + Queue says
-// where the Song went for a moment ("✓ Number 3"); a refusal shows on the
-// left of Sing now until the selection changes.
+// where the Song went for a moment ("✓ Number 3"); a refusal shows above
+// Sing now until the selection changes. Sing now sits under the Song's title,
+// or the pair centres as one row while the join card is hidden.
 
 import { useEffect, useRef, useState } from "react";
 
@@ -109,13 +110,24 @@ export function useSongActions(): SongActions {
   };
 }
 
+/** + Queue's width, fixed so the row can shift by exactly half of it. */
+const QUEUE_WIDTH_PX = 240;
+const GAP_PX = 24;
+
 export function SongActionButtons({
   song,
   actions,
+  centrePair,
   className = "",
 }: {
   song: SongSummary;
   actions: SongActions;
+  /**
+   * Centre the two buttons as one row (the join card hidden, its chip in the
+   * bottom-right corner) rather than Sing now under the Song's title, with
+   * + Queue beside it (the card showing, the Up next banner bottom left).
+   */
+  centrePair: boolean;
   className?: string;
 }) {
   // `A` (Ⓧ on the pad) is + Queue anywhere on the song browser, but not
@@ -129,57 +141,75 @@ export function SongActionButtons({
   });
   const { queuedAt, refusal } = actions;
   return (
-    // ← and → still step the carousel from either button.
+    // Placed by Sing now; + Queue hangs on its right. ← and → still step
+    // the carousel from either button.
     <div {...{ [CAROUSEL_ARROWS]: "" }} className={className}>
-      <Button
-        fill="green"
-        size="big"
-        breathing
-        isDisabled={song.preparing}
-        onPress={() => {
-          actions.singNow(song);
+      <div
+        className="relative duration-600 motion-safe:transition-transform"
+        style={{
+          transform: centrePair
+            ? `translateX(-${String((QUEUE_WIDTH_PX + GAP_PX) / 2)}px)`
+            : "none",
         }}
-        className="px-[72px] text-[56px]"
       >
-        <Icon name="play" className="size-12" />
-        {t("stage.browser.singNow")}
-        <KeyHint keyName="Enter" />
-      </Button>
-      <span className="absolute top-1/2 left-full ml-8 -translate-y-1/2">
         <Button
+          fill="green"
+          size="big"
+          breathing
           isDisabled={song.preparing}
           onPress={() => {
-            actions.queue(song);
+            actions.singNow(song);
           }}
-          className="min-w-[250px] px-8"
+          className="px-[60px] text-[56px]"
         >
-          {queuedAt === null ? (
-            <>
-              <Icon name="plus" className="size-8" />
-              <span aria-hidden="true">{t("stage.browser.queue")}</span>
-              <span className="sr-only">{t("stage.browser.queueAdd")}</span>
-              <KeyHint keyName="A" />
-            </>
-          ) : (
-            <span
-              role="status"
-              data-testid="song-queued"
-              className="inline-flex items-center gap-3 motion-safe:animate-pop-in"
-            >
-              <Icon name="check" className="size-8 text-green" />
-              {t("stage.browser.queued", { number: queuedAt })}
-            </span>
-          )}
+          <Icon name="play" className="size-12" />
+          {t("stage.browser.singNow")}
         </Button>
-      </span>
-      {refusal && (
-        // Left of Sing now: + Queue holds the right.
-        <span className="absolute top-1/2 right-full mr-10 w-max max-w-[360px] -translate-y-1/2">
-          <Chip tone="warn" className="whitespace-normal!">
-            {userMessageText(refusal)}
-          </Chip>
+        <span
+          className="absolute top-1/2 left-full -translate-y-1/2"
+          style={{ marginLeft: GAP_PX }}
+        >
+          <Button
+            isDisabled={song.preparing}
+            onPress={() => {
+              actions.queue(song);
+            }}
+            className="px-6"
+          >
+            <span
+              className="inline-flex items-center justify-center gap-3"
+              style={{ width: QUEUE_WIDTH_PX - 48 }}
+            >
+              {queuedAt === null ? (
+                <>
+                  <Icon name="plus" className="size-8" />
+                  <span aria-hidden="true">{t("stage.browser.queue")}</span>
+                  <span className="sr-only">{t("stage.browser.queueAdd")}</span>
+                  <KeyHint keyName="A" />
+                </>
+              ) : (
+                <span
+                  role="status"
+                  data-testid="song-queued"
+                  className="inline-flex items-center gap-3 motion-safe:animate-pop-in"
+                >
+                  <Icon name="check" className="size-8 text-green" />
+                  {t("stage.browser.queued", { number: queuedAt })}
+                </span>
+              )}
+            </span>
+          </Button>
         </span>
-      )}
+        {refusal && (
+          // Above Sing now, over the Song's chips: the corners below hold
+          // the Up next banner and the join card.
+          <span className="absolute bottom-full left-1/2 mb-4 w-max max-w-[720px] -translate-x-1/2 motion-safe:animate-pop-in">
+            <Chip tone="warn" className="whitespace-normal!">
+              {userMessageText(refusal)}
+            </Chip>
+          </span>
+        )}
+      </div>
     </div>
   );
 }

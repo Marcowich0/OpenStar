@@ -38,17 +38,17 @@ test("the Stage queues a Song with + Queue, then sings another now", async ({
   await expect(stage.getByTestId("song-queued")).toHaveText("Number 1");
   await expect(frame).toHaveAttribute("data-scene", "songBrowser");
   await expect(stage.getByTestId("browse-up-next")).toHaveAccessibleName(
-    `Up next: ${first}. Back to Line-up`,
+    `Up next: ${picked}. Back to Line-up`,
   );
 
   // Sing now goes ahead of it: its Line-up shows at once.
-  await stage.keyboard.press("ArrowRight");
-  await expect(title()).toHaveText(picked);
+  await stage.keyboard.press("ArrowLeft");
+  await expect(title()).toHaveText(first);
   // The focus follows the selection a render later; Enter needs it there.
   await expect(stage.getByTestId("carousel-selected")).toBeFocused();
   await stage.keyboard.press("Enter");
   await expect(frame).toHaveAttribute("data-scene", "lineUp");
-  await expect(stage.getByRole("heading", { level: 1 })).toHaveText(picked);
+  await expect(stage.getByRole("heading", { level: 1 })).toHaveText(first);
 
   // Leave the Stage on an empty Queue for the next test.
   await newParty(stage);
