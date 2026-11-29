@@ -165,6 +165,17 @@ export async function newParty(stage: Page): Promise<string> {
 }
 
 /**
+ * Opens the song browser's join card, which a new Stage browser shows hidden
+ * to its "Join · 4821" chip, and waits for its Hide pill.
+ */
+export async function showJoinCard(stage: Page): Promise<void> {
+  await stage.getByRole("button", { name: /^Join · \d{4}/ }).click();
+  await expect(
+    stage.locator("aside[data-layout]").getByRole("button", { name: "Hide" }),
+  ).toBeVisible();
+}
+
+/**
  * Stops or starts the shared `--wav` Mic bridge that `scripts/e2e.sh` runs
  * (as closing its window and opening it again would): writes the command
  * where the script's watcher looks and waits until it has acted. A started

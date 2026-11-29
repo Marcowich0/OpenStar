@@ -1,11 +1,12 @@
 import type { Page } from "@playwright/test";
 
-import { expect, newParty, test } from "../fixtures";
+import { expect, newParty, showJoinCard, test } from "../fixtures";
 
 // The join card (#178) in the song browser's corner: the QR code for
 // `<join address>/?join=<code>`, the Join code and the address to type, a
-// warning in place of the QR code when Phones can't reach the address, and
-// Hide down to a "Join · 4821" chip that this browser remembers. The
+// warning in place of the QR code when Phones can't reach the address. It
+// starts hidden as a "Join · 4821" chip that opens it, and Hide folds it back;
+// this browser remembers the choice. The
 // warning is one friendly line, its detail folded "For the owner" (#254).
 
 const PUBLIC_URL = "https://openstar.example.org";
@@ -52,6 +53,7 @@ test("the join card's QR code opens the public address with the Join code", asyn
 }) => {
   await withPublicUrl(stage);
   const code = await newParty(stage);
+  await showJoinCard(stage);
 
   const qr = stage.getByRole("img", { name: "QR code to join the Party" });
   await expect(qr).toBeVisible();
@@ -61,8 +63,9 @@ test("the join card's QR code opens the public address with the Join code", asyn
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThan(1920);
   expect(box?.y ?? 0).toBeGreaterThan(400);
   // Nothing on the song browser runs under the card, whichever Song is
-  // selected: the carousel keeps out of the card's lane.
-  expect(await overCard(stage)).toEqual([]);
+  // selected: the carousel keeps out of the card's lane, once its covers have
+  // slid and faded out of it (600 ms) after the card opened.
+  await expect.poll(() => overCard(stage)).toEqual([]);
   await stage.getByTestId("carousel-selected").focus();
   for (const key of ["ArrowLeft", "ArrowRight", "ArrowRight"]) {
     await stage.keyboard.press(key);
@@ -86,11 +89,14 @@ test("the join card's QR code opens the public address with the Join code", asyn
   );
 });
 
-test("on localhost the card warns instead, and Hide is remembered across a reload", async ({
+test("the card starts hidden, warns on localhost, and Hide is remembered across a reload", async ({
   stage,
 }) => {
   // `just e2e` serves on 127.0.0.1 with no public address: a localhost Stage.
   const code = await newParty(stage);
+  // A new Stage browser shows the chip, not the card.
+  await expect(stage.getByText("Pick a song from your phone")).toHaveCount(0);
+  await showJoinCard(stage);
   // The song browser's card, not the People overlay's: for the 250 ms after
   // Escape its ghost (#260) still shows the same words, aria-hidden.
   const card = stage.getByRole("complementary");

@@ -2,8 +2,11 @@
 // `<join address>/?join=<code>`, the Join code as four boxes, the address to
 // type and "Pick a song from your phone". When Phones can't reach a working
 // join address (plain http, or `localhost`) a notice stands in place of the
-// QR code: one friendly line, and what to set up folded "For the owner". The song browser's card can hide to a small "Join · 4821" chip
-// (`JoinChip.tsx`); the choice lives in this browser's own storage, not in Party state. The
+// QR code: one friendly line, and what to set up folded "For the owner". The
+// song browser's card starts hidden as a small "Join · 4821" chip
+// (`JoinChip.tsx`), which opens it; Hide folds it back. A browser that opened
+// it keeps it open: the choice lives in this browser's own storage, not in
+// Party state. The
 // song browser holds that choice itself (`useJoinCardHidden`), because it
 // keeps a lane clear for the card only while the card shows. The People
 // overlay shows the card with `hideable={false}`.
@@ -63,7 +66,8 @@ export interface JoinCardProps {
 
 /**
  * The song browser's Hide choice, read from and written to this browser's
- * storage. False, and never stored, when the card may not hide.
+ * storage: hidden until this browser opens the card. False, and never stored,
+ * when the card may not hide.
  */
 export function useJoinCardHidden(
   storage: () => HideStorage = browserStorage,
@@ -197,9 +201,9 @@ function JoinWarning({
 
 function readHidden(storage: () => HideStorage): boolean {
   try {
-    return storage().getItem(JOIN_CARD_HIDDEN_KEY) === "true";
+    return storage().getItem(JOIN_CARD_HIDDEN_KEY) !== "false";
   } catch {
-    return false;
+    return true;
   }
 }
 

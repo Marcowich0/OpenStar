@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, newParty, test } from "../fixtures";
+import { expect, newParty, showJoinCard, test } from "../fixtures";
 
 // The Stage's stacking order (#245, `web/src/theme/layers.ts`): the Setup menu
 // lies over the join card, and an open overlay's veil covers the whole scene,
@@ -65,6 +65,7 @@ test("the Setup menu lies over the join card's Hide pill", async ({
   stage,
 }) => {
   await newParty(stage);
+  await showJoinCard(stage);
   const hide = hidePill(stage);
   await expect(hide).toBeVisible();
   await stage.getByRole("button", { name: "Setup" }).click();
@@ -116,6 +117,7 @@ test("an open overlay covers the join card and the Stage menu", async ({
   stage,
 }) => {
   await newParty(stage);
+  await showJoinCard(stage);
   const targets = await sceneTargets(stage);
   for (const { id, open } of OVERLAYS) {
     await open(stage);

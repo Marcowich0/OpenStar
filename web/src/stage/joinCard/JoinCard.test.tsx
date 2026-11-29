@@ -18,6 +18,9 @@ function memoryStorage(entries: Record<string, string> = {}) {
   };
 }
 
+/** Storage of a browser that opened the card: it shows. */
+const SHOWN = { [JOIN_CARD_HIDDEN_KEY]: "false" };
+
 const HTTPS = joinAddress("https://openstar.example.org/", "http://10.0.0.5");
 const PLAIN = joinAddress(null, "http://10.0.0.5:8080");
 const LOCAL = joinAddress(null, "http://localhost:8080");
@@ -36,12 +39,24 @@ function press(element: Element) {
 }
 
 describe("the join card", () => {
+  it("starts hidden to a Join chip, which opens it", () => {
+    const { items, storage } = memoryStorage();
+    render(<JoinCard joinCode="4821" join={HTTPS} storage={storage} />);
+    expect(screen.queryByRole("img", { name: /QR code/ })).toBeNull();
+    expect(screen.getByTestId("party-join-code")).toHaveTextContent("4821");
+    press(screen.getByRole("button", { name: "Join · 4821" }));
+    expect(
+      screen.getByRole("img", { name: "QR code to join the Party" }),
+    ).toBeVisible();
+    expect(items.get(JOIN_CARD_HIDDEN_KEY)).toBe("false");
+  });
+
   it("shows the QR code for the join link, the Join code, the address and the hint", () => {
     render(
       <JoinCard
         joinCode="4821"
         join={HTTPS}
-        storage={memoryStorage().storage}
+        storage={memoryStorage(SHOWN).storage}
       />,
     );
     const qr = screen.getByRole("img", { name: "QR code to join the Party" });
@@ -73,7 +88,7 @@ describe("the join card", () => {
       <JoinCard
         joinCode="4821"
         join={PLAIN}
-        storage={memoryStorage().storage}
+        storage={memoryStorage(SHOWN).storage}
       />,
     );
     expect(screen.queryByRole("img", { name: /QR code/ })).toBeNull();
@@ -103,7 +118,7 @@ describe("the join card", () => {
       <JoinCard
         joinCode="4821"
         join={LOCAL}
-        storage={memoryStorage().storage}
+        storage={memoryStorage(SHOWN).storage}
       />,
     );
     expect(screen.queryByRole("img", { name: /QR code/ })).toBeNull();
@@ -141,7 +156,7 @@ describe("the join card", () => {
   });
 
   it("hides to a Join chip and opens again, remembered in the browser's storage", () => {
-    const { items, storage } = memoryStorage();
+    const { items, storage } = memoryStorage(SHOWN);
     const view = render(
       <JoinCard joinCode="4821" join={HTTPS} storage={storage} />,
     );
@@ -186,6 +201,10 @@ describe("the join card", () => {
       },
     });
     render(<JoinCard joinCode="4821" join={HTTPS} storage={broken} />);
+    press(screen.getByRole("button", { name: "Join · 4821" }));
+    expect(
+      screen.getByRole("img", { name: "QR code to join the Party" }),
+    ).toBeVisible();
     press(screen.getByRole("button", { name: "Hide" }));
     expect(screen.getByRole("button", { name: "Join · 4821" })).toBeVisible();
   });

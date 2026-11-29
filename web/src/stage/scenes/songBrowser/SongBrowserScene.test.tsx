@@ -52,6 +52,13 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
+/** Opens the song browser's join card, which starts hidden to its chip. */
+function openJoinCard() {
+  act(() => {
+    fireEvent.click(screen.getByRole("button", { name: /^Join · / }));
+  });
+}
+
 const song = (
   id: number,
   title: string,
@@ -277,8 +284,11 @@ describe("the song browser", () => {
     expect(screen.getByTestId("party-join-code")).toHaveTextContent("4821");
   });
 
-  it("shows the join card with the QR code for the public address", () => {
+  it("starts with the join card hidden to its chip, which opens it", () => {
     setup();
+    expect(screen.queryByRole("img", { name: /QR code/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Join · 4821" })).toBeVisible();
+    openJoinCard();
     expect(
       screen.getByRole("img", { name: "QR code to join the Party" }),
     ).toHaveAttribute(
@@ -290,6 +300,7 @@ describe("the song browser", () => {
 
   it("shows a new Join code on the card at once", () => {
     const { changeParty } = setup();
+    openJoinCard();
     changeParty(party({ joinCode: "0427" }));
     expect(screen.getByTestId("party-join-code")).toHaveTextContent("0427");
     expect(
@@ -303,6 +314,7 @@ describe("the song browser", () => {
   it("keeps the carousel out of the join card's lane until the card hides", () => {
     // Africa selected: Islands one step right, Moon two, Wave one left.
     setup();
+    openJoinCard();
     const room = screen.getByTestId("song-browser-room");
     const moon = () => screen.getByTestId("carousel-cover-3");
     const islands = screen.getByTestId("carousel-cover-2");
