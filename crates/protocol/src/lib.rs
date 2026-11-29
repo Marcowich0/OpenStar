@@ -877,6 +877,10 @@ pub enum UserMessage {
     UsdbGaveUp { status: u16 },
     /// USDB answered with an HTTP `status` OpenStar did not expect.
     UsdbUnexpectedStatus { status: u16 },
+    /// USDB's song list page listed songs but none of its rows had the
+    /// shape OpenStar reads (USDB changed the page), so the mirror run
+    /// stopped rather than keep a list it cannot trust.
+    UsdbListUnreadable,
     /// The USDB song is already in the Library (a Song carries its USDB
     /// id), so it is not downloaded again. Checked when a Download starts
     /// and again just before it moves into the Library.

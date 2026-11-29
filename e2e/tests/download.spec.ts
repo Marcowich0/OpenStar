@@ -204,9 +204,7 @@ test("a Download runs against the fake USDB and the yt-dlp stub", async ({
       )
       .toBe(true);
     await expect(admin.getByText("1 USDB song, up to date")).toBeVisible(SLOW);
-    await admin
-      .getByRole("searchbox", { name: "Search USDB by artist or title" })
-      .fill("stacks");
+    await admin.getByRole("searchbox", { name: "Search USDB" }).fill("stacks");
     const results = admin.getByRole("list", { name: "USDB songs" });
     await expect(results.getByRole("listitem")).toHaveCount(1, SLOW);
     await expect(results).toContainText(TITLE);

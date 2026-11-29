@@ -75,6 +75,7 @@ const handlers: CodeHandlers<UserMessage> = {
   usdbGaveUp: ({ params }) => t("userMessage.usdbGaveUp", params),
   usdbUnexpectedStatus: ({ params }) =>
     t("userMessage.usdbUnexpectedStatus", params),
+  usdbListUnreadable: () => t("userMessage.usdbListUnreadable"),
   usdbSongInLibrary: () => t("userMessage.usdbSongInLibrary"),
   usdbSongDownloading: () => t("userMessage.usdbSongDownloading"),
   usdbNoSongText: () => t("userMessage.usdbNoSongText"),

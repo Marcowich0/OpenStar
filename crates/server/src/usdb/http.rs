@@ -1,8 +1,9 @@
 //! The USDB endpoints: `GET /api/usdb/status` (where the USDB login stands,
 //! as a code), the mirror's `GET /api/usdb/mirror`,
-//! `POST /api/usdb/mirror/refresh` and `POST /api/usdb/mirror/refetch`, and
-//! the search over the mirror, `GET /api/usdb/songs`. (Covers are in
-//! `covers`.)
+//! `POST /api/usdb/mirror/refresh`, `POST /api/usdb/mirror/update` and
+//! `POST /api/usdb/mirror/refetch`, and the search over the mirror,
+//! `GET /api/usdb/songs` with its filters' `GET /api/usdb/facets`. (Covers
+//! are in `covers`.)
 
 use axum::Json;
 use axum::extract::{Query, State};
@@ -37,6 +38,24 @@ pub(crate) async fn search(
     }
 }
 
+/// `GET /api/usdb/facets?<UsdbSearchQuery>`: on the mirror alone.
+pub(crate) async fn facets(
+    State(state): State<AppState>,
+    Query(query): Query<UsdbSearchQuery>,
+) -> Response {
+    match state
+        .db
+        .call(move |conn| super::search::facets(conn, &query))
+        .await
+    {
+        Ok(facets) => Json(facets).into_response(),
+        Err(error) => {
+            tracing::error!(?error, "counting the USDB mirror's facets");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
 /// `GET /api/usdb/mirror`.
 pub(crate) async fn mirror(State(state): State<AppState>) -> Response {
     mirror_status(&state.mirror()).await
@@ -45,6 +64,11 @@ pub(crate) async fn mirror(State(state): State<AppState>) -> Response {
 /// `POST /api/usdb/mirror/refresh`: the Downloads section opened.
 pub(crate) async fn refresh_mirror(State(state): State<AppState>) -> Response {
     ask(&state.mirror(), Ask::Request).await
+}
+
+/// `POST /api/usdb/mirror/update`: "Check for new songs".
+pub(crate) async fn update_mirror(State(state): State<AppState>) -> Response {
+    ask(&state.mirror(), Ask::Update).await
 }
 
 /// `POST /api/usdb/mirror/refetch`: a full refetch by hand.

@@ -290,7 +290,9 @@ impl UsdbClient {
     }
 
     /// One song list page (`POST ?link=list`): 100 rows from `start`, sorted
-    /// by `order` (for example `lastchange`), `ud` `asc` or `desc`.
+    /// by `order` (for example `lastchange`), `ud` `asc` or `desc`. Always the
+    /// detailed list (`details=1`): without it USDB leaves out the genre,
+    /// year and creator cells the row parser reads.
     pub async fn song_list_page(
         &self,
         start: u32,
@@ -303,6 +305,7 @@ impl UsdbClient {
                 ("start", start.to_string()),
                 ("order", order.to_owned()),
                 ("ud", ud.to_owned()),
+                ("details", "1".to_owned()),
             ],
             ..Call::post("/index.php?link=list".to_owned())
         };

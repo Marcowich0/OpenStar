@@ -51,6 +51,7 @@ Crates:
 - `stage/`: the Stage: frame, input, song browser, Line-up, sing screen and its painter, results, overlays, join card.
 - `phone/`: the Phone: join flow, Remote tabs (Songs, Queue, Stage, People), mic and Calibrating takeovers.
 - `admin/`: the Admin area: Songs, Downloads, Library problems, Profiles, trash, and the Timing editor (`timing/`).
+- `downloads/`: the Downloads page's parts (the USDB mirror's panel, the search with its sort and filters, the result rows, the cover queue); the page is `admin/Downloads.tsx`, full screen on the Stage.
 - `live/`: the WebSocket client and live store: Party state, seats, the playing Song, toasts, Stage trust.
 - `api/`: the one `fetch` wrapper, typed endpoints, TanStack queries, change notices that invalidate queries.
 - `i18n/`: `t(key, params)`, the English catalogue `en.ts`, the text for server codes (`serverText.ts`).

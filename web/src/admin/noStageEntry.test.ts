@@ -8,10 +8,11 @@ import { describe, expect, it } from "vitest";
 // The exception: Marc asked for Downloads on the Stage (2026-11-27), because
 // the Stage computer is sometimes a TV with no second tab at hand. The Setup
 // menu's Downloads overlay (`stage/overlays/DownloadsOverlay.tsx`) shows the
-// Admin area's Downloads section in place, still without navigating, and
-// starting a Download there stays guarded by the Admin PIN. That file may
-// import `admin/Downloads`, and nothing else from `admin/`; and the Downloads
-// section, with the Admin area modules it pulls in, never navigates either.
+// Admin area's Downloads page in place (full screen since 2026-11-29), still
+// without navigating, and starting a Download there stays guarded by the
+// Admin PIN. That file may import `admin/Downloads`, and nothing else from
+// `admin/`; and the Downloads page, with the Admin area modules and the
+// `downloads/` parts it pulls in, never navigates either.
 const stageSources = import.meta.glob<string>(
   ["../stage/**/*.{ts,tsx}", "!../stage/**/*.test.{ts,tsx}"],
   { query: "?raw", import: "default", eager: true },
@@ -19,14 +20,15 @@ const stageSources = import.meta.glob<string>(
 
 const DOWNLOADS_OVERLAY = "../stage/overlays/DownloadsOverlay.tsx";
 
-/** The Admin area modules the Downloads section brings onto the Stage. */
+/** The Admin area modules the Downloads page brings onto the Stage. */
 const downloadsSources = import.meta.glob<string>(
-  [
-    "./Downloads.tsx",
-    "./DownloadList.tsx",
-    "./VideoPicker.tsx",
-    "./AdminSection.tsx",
-  ],
+  ["./Downloads.tsx", "./DownloadList.tsx", "./VideoPicker.tsx"],
+  { query: "?raw", import: "default", eager: true },
+);
+
+/** The Downloads page's own parts, on the Stage with it. */
+const pageParts = import.meta.glob<string>(
+  ["../downloads/*.{ts,tsx}", "!../downloads/*.test.{ts,tsx}"],
   { query: "?raw", import: "default", eager: true },
 );
 
@@ -58,7 +60,7 @@ describe("the Stage", () => {
     ]);
   });
 
-  it.each(Object.entries(downloadsSources))(
+  it.each(Object.entries({ ...downloadsSources, ...pageParts }))(
     "%s, which the Stage's Downloads overlay shows, navigates nowhere",
     (file, source) => {
       expect(file).toBeTruthy();
@@ -67,12 +69,20 @@ describe("the Stage", () => {
     },
   );
 
-  it("checks every Admin area module the Downloads section imports", () => {
+  it("checks every Admin area module the Downloads page imports", () => {
+    expect(Object.keys(pageParts).length).toBeGreaterThan(3);
     const checked = new Set(
       Object.keys(downloadsSources).map((file) => file.slice(2, -4)),
     );
     for (const source of Object.values(downloadsSources)) {
       for (const match of source.matchAll(/from\s+["']\.\/([^"']+)["']/g)) {
+        expect(checked).toContain(match[1]);
+      }
+    }
+    for (const source of Object.values(pageParts)) {
+      for (const match of source.matchAll(
+        /from\s+["']\.\.\/admin\/([^"']+)["']/g,
+      )) {
         expect(checked).toContain(match[1]);
       }
     }

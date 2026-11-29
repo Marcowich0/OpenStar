@@ -4,7 +4,7 @@ use std::path::Path;
 
 use openstar::usdb::{
     Profile, SongListRow, UsdbPageError, comment_links, is_not_logged_in, parse_gettxt,
-    parse_profile, parse_song_list, parse_song_list_total, video_tag_links,
+    parse_profile, parse_song_list, parse_song_list_total, read_song_list, video_tag_links,
 };
 
 fn page(name: &str) -> String {
@@ -65,6 +65,21 @@ fn the_list_page_gives_every_row_with_all_mirror_fields() {
             },
         ]
     );
+}
+
+#[test]
+fn a_brief_list_row_is_counted_but_never_read_together_with_the_next_row() {
+    // Asked for without `details=1`, USDB's rows have fewer cells. Reading
+    // across rows would turn 100 rows into 50 mixed ones.
+    let page = read_song_list(&page("list-brief.html"));
+    assert_eq!(page.listed, 3);
+    assert_eq!(page.rows, vec![]);
+}
+
+#[test]
+fn the_detailed_list_lists_and_reads_every_row() {
+    let page = read_song_list(&page("list.html"));
+    assert_eq!((page.listed, page.rows.len()), (3, 3));
 }
 
 #[test]

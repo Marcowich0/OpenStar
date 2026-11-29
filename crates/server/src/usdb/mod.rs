@@ -12,7 +12,7 @@ pub(crate) mod http;
 mod list;
 mod login;
 pub(crate) mod mirror;
-mod search;
+pub(crate) mod search;
 mod song_txt;
 mod text;
 pub(crate) mod videos;
@@ -24,7 +24,7 @@ pub use client::{
 };
 pub use detail::comment_links;
 pub use download::DownloadJob;
-pub use list::{SongListRow, parse_song_list, parse_song_list_total};
+pub use list::{SongListPage, SongListRow, parse_song_list, parse_song_list_total, read_song_list};
 pub use login::{Profile, is_not_logged_in, parse_profile};
 pub use song_txt::{UsdbCover, rewrite_song_txt};
 pub use text::{UsdbPageError, parse_gettxt, video_tag_links};

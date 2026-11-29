@@ -7,7 +7,7 @@ import {
   test,
 } from "../fixtures";
 
-// The Admin area's Downloads section (#193) against the real server and the
+// The Admin area's Downloads page (#193) against the real server and the
 // fake USDB (never the real one), at Phone width and with no Unlock: the
 // full refetch, the search over the mirror, the sort, the "In Library"
 // badge and the covers ask for no Admin PIN, and a search sends USDB
@@ -134,7 +134,9 @@ test("Downloads searches the USDB mirror at Phone width without a PIN", async ({
     rows.filter({ hasText: "Second Tune" }).locator("img"),
   ).toHaveCount(0);
 
-  await page.getByRole("radio", { name: "Rating" }).click();
+  // At Phone width the sort and filters fold behind one button.
+  await page.getByRole("button", { name: "Sort and filter" }).click();
+  await page.getByRole("radio", { name: "Best rated" }).click();
   await expect(rows.nth(0)).toContainText("Downloadable Tune");
 
   // Each shown cover was asked of USDB once (paced, one a second). The
@@ -148,9 +150,7 @@ test("Downloads searches the USDB mirror at Phone width without a PIN", async ({
 
   // A search answers from the mirror and sends USDB nothing.
   const before = (await fakeRequests(page)).length;
-  await page
-    .getByRole("searchbox", { name: "Search USDB by artist or title" })
-    .fill("sine");
+  await page.getByRole("searchbox", { name: "Search USDB" }).fill("sine");
   await expect(rows).toHaveCount(1);
   await expect(rows.nth(0)).toContainText("Sine Melody");
   expect((await fakeRequests(page)).length).toBe(before);

@@ -39,11 +39,14 @@ const WAYS_OUT = [
 export function AdminArea() {
   useUnlockHeartbeat();
   // The Timing editor is a desktop view: it takes the window's full width.
-  const wide = useMatchRoute()({ to: "/admin/songs/$song/timing" }) !== false;
+  // The Downloads page sets its filters beside its results on a wide screen.
+  const matchRoute = useMatchRoute();
+  const timing = matchRoute({ to: "/admin/songs/$song/timing" }) !== false;
+  const downloads = matchRoute({ to: "/admin/downloads" }) !== false;
   const [stageElsewhere, setStageElsewhere] = useState(false);
   return (
     <main
-      className={`mx-auto flex w-full flex-col gap-6 px-4 py-6 ${wide ? "max-w-[1800px]" : "max-w-3xl"}`}
+      className={`mx-auto flex w-full flex-col gap-6 px-4 py-6 ${timing ? "max-w-[1800px]" : downloads ? "max-w-[1400px]" : "max-w-3xl"}`}
     >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <Link

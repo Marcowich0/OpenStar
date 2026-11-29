@@ -1,13 +1,16 @@
-// The Downloads overlay (Setup menu → Downloads): the Admin area's Downloads
-// section (`admin/Downloads.tsx`) on the Stage. Marc asked for Downloads on
-// the Stage (2026-11-27): the Stage computer is sometimes a desktop with a
-// keyboard and mouse, sometimes a TV. It is an overlay, so `/stage` is still
-// never navigated away from and the live Party keeps running. Starting a
-// Download stays guarded: the section's own guarded-action flow opens the
-// Admin PIN pad, and the server decides.
+// The Downloads page on the Stage (Setup menu → Downloads): the Admin
+// area's Downloads page (`admin/Downloads.tsx`), full screen. Marc asked for
+// Downloads on the Stage (2026-11-27): the Stage computer is sometimes a
+// desktop with a keyboard and mouse, sometimes a TV; and for a page rather
+// than a modal (2026-11-29). It is an overlay that fills the reference frame
+// (`page` in `../frame/overlays.tsx`), so `/stage` is still never navigated
+// away from and the live Party keeps running. Starting a Download stays
+// guarded: the page's own guarded-action flow opens the Admin PIN pad, and
+// the server decides.
 //
-// The section is drawn larger (`zoom`), so its admin-sized text reads at
-// Stage scale. The one focus ring moves over its buttons and its USDB search
+// The page is drawn larger (`zoom`), so its admin-sized text reads at Stage
+// scale; at that zoom it is wide enough to set its filters beside its
+// results. The one focus ring moves over its buttons and its USDB search
 // box with the arrows and the mouse; in the box the keys are the box's
 // (`isTextField`), and ↓ or ↑ leaves it. The video picker and the Admin PIN
 // pad are dialogs above the frame and take their own keys. A USDB setup
@@ -21,8 +24,8 @@ import { Downloads } from "../../admin/Downloads";
 import { focusablesIn, isTextField } from "../frame/focusables";
 import { useStageFrame, useStageKeys } from "../frame/stageFrameContext";
 
-/** The Admin area's 768 px column, at the overlay's width. */
-const STAGE_ZOOM = 1.6;
+/** The reference frame's width less the page's padding, as about 1300 CSS px. */
+const STAGE_ZOOM = 1.38;
 
 /**
  * Moves the focus out of the search box in `root` to the layer's next (or
@@ -32,7 +35,11 @@ function leaveField(root: HTMLElement | null, step: 1 | -1): boolean {
   const active = document.activeElement;
   if (!root || !isTextField(active) || !root.contains(active)) return false;
   const layer = root.closest("[data-stage-layer]") ?? root;
-  const all = focusablesIn(layer);
+  // The box's own clear button is passed over: ↓ goes on to what is below.
+  const box = active?.closest("[data-search-box]") ?? null;
+  const all = focusablesIn(layer).filter(
+    (element) => element === active || box === null || !box.contains(element),
+  );
   const at = all.findIndex((element) => element === active);
   all[at + step]?.focus({ preventScroll: true });
   return true;

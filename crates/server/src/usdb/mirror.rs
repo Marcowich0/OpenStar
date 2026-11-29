@@ -5,8 +5,10 @@
 //! [`Lane::UsdbMirror`](crate::jobs::Lane::UsdbMirror) and both through the [`UsdbClient`]'s queue, so
 //! pacing and backoff hold for them as for every other USDB request:
 //!
-//! - **Full refetch** ([`refetch`]): every list page of 100 songs, newest
-//!   change first, until a page has fewer than 100 rows. Each page is stored
+//! - **Full refetch** ([`refetch`]): every list page of 100 songs (the
+//!   detailed list, `details=1`), newest change first, until a page lists
+//!   fewer than 100 rows and the list's "There are N results" says no more
+//!   follow. Each page starts after the rows the one before listed. Each page is stored
 //!   as it arrives, so search works on what is mirrored so far. Then it reads
 //!   the list's head again for songs that changed while it ran (they moved to
 //!   the top, past where it was reading), and finally drops every song it did
@@ -15,10 +17,15 @@
 //! - **Update** ([`update`]): list pages newest change first, stopping at the
 //!   first row older than the newest change already mirrored.
 //!
+//! A page that lists rows none of which can be read fails the run with
+//! [`UserMessage::UsdbListUnreadable`]: USDB changed the page, and a mirror
+//! read from it could not be trusted.
+//!
 //! When a run starts is decided by [`Due`]: at every start an update (a full
 //! refetch while the first fill has not finished, or once a week has passed);
 //! when the Downloads section asks, only if the mirror is more than a day
-//! old; on the hourly schedule, only a due full refetch. Without USDB
+//! old; on "Check for new songs", always an update; on the hourly schedule,
+//! only a due full refetch. Without USDB
 //! credentials nothing runs and [`Mirror::status`] says why.
 
 use std::sync::Arc;
@@ -29,7 +36,7 @@ use openstar_protocol::usdb::{UsdbMirrorState, UsdbMirrorStatus, UsdbState};
 use openstar_protocol::{ChangeTopic, UserMessage};
 use rusqlite::{OptionalExtension, params};
 
-use super::{SongListRow, UsdbClient, parse_song_list, parse_song_list_total};
+use super::{SongListRow, UsdbClient, parse_song_list_total, read_song_list};
 use crate::clock::Clock;
 use crate::db::Database;
 use crate::jobs::{JobContext, JobParams, Jobs};
@@ -56,6 +63,8 @@ pub(crate) enum Ask {
     Request,
     /// The hourly schedule.
     Schedule,
+    /// Someone asked to check for new songs by hand.
+    Update,
     /// Someone started a full refetch by hand.
     Refetch,
 }
@@ -89,7 +98,7 @@ impl Due {
         match ask {
             Ask::Refetch => Self::Refetch,
             _ if refetch_due => Self::Refetch,
-            Ask::Start => Self::Update,
+            Ask::Start | Ask::Update => Self::Update,
             Ask::Request if older_than(facts.last_refreshed_ms, FRESH_FOR) => Self::Update,
             Ask::Request | Ask::Schedule => Self::Nothing,
         }
@@ -166,9 +175,16 @@ impl Mirror {
             .into_iter()
             .filter(|job| is_mirror_kind(job.kind))
             .max_by_key(|job| job.id);
-        let (facts, songs) = self
+        let (facts, songs, usdb_songs, newest) = self
             .db
-            .call(|conn| Ok((store::facts(conn)?, store::count(conn)?)))
+            .call(|conn| {
+                Ok((
+                    store::facts(conn)?,
+                    store::count(conn)?,
+                    store::usdb_total(conn)?,
+                    store::newest(conn)?,
+                ))
+            })
             .await?;
         let last_failure = match &latest {
             Some(job) => match &job.state {
@@ -215,6 +231,11 @@ impl Mirror {
             songs,
             last_refreshed_ms: facts.last_refreshed_ms,
             last_full_ms: facts.last_full_ms,
+            next_full_ms: facts
+                .last_full_ms
+                .map(|at| at.saturating_add(millis(REFETCH_EVERY))),
+            usdb_songs,
+            newest_change_ms: newest.map(|seconds| seconds.saturating_mul(1000)),
             last_failure,
         })
     }
@@ -222,6 +243,27 @@ impl Mirror {
 
 fn is_unfinished(state: &JobState) -> bool {
     matches!(state, JobState::Queued | JobState::Running { .. })
+}
+
+/// One list page as a mirror run reads it.
+struct ListPage {
+    rows: Vec<SongListRow>,
+    /// How many rows the page listed, read or not.
+    listed: u32,
+    /// The list's total, when the page says it.
+    total: Option<u32>,
+}
+
+impl ListPage {
+    /// Where the next page starts, when the list goes on after this page
+    /// (read from `start`): it listed as many rows as were asked for, or
+    /// fewer but the list's total says more follow (USDB may list fewer
+    /// per page than asked). An empty page always ends the list.
+    fn next(&self, start: u32) -> Option<u32> {
+        let next = start.saturating_add(self.listed);
+        let goes_on = self.listed >= PAGE_ROWS || self.total.is_some_and(|total| next < total);
+        (self.listed > 0 && goes_on).then_some(next)
+    }
 }
 
 /// What a mirror run uses.
@@ -248,14 +290,44 @@ impl<'a> Run<'a> {
         &self.ctx.env.db
     }
 
-    /// One list page's rows (and the list's total when the page says it);
-    /// ends at once when the job is cancelled.
-    async fn page(&self, start: u32) -> Result<(Vec<SongListRow>, Option<u32>), UserMessage> {
+    /// One list page's rows, whether it was a full page, and the list's
+    /// total when the page says it (stored for the Downloads page); ends at
+    /// once when the job is cancelled. A page that lists rows of which none
+    /// can be read fails the run.
+    async fn page(&self, start: u32) -> Result<ListPage, UserMessage> {
         let html = tokio::select! {
             html = self.usdb.song_list_page(start, ORDER, DESCENDING) => html?,
             () = self.ctx.slot.cancelled() => return Err(UserMessage::JobCancelled),
         };
-        Ok((parse_song_list(&html), parse_song_list_total(&html)))
+        let page = read_song_list(&html);
+        if page.listed > 0 && page.rows.is_empty() {
+            tracing::error!(
+                start,
+                listed = page.listed,
+                "no row of a USDB list page could be read"
+            );
+            return Err(UserMessage::UsdbListUnreadable);
+        }
+        if page.rows.len() < page.listed {
+            tracing::warn!(
+                start,
+                listed = page.listed,
+                read = page.rows.len(),
+                "some rows of a USDB list page could not be read"
+            );
+        }
+        let total = parse_song_list_total(&html);
+        if let Some(total) = total {
+            self.db()
+                .call(move |conn| store::set_usdb_total(conn, total))
+                .await
+                .map_err(server_error("storing USDB's song count"))?;
+        }
+        Ok(ListPage {
+            listed: u32::try_from(page.listed).unwrap_or(u32::MAX),
+            rows: page.rows,
+            total,
+        })
     }
 
     /// Stores rows as seen by refetch number `refetch`, and tells browsers.
@@ -284,8 +356,9 @@ impl<'a> Run<'a> {
     async fn read_head(&self, stop_below: Option<i64>, refetch: i64) -> Result<(), UserMessage> {
         let mut start = 0;
         loop {
-            let (rows, _) = self.page(start).await?;
-            let full_page = rows.len() >= PAGE_ROWS as usize;
+            let page = self.page(start).await?;
+            let next = page.next(start);
+            let rows = page.rows;
             let read = rows.len();
             let newer: Vec<SongListRow> = rows
                 .into_iter()
@@ -293,10 +366,10 @@ impl<'a> Run<'a> {
                 .collect();
             let reached_older = newer.len() < read;
             self.store(newer, refetch).await?;
-            if !full_page || reached_older {
-                return Ok(());
+            match next {
+                Some(next) if !reached_older => start = next,
+                _ => return Ok(()),
             }
-            start += PAGE_ROWS;
         }
     }
 
@@ -331,8 +404,9 @@ pub(crate) async fn refetch(ctx: &mut JobContext) -> Result<(), UserMessage> {
     let mut seen: u32 = 0;
     let mut newest = None;
     loop {
-        let (rows, total) = run.page(start).await?;
-        let full_page = rows.len() >= PAGE_ROWS as usize;
+        let page = run.page(start).await?;
+        let next = page.next(start);
+        let ListPage { rows, total, .. } = page;
         newest = newest.or(rows.first().map(|row| row.last_change));
         seen += u32::try_from(rows.len()).unwrap_or(u32::MAX);
         run.store(rows, refetch).await?;
@@ -340,10 +414,10 @@ pub(crate) async fn refetch(ctx: &mut JobContext) -> Result<(), UserMessage> {
             let percent = (u64::from(seen) * 100 / u64::from(total.max(1))).min(99);
             ctx.progress.report(u8::try_from(percent).unwrap_or(99));
         }
-        if !full_page {
-            break;
+        match next {
+            Some(next) => start = next,
+            None => break,
         }
-        start += PAGE_ROWS;
     }
     // Songs that changed while this ran moved to the top, above where it
     // was reading: read them again so they count as seen.
@@ -381,6 +455,7 @@ pub(crate) async fn update(ctx: &mut JobContext) -> Result<(), UserMessage> {
 mod store {
     use super::{Facts, OptionalExtension, SongListRow, params};
     use crate::library::normalise;
+    use crate::usdb::search::keys;
 
     pub(super) fn facts(conn: &mut rusqlite::Connection) -> rusqlite::Result<Facts> {
         conn.query_row(
@@ -399,6 +474,25 @@ mod store {
         conn.query_row("SELECT refetch FROM usdb_mirror WHERE id = 1", [], |row| {
             row.get(0)
         })
+    }
+
+    pub(super) fn usdb_total(conn: &mut rusqlite::Connection) -> rusqlite::Result<Option<u32>> {
+        conn.query_row(
+            "SELECT usdb_total FROM usdb_mirror WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
+    }
+
+    pub(super) fn set_usdb_total(
+        conn: &mut rusqlite::Connection,
+        total: u32,
+    ) -> rusqlite::Result<()> {
+        conn.execute(
+            "UPDATE usdb_mirror SET usdb_total = ?1 WHERE id = 1",
+            params![total],
+        )?;
+        Ok(())
     }
 
     pub(super) fn count(conn: &mut rusqlite::Connection) -> rusqlite::Result<u32> {
@@ -434,11 +528,15 @@ mod store {
             let mut insert = tx.prepare_cached(
                 "INSERT INTO usdb_songs (usdb_id, artist, title, genre, year, edition, golden,
                      language, creator, rating, views, last_change, refetch, artist_key,
-                     title_key)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+                     title_key, edition_key, language_keys, genre_keys)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
+                     ?16, ?17, ?18)
                  ON CONFLICT (usdb_id) DO UPDATE SET
                      artist = excluded.artist, title = excluded.title,
                      artist_key = excluded.artist_key, title_key = excluded.title_key,
+                     edition_key = excluded.edition_key,
+                     language_keys = excluded.language_keys,
+                     genre_keys = excluded.genre_keys,
                      genre = excluded.genre, year = excluded.year,
                      edition = excluded.edition, golden = excluded.golden,
                      language = excluded.language, creator = excluded.creator,
@@ -462,6 +560,9 @@ mod store {
                     refetch,
                     normalise(&row.artist),
                     normalise(&row.title),
+                    normalise(&row.edition),
+                    keys(&row.language),
+                    keys(&row.genre),
                 ])?;
             }
         }
@@ -598,7 +699,7 @@ mod tests {
     async fn the_mirror_stores_every_list_field_and_a_refetch_drops_unseen_songs() {
         let appdata = tempfile::tempdir().unwrap();
         let db = Database::open(appdata.path()).await.unwrap().database;
-        let rows = super::parse_song_list(
+        let rows = super::super::parse_song_list(
             &std::fs::read_to_string(
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("../../fixtures/usdb/list.html"),
@@ -638,6 +739,34 @@ mod tests {
         assert_eq!(dropped, 2);
         assert_eq!(songs, [changed.clone()]);
         assert_eq!(newest, Some(changed.last_change));
+    }
+
+    #[test]
+    fn a_page_goes_on_when_full_or_when_the_total_says_more_follow() {
+        let page = |listed, total| ListPage {
+            rows: Vec::new(),
+            listed,
+            total,
+        };
+        assert_eq!(page(100, None).next(200), Some(300));
+        assert_eq!(page(99, None).next(200), None);
+        // USDB listed fewer than asked, but says more follow.
+        assert_eq!(page(50, Some(120)).next(0), Some(50));
+        assert_eq!(page(20, Some(120)).next(100), None);
+        assert_eq!(page(0, Some(120)).next(50), None, "an empty page ends it");
+    }
+
+    #[test]
+    fn checking_for_new_songs_by_hand_updates_whatever_the_age() {
+        assert_eq!(
+            Due::of(Ask::Update, facts(Some(0), Some(1)), NOW),
+            Due::Update
+        );
+        assert_eq!(
+            Due::of(Ask::Update, facts(None, None), NOW),
+            Due::Refetch,
+            "a mirror never filled is filled first"
+        );
     }
 
     #[test]

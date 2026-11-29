@@ -126,8 +126,8 @@ describe("the guard audit", () => {
 
   it("sees the guarded Download start in the Stage's Downloads overlay", () => {
     const reachable = reachableFrom("./stage/overlays/DownloadsOverlay.tsx");
-    expect(reachable).toContain("./admin/Downloads.tsx");
-    expect(guardedUses(source("./admin/Downloads.tsx"))).toEqual([
+    expect(reachable).toContain("./downloads/UsdbSongRow.tsx");
+    expect(guardedUses(source("./downloads/UsdbSongRow.tsx"))).toEqual([
       "POST /api/downloads",
       "the guarded-action flow",
     ]);

@@ -23,6 +23,21 @@ lastRefreshedMs: number | null,
  */
 lastFullMs: number | null, 
 /**
+ * When the next full refetch is due (a week after the last one), in
+ * Unix milliseconds; `null` while the first fill has not finished.
+ */
+nextFullMs: number | null, 
+/**
+ * How many songs USDB's list said it had when a mirror run last read
+ * its first page; `null` before that.
+ */
+usdbSongs: number | null, 
+/**
+ * USDB's newest change among the mirrored songs, in Unix milliseconds;
+ * `null` when nothing is mirrored.
+ */
+newestChangeMs: number | null, 
+/**
  * Why the latest mirror run failed, when it did and no run has started
  * since.
  */

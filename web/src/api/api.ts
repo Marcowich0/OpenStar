@@ -37,6 +37,7 @@ import type { TimingSave } from "../generated/TimingSave";
 import type { TxtVersion } from "../generated/TxtVersion";
 import type { UnlockRequest } from "../generated/UnlockRequest";
 import type { UnlockStatus } from "../generated/UnlockStatus";
+import type { UsdbFacets } from "../generated/UsdbFacets";
 import type { UsdbMirrorStatus } from "../generated/UsdbMirrorStatus";
 import type { UsdbTextVersion } from "../generated/UsdbTextVersion";
 import type { UsdbSearchQuery } from "../generated/UsdbSearchQuery";
@@ -111,8 +112,10 @@ export interface Endpoints {
     query: UsdbSearchQuery;
     response: UsdbSearchResults;
   };
+  "GET /api/usdb/facets": { query: UsdbSearchQuery; response: UsdbFacets };
   "GET /api/usdb/mirror": { response: UsdbMirrorStatus };
   "POST /api/usdb/mirror/refresh": { response: UsdbMirrorStatus };
+  "POST /api/usdb/mirror/update": { response: UsdbMirrorStatus };
   "POST /api/usdb/mirror/refetch": { response: UsdbMirrorStatus };
   "GET /api/usdb/songs/{id}/videos": { response: UsdbVideoCandidates };
   "GET /api/usdb/video-details": {
@@ -252,6 +255,7 @@ const REFUSAL_CODES = {
   usdbUnreachable: true,
   usdbGaveUp: true,
   usdbUnexpectedStatus: true,
+  usdbListUnreadable: true,
   usdbSongInLibrary: true,
   usdbSongDownloading: true,
   usdbNoSongText: true,

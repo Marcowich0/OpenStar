@@ -12,8 +12,8 @@ use openstar::clock::ManualClock;
 use openstar::usdb::{UsdbTimer, VirtualTimer};
 use openstar_protocol::jobs::JobState;
 use openstar_protocol::usdb::{
-    USDB_SEARCH_LIMIT, UsdbMirrorState, UsdbMirrorStatus, UsdbSearchQuery, UsdbSearchResults,
-    UsdbSort,
+    USDB_SEARCH_LIMIT, UsdbFacets, UsdbMirrorState, UsdbMirrorStatus, UsdbSearchField,
+    UsdbSearchQuery, UsdbSearchResults, UsdbSort,
 };
 use openstar_protocol::{ChangeTopic, ServerMessage, UserMessage};
 use openstar_test_harness::{AppFolders, FakeSong, FakeUsdb, Scripted, TestApp};
@@ -72,7 +72,7 @@ async fn search(app: &TestApp, query: &UsdbSearchQuery) -> UsdbSearchResults {
 fn words(search: &str) -> UsdbSearchQuery {
     UsdbSearchQuery {
         search: Some(search.to_owned()),
-        sort: None,
+        ..UsdbSearchQuery::default()
     }
 }
 
@@ -148,8 +148,8 @@ async fn results_sort_by_rating_or_by_views() {
     let app = filled(&usdb).await;
 
     let by = |sort| UsdbSearchQuery {
-        search: None,
         sort: Some(sort),
+        ..UsdbSearchQuery::default()
     };
     assert_eq!(ids(&search(&app, &by(UsdbSort::Views)).await), [3, 1, 4, 2]);
     assert_eq!(
@@ -167,6 +167,67 @@ async fn a_search_answers_at_most_the_limit_and_says_how_many_matched() {
     let found = search(&app, &words("placeholder")).await;
     assert_eq!(found.total, 120);
     assert_eq!(found.songs.len(), USDB_SEARCH_LIMIT as usize);
+}
+
+#[tokio::test]
+async fn the_filters_and_their_facets_work_over_http() {
+    let usdb = FakeUsdb::start().await;
+    let mut songs = some_songs();
+    songs[0].language = "English, German".to_owned();
+    songs[1].language = "German".to_owned();
+    songs[1].golden = true;
+    songs[2].year = Some(1985);
+    usdb.set_songs(songs);
+    let app = filled(&usdb).await;
+
+    let german = UsdbSearchQuery {
+        language: Some("german".to_owned()),
+        sort: Some(UsdbSort::Title),
+        ..UsdbSearchQuery::default()
+    };
+    // By title A to Z: "Placeholder Tune", then "Straße Song".
+    assert_eq!(ids(&search(&app, &german).await), [2, 1]);
+    let golden_german = UsdbSearchQuery {
+        golden: Some(true),
+        ..german.clone()
+    };
+    assert_eq!(ids(&search(&app, &golden_german).await), [2]);
+    let artist = UsdbSearchQuery {
+        search: Some("placeholder".to_owned()),
+        field: Some(UsdbSearchField::Artist),
+        ..UsdbSearchQuery::default()
+    };
+    assert_eq!(ids(&search(&app, &artist).await), [1]);
+
+    let response = app
+        .http()
+        .get(app.url("/api/usdb/facets"))
+        .query(&german)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let facets: UsdbFacets = response.json().await.unwrap();
+    let languages: Vec<(String, u32)> = facets
+        .languages
+        .into_iter()
+        .map(|facet| (facet.name, facet.count))
+        .collect();
+    assert_eq!(
+        languages,
+        [("English".to_owned(), 3), ("German".to_owned(), 2)],
+        "the language facet ignores the language filter"
+    );
+    let decades: Vec<(u16, u32)> = facets
+        .decades
+        .into_iter()
+        .map(|facet| (facet.decade, facet.count))
+        .collect();
+    assert_eq!(
+        decades,
+        [(2000, 2)],
+        "the other facets count German songs only"
+    );
 }
 
 #[tokio::test]
@@ -189,6 +250,12 @@ async fn a_song_whose_usdb_id_is_in_the_library_is_marked_in_library() {
         .map(|song| song.usdb_id)
         .collect();
     assert_eq!(in_library, [1]);
+    let not_in_library = UsdbSearchQuery {
+        not_in_library: Some(true),
+        ..UsdbSearchQuery::default()
+    };
+    assert!(!ids(&search(&app, &not_in_library).await).contains(&1));
+    assert_eq!(search(&app, &not_in_library).await.total, 3);
 }
 
 #[tokio::test]

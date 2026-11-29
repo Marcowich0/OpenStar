@@ -62,6 +62,9 @@ const FRESH: UsdbMirrorStatus = {
   songs: 2,
   lastRefreshedMs: null,
   lastFullMs: null,
+  nextFullMs: null,
+  usdbSongs: null,
+  newestChangeMs: null,
   lastFailure: null,
 };
 
@@ -79,7 +82,9 @@ function usdbServer(state: UsdbState = "loggedIn") {
     "GET /api/usdb/songs": {
       songs: [song(11, "First Tune"), song(12, "Second Tune")],
       total: 2,
+      offset: 0,
     },
+    "GET /api/usdb/facets": { languages: [], genres: [], decades: [] },
     "GET /api/jobs": { jobs: [] },
     "GET /api/usdb/songs/11/videos": {
       usdbId: 11,
@@ -149,7 +154,7 @@ const overlayOpen = () =>
   document.querySelector('[data-overlay="downloads"]') !== null;
 const searchBox = () =>
   within(overlay()).getByRole("searchbox", {
-    name: "Search USDB by artist or title",
+    name: "Search USDB",
   });
 
 async function openDownloads() {
@@ -237,8 +242,10 @@ describe("the Stage's Downloads overlay", () => {
     const dialog = await openDownloads();
     stackFocusables(dialog);
 
-    // ↓ walks from the close button over the refetch button to the search box.
+    // ↓ walks from the close button over the mirror's two buttons to the
+    // search box.
     expect(document.activeElement).toHaveAccessibleName("Close");
+    key("ArrowDown");
     key("ArrowDown");
     key("ArrowDown");
     expect(document.activeElement).toBe(searchBox());
@@ -252,10 +259,16 @@ describe("the Stage's Downloads overlay", () => {
     expect(overlay()).toBeInTheDocument();
     expect(searchBox()).toHaveValue("sqp");
     expect(server.calls).toContain("GET /api/usdb/songs?search=sqp&sort=views");
+    // The box's clear button came with the words: lay it out too.
+    stackFocusables(dialog);
 
-    // ↓ leaves the box for the sort, ↑ comes back and goes on up.
+    // ↓ leaves the box, past its own clear button, for where to search; ↑
+    // comes back (over the clear button, stacked here between them) and
+    // goes on up.
     key("ArrowDown");
-    expect(document.activeElement).toHaveTextContent("Views");
+    expect(document.activeElement).toHaveTextContent("Everything");
+    key("ArrowUp");
+    expect(document.activeElement).toHaveAccessibleName("Clear the search");
     key("ArrowUp");
     expect(document.activeElement).toBe(searchBox());
     key("ArrowUp");

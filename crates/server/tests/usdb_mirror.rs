@@ -71,8 +71,8 @@ fn list_starts(requests: &[RecordedRequest], skip: usize) -> Vec<u32> {
         .map(|r| {
             assert!(
                 r.body.starts_with("limit=100&start=")
-                    && r.body.ends_with("&order=lastchange&ud=desc"),
-                "a list request asks for 100 rows newest change first: {}",
+                    && r.body.ends_with("&order=lastchange&ud=desc&details=1"),
+                "a list request asks for 100 detailed rows newest change first: {}",
                 r.body
             );
             let start = r.body.split('&').nth(1).unwrap();
@@ -107,6 +107,16 @@ async fn the_first_fill_reads_every_page_of_100_until_the_list_ends() {
     let status = wait_until_fresh(&app).await;
 
     assert_eq!(status.songs, 250);
+    assert_eq!(
+        status.usdb_songs,
+        Some(250),
+        "USDB's own count, for the page"
+    );
+    assert_eq!(status.newest_change_ms, Some(1_700_000_000_000));
+    assert_eq!(
+        status.next_full_ms,
+        status.last_full_ms.map(|at| at + 7 * 24 * 60 * 60 * 1000)
+    );
     assert_eq!(status.last_full_ms, status.last_refreshed_ms);
     assert!(status.last_full_ms.is_some());
     assert_eq!(status.last_failure, None);
@@ -124,6 +134,51 @@ async fn the_first_fill_reads_every_page_of_100_until_the_list_ends() {
         "{} waits for {requests} requests",
         timer.waits().len()
     );
+}
+
+#[tokio::test]
+async fn a_usdb_that_lists_fewer_rows_per_page_than_asked_is_still_read_to_the_end() {
+    let usdb = FakeUsdb::start().await;
+    usdb.set_songs(FakeSong::many(1, 120, 1_700_000_000));
+    usdb.cap_page_rows(50);
+    let clock = ManualClock::new();
+    let timer = Arc::new(VirtualTimer::new());
+    let app = app_on(&usdb, &clock, &timer).await;
+
+    let status = wait_until_fresh(&app).await;
+
+    assert_eq!(status.songs, 120);
+    // Each page starts after the rows the one before listed; the list's
+    // "There are 120 results" says when it ends.
+    assert_eq!(list_starts(&usdb.requests(), 0), [0, 50, 100, 0]);
+}
+
+#[tokio::test]
+async fn check_for_new_songs_updates_a_fresh_mirror_at_once() {
+    let usdb = FakeUsdb::start().await;
+    usdb.set_songs(FakeSong::many(1, 10, 1_700_000_000));
+    let clock = ManualClock::new();
+    let timer = Arc::new(VirtualTimer::new());
+    let app = app_on(&usdb, &clock, &timer).await;
+    let filled = wait_until_fresh(&app).await;
+    let mut songs = FakeSong::many(1, 10, 1_700_000_000);
+    songs.push(FakeSong::new(11, "New Artist", "New Song", 1_700_000_500));
+    usdb.set_songs(songs);
+    let before = usdb.requests().len();
+
+    clock.advance(Duration::from_secs(60));
+    post(&app, "/api/usdb/mirror/update").await;
+    let status = wait_for(&app, "updated", |s| {
+        s.state == UsdbMirrorState::Fresh && s.last_refreshed_ms > filled.last_refreshed_ms
+    })
+    .await;
+
+    assert_eq!(status.songs, 11);
+    assert_eq!(
+        status.last_full_ms, filled.last_full_ms,
+        "an update, not a refetch"
+    );
+    assert_eq!(list_starts(&usdb.requests(), before), [0]);
 }
 
 #[tokio::test]

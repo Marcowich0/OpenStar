@@ -413,7 +413,7 @@ pub(crate) fn router(state: &AppState) -> (Router, Vec<Endpoint>) {
             usdb::http::status,
         )
         // The USDB mirror: its status, an update when the Downloads section
-        // opens, and a full refetch by hand. The mirror is a copy of USDB,
+        // opens, and an update or a full refetch by hand. The mirror is a copy of USDB,
         // not kept data, so dropping songs USDB no longer has is not guarded.
         .add(
             Method::GET,
@@ -429,6 +429,12 @@ pub(crate) fn router(state: &AppState) -> (Router, Vec<Endpoint>) {
         )
         .add(
             Method::POST,
+            "/api/usdb/mirror/update",
+            NotGuarded,
+            usdb::http::update_mirror,
+        )
+        .add(
+            Method::POST,
             "/api/usdb/mirror/refetch",
             NotGuarded,
             usdb::http::refetch_mirror,
@@ -440,6 +446,12 @@ pub(crate) fn router(state: &AppState) -> (Router, Vec<Endpoint>) {
             "/api/usdb/songs",
             NotGuarded,
             usdb::http::search,
+        )
+        .add(
+            Method::GET,
+            "/api/usdb/facets",
+            NotGuarded,
+            usdb::http::facets,
         )
         .add(
             Method::GET,

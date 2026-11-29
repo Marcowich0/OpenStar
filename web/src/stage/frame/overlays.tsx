@@ -1,5 +1,6 @@
 // What each overlay shows, and the overlay itself: a veil over the whole
-// screen and a cream modal (44 px radius) in the reference frame. Songs,
+// screen and a cream modal (44 px radius) in the reference frame, or, for a
+// page (Downloads), cream over the whole reference frame. Songs,
 // Queue and People are `../overlays/`. Mics is `mics/MicsScreen.tsx`,
 // Calibrate mics `calibration/StageCalibration.tsx`, Check A/V sync
 // `avSync/StageAvSync.tsx`, Downloads `../overlays/DownloadsOverlay.tsx` (the
@@ -28,6 +29,12 @@ import { StageLayer, useStageFrame } from "./stageFrameContext";
 export interface OverlayDefinition {
   title: MessageKey;
   component: ComponentType;
+  /**
+   * A page rather than a modal: it fills the whole reference frame, for a
+   * screen with more on it than a modal holds (Downloads, Marc asked for it
+   * 2026-11-29). It is still an overlay, so `/stage` stays open under it.
+   */
+  page?: boolean;
 }
 
 export const OVERLAYS: Record<OverlayId, OverlayDefinition> = {
@@ -40,7 +47,11 @@ export const OVERLAYS: Record<OverlayId, OverlayDefinition> = {
     component: StageCalibration,
   },
   avSync: { title: "stage.overlay.avSync", component: StageAvSync },
-  downloads: { title: "stage.overlay.downloads", component: DownloadsOverlay },
+  downloads: {
+    title: "stage.overlay.downloads",
+    component: DownloadsOverlay,
+    page: true,
+  },
   options: { title: "stage.overlay.options", component: OptionsScreen },
   songDetail: {
     title: "stage.overlay.songDetail",
@@ -55,7 +66,7 @@ export const OVERLAYS: Record<OverlayId, OverlayDefinition> = {
 export function StageOverlay({ id }: { id: OverlayId }) {
   const { closeOverlay } = useStageFrame();
   const headingId = useId();
-  const { title, component: Content } = OVERLAYS[id];
+  const { title, component: Content, page = false } = OVERLAYS[id];
   const root = useRef<HTMLDivElement>(null);
   useExitGhost(root);
   return (
@@ -73,10 +84,17 @@ export function StageOverlay({ id }: { id: OverlayId }) {
           role="dialog"
           aria-modal
           aria-labelledby={headingId}
-          className="pointer-events-auto absolute top-1/2 left-1/2 flex max-h-[960px] w-[1300px] -translate-x-1/2 -translate-y-1/2 animate-overlay-in flex-col gap-6 overflow-auto rounded-card bg-cream p-9 text-ink shadow-ledge-lg in-data-leaving:animate-overlay-out"
+          className={
+            page
+              ? "pointer-events-auto absolute inset-0 flex animate-overlay-in flex-col gap-6 overflow-auto bg-cream px-16 py-10 text-ink in-data-leaving:animate-overlay-out"
+              : "pointer-events-auto absolute top-1/2 left-1/2 flex max-h-[960px] w-[1300px] -translate-x-1/2 -translate-y-1/2 animate-overlay-in flex-col gap-6 overflow-auto rounded-card bg-cream p-9 text-ink shadow-ledge-lg in-data-leaving:animate-overlay-out"
+          }
         >
           <div className="flex items-center justify-between gap-6">
-            <h2 id={headingId} className="text-4xl font-bold">
+            <h2
+              id={headingId}
+              className={page ? "text-5xl font-bold" : "text-4xl font-bold"}
+            >
               {t(title)}
             </h2>
             <button

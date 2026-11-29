@@ -46,11 +46,11 @@ A Phone's Fit to the singing starts with `POST /api/songs/{id}/auto-fit`, classi
 
 - opening the Admin area and looking at any section, and every read behind it (`GET /api/songs`, `/api/songs/{id}`, its media and High scores, `/api/library/trash`, `/api/profiles`, `/api/server-info`, `/healthz`);
 - Rescan and the Library problems list;
-- browsing and searching USDB (`GET /api/usdb/songs`, on the mirror alone), its covers (`GET /api/usdb/songs/{id}/cover`: a cover is fetched once into `/appdata/cache`, which is neither the Library nor kept data), and seeing the video candidates (`GET /api/usdb/songs/{id}/videos`, `GET /api/usdb/video-details`: they read USDB and run yt-dlp lookups, writing nothing);
+- browsing and searching USDB (`GET /api/usdb/songs` and its filters' `GET /api/usdb/facets`, on the mirror alone), its covers (`GET /api/usdb/songs/{id}/cover`: a cover is fetched once into `/appdata/cache`, which is neither the Library nor kept data), and seeing the video candidates (`GET /api/usdb/songs/{id}/videos`, `GET /api/usdb/video-details`: they read USDB and run yt-dlp lookups, writing nothing);
 - the USDB login status (`GET /api/usdb/status`);
 - cancelling a waiting or running Download (`POST /api/downloads/{id}/cancel`): it stops yt-dlp and removes only that Download's temporary folder under `/appdata`, never a Library file or kept data;
 - which USDB version of a text the Library holds (`GET /api/usdb/songs/{id}/version`), which reads only;
-- the USDB mirror's status, the update the Downloads section asks for when it opens, and a full USDB refetch started by hand (`GET /api/usdb/mirror`, `POST /api/usdb/mirror/refresh`, `POST /api/usdb/mirror/refetch`): the mirror is a copy of USDB's list, not kept data, so dropping songs USDB no longer has deletes nothing kept;
+- the USDB mirror's status, the update the Downloads section asks for when it opens, and an update ("Check for new songs") or a full USDB refetch started by hand (`GET /api/usdb/mirror`, `POST /api/usdb/mirror/refresh`, `POST /api/usdb/mirror/update`, `POST /api/usdb/mirror/refetch`): the mirror is a copy of USDB's list, not kept data, so dropping songs USDB no longer has deletes nothing kept;
 - cancelling a Download;
 - opening the desktop Timing editor on a Song, computing its Pitch track (`POST /api/songs/{id}/pitch-track`, from a Phone too) and downloading it (`GET /api/songs/{id}/pitch-track`), and working in the editor up to saving;
 - the Timing edit preview (`POST /api/songs/{id}/timing/preview`), which writes nothing; saving it (`POST /api/songs/{id}/timing`) and Restore Original (`POST /api/songs/{id}/restore-original`) are guarded and write the Library;

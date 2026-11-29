@@ -20,7 +20,9 @@ USDB parsers (#47) are tested against. No test ever talks to the real USDB.
   requests through first).
 - Once a test gives the fake a song list (`FakeUsdb::set_songs`),
   `POST ?link=list` renders pages of it in `list.html`'s row shape (`limit`,
-  `start`, `order=lastchange` or by id, `ud`) instead of serving `list.html`.
+  `start`, `order=lastchange` or by id, `ud`) instead of serving `list.html`;
+  without `details=1` in `list-brief.html`'s row shape. A test can cap the
+  rows per page below the form's `limit` (`FakeUsdb::cap_page_rows`).
 
 ## The pages
 
@@ -40,6 +42,7 @@ update the page here and say so in this file.
 | ------------------------ | ----------------------------------------------------------------------------------------------------- |
 | `home.html`              | the start page (also the answer to a login POST)                                                      |
 | `list.html`              | a song list page (`POST ?link=list`), 3 rows: entities, no cover, no year, half stars                 |
+| `list-brief.html`        | the same list asked for without `details=1`: no genre, year or creator cell (a reconstruction)        |
 | `detail-1.html`          | the detail page of song 1 (`?link=detail&id=1`) read without a login, with 3 comments, newest first   |
 | `gettxt-1.html`          | the text of song 1 (`POST ?link=gettxt&id=1`): `Re: Stacks`, `&amp;amp;`, `#VIDEO` with `v=`/`a=`     |
 | `gettxt-2.html`          | the text of song 2: a 1.x text (`#VERSION`) whose `#VIDEO` is a plain link                            |

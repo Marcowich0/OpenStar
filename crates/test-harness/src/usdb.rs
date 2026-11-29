@@ -167,6 +167,9 @@ struct Inner {
     /// The song list `POST ?link=list` is rendered from, once set; until then
     /// `list.html` is served.
     songs: Mutex<Option<Vec<FakeSong>>>,
+    /// The most rows a rendered list page has, whatever `limit` asks (see
+    /// [`FakeUsdb::cap_page_rows`]).
+    page_cap: Mutex<Option<usize>>,
     /// Covers by USDB id (see [`FakeUsdb::set_cover`]).
     covers: Mutex<HashMap<u32, Vec<u8>>>,
     started: Instant,
@@ -242,6 +245,7 @@ impl FakeUsdb {
         let inner = Arc::new(Inner {
             fixtures,
             songs: Mutex::new(None),
+            page_cap: Mutex::new(None),
             covers: Mutex::new(HashMap::new()),
             started: Instant::now(),
             requests: Mutex::new(Vec::new()),
@@ -290,9 +294,22 @@ impl FakeUsdb {
     /// From now on, `POST ?link=list` answers pages of this song list, in
     /// USDB's row shape: the form's `limit` rows from `start`, sorted by
     /// `order` (`lastchange`, else the id) and `ud` (`asc`/`desc`), with
-    /// USDB's "There are N results" line. Replaces any list set before.
+    /// USDB's "There are N results" line. With `details=1` the rows are the
+    /// detailed list's (`list.html`'s shape); without it, the brief list's,
+    /// which leaves out the genre, year and creator cells. Replaces any list
+    /// set before.
     pub fn set_songs(&self, songs: Vec<FakeSong>) {
         self.inner.set_songs(songs);
+    }
+
+    /// From now on, a rendered list page has at most `rows` rows, whatever
+    /// the form's `limit` asks: a USDB that lists fewer per page than asked.
+    pub fn cap_page_rows(&self, rows: usize) {
+        *self
+            .inner
+            .page_cap
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(rows);
     }
 
     /// From now on, `GET /data/cover/<id>.jpg` answers `bytes` as a JPEG
@@ -380,7 +397,11 @@ async fn handle(State(inner): State<Arc<Inner>>, request: Request) -> Response {
                     .clone();
                 if let Some(songs) = songs {
                     let form = String::from_utf8_lossy(&body).into_owned();
-                    return list_page(songs, &form);
+                    let cap = *inner
+                        .page_cap
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
+                    return list_page(songs, &form, cap);
                 }
             }
             if let Some(cover) = inner.cover(&path) {
@@ -394,14 +415,16 @@ async fn handle(State(inner): State<Arc<Inner>>, request: Request) -> Response {
     }
 }
 
-/// A song list page rendered from the fake's list, for the form `form`.
-fn list_page(mut songs: Vec<FakeSong>, form: &str) -> Response {
+/// A song list page rendered from the fake's list, for the form `form`,
+/// with at most `cap` rows when given.
+fn list_page(mut songs: Vec<FakeSong>, form: &str, cap: Option<usize>) -> Response {
     let number = |name: &str, default: usize| {
         query_param(form, name)
             .and_then(|value| value.parse().ok())
             .unwrap_or(default)
     };
-    let limit = number("limit", 20);
+    let limit = number("limit", 20).min(cap.unwrap_or(usize::MAX));
+    let detailed = query_param(form, "details") == Some("1");
     let start = number("start", 0);
     match query_param(form, "order") {
         Some("lastchange") => songs.sort_by_key(|song| (song.last_change, song.id)),
@@ -416,7 +439,7 @@ fn list_page(mut songs: Vec<FakeSong>, form: &str) -> Response {
         .skip(start)
         .take(limit)
         .enumerate()
-        .map(|(i, song)| list_row(song, i % 2 + 1))
+        .map(|(i, song)| list_row(song, i % 2 + 1, detailed))
         .collect();
     let pages = total.div_ceil(limit.max(1));
     let html = format!(
@@ -430,10 +453,12 @@ fn list_page(mut songs: Vec<FakeSong>, form: &str) -> Response {
     ([(header::CONTENT_TYPE, "text/html")], html).into_response()
 }
 
-/// One row in the shape of `fixtures/usdb/list.html`.
-fn list_row(song: &FakeSong, class: usize) -> String {
+/// One row in the shape of `fixtures/usdb/list.html` (`detailed`), or of
+/// `fixtures/usdb/list-brief.html`: no genre, year or creator cell.
+fn list_row(song: &FakeSong, class: usize, detailed: bool) -> String {
     let id = song.id;
     let cell = |text: &str| format!("<td onclick=\"show_detail({id})\">{}</td>\n", escape(text));
+    let detail = |text: &str| if detailed { cell(text) } else { String::new() };
     let full = usize::from(song.half_stars / 2);
     let half = usize::from(song.half_stars % 2);
     let stars = "<img src=\"images/star.png\"> ".repeat(full)
@@ -449,12 +474,12 @@ fn list_row(song: &FakeSong, class: usize) -> String {
         song.last_change,
         cell(&song.artist),
         cell(&song.title),
-        cell(&song.genre),
-        cell(&song.year.map(|year| year.to_string()).unwrap_or_default()),
+        detail(&song.genre),
+        detail(&song.year.map(|year| year.to_string()).unwrap_or_default()),
         cell(&song.edition),
         cell(if song.golden { "Yes" } else { "No" }),
         cell(&song.language),
-        cell(&song.creator),
+        detail(&song.creator),
         cell(&song.views.to_string()),
     )
 }

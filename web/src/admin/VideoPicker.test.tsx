@@ -113,6 +113,9 @@ function server(
       songs: 1,
       lastRefreshedMs: null,
       lastFullMs: null,
+      nextFullMs: null,
+      usdbSongs: null,
+      newestChangeMs: null,
       lastFailure: null,
     },
     "POST /api/usdb/mirror/refresh": {
@@ -120,9 +123,13 @@ function server(
       songs: 1,
       lastRefreshedMs: null,
       lastFullMs: null,
+      nextFullMs: null,
+      usdbSongs: null,
+      newestChangeMs: null,
       lastFailure: null,
     },
-    "GET /api/usdb/songs": { songs: [SONG], total: 1 },
+    "GET /api/usdb/songs": { songs: [SONG], total: 1, offset: 0 },
+    "GET /api/usdb/facets": { languages: [], genres: [], decades: [] },
     "GET /api/usdb/songs/11/videos": () => answers.candidates ?? picker(),
     "GET /api/usdb/video-details": (url: URL) =>
       (answers.details ?? (() => TAG_DETAILS))(

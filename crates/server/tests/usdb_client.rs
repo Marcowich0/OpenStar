@@ -165,7 +165,7 @@ async fn requests_that_need_the_login_log_in_first() {
 }
 
 #[tokio::test]
-async fn a_list_page_posts_100_rows_from_start_in_the_given_order() {
+async fn a_list_page_posts_100_detailed_rows_from_start_in_the_given_order() {
     let usdb = FakeUsdb::start().await;
     let (client, _) = virtual_client(&usdb);
 
@@ -177,7 +177,10 @@ async fn a_list_page_posts_100_rows_from_start_in_the_given_order() {
     let list = &usdb.requests()[1];
     assert_eq!(list.method, "POST");
     assert_eq!(list.query, "link=list");
-    assert_eq!(list.body, "limit=100&start=200&order=lastchange&ud=desc");
+    assert_eq!(
+        list.body,
+        "limit=100&start=200&order=lastchange&ud=desc&details=1"
+    );
 }
 
 #[tokio::test]

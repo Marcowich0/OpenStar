@@ -2,7 +2,7 @@
 // reads one with `useQuery(serverInfoQuery)`; `changeNotices.ts` names its
 // key under the change topic that invalidates it.
 
-import { queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import type { ProfileId } from "../generated/ProfileId";
 import type { SongId } from "../generated/SongId";
@@ -180,12 +180,34 @@ export const usdbStatusQuery = queryOptions({
 
 /**
  * `GET /api/usdb/songs`: a search over the USDB mirror (never a request to
- * USDB itself). Refreshed by the `usdbMirror` notice as the mirror fills.
+ * USDB itself), a page of results at a time: each next page starts at the
+ * offset after the last. Refreshed by the `usdbMirror` notice as the mirror
+ * fills. `query`'s own `offset` is not used.
  */
 export const usdbSongsQuery = (query: UsdbSearchQuery = {}) =>
-  queryOptions({
+  infiniteQueryOptions({
     queryKey: ["usdb", "songs", query],
-    queryFn: ({ signal }) => api("GET /api/usdb/songs", { query, signal }),
+    queryFn: ({ pageParam, signal }) =>
+      api("GET /api/usdb/songs", {
+        query: pageParam === 0 ? query : { ...query, offset: pageParam },
+        signal,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last) => {
+      const next = last.offset + last.songs.length;
+      return last.songs.length > 0 && next < last.total ? next : undefined;
+    },
+  });
+
+/**
+ * `GET /api/usdb/facets`: what the Downloads page's filters offer for a
+ * search (languages, genres and decades, with their counts). On the mirror
+ * alone; refreshed by the `usdbMirror` notice like the search.
+ */
+export const usdbFacetsQuery = (query: UsdbSearchQuery = {}) =>
+  queryOptions({
+    queryKey: ["usdb", "facets", query],
+    queryFn: ({ signal }) => api("GET /api/usdb/facets", { query, signal }),
   });
 
 /**

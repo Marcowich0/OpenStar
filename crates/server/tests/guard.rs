@@ -818,6 +818,7 @@ const V1_ACTIONS: &[Action] = {
                 Http("GET", "/api/usdb/mirror"),
                 Http("POST", "/api/usdb/mirror/refresh"),
                 Http("GET", "/api/usdb/songs"),
+                Http("GET", "/api/usdb/facets"),
                 Http("GET", "/api/usdb/songs/{id}/cover"),
                 Http("GET", "/api/usdb/songs/{id}/videos"),
                 Http("GET", "/api/usdb/video-details"),
@@ -826,6 +827,15 @@ const V1_ACTIONS: &[Action] = {
             proofs: &[(
                 "usdb_downloads.rs",
                 "starting_a_download_needs_an_unlock_but_the_picker_does_not",
+            )],
+        },
+        Action {
+            name: "Checking USDB for new songs by hand",
+            needs: Nothing,
+            via: &[Http("POST", "/api/usdb/mirror/update")],
+            proofs: &[(
+                "usdb_mirror.rs",
+                "check_for_new_songs_updates_a_fresh_mirror_at_once",
             )],
         },
         Action {

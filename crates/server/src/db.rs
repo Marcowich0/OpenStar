@@ -448,6 +448,19 @@ const MIGRATIONS: &[&str] = &[
             f.mtime_ns DESC,
             f.id
         LIMIT 1);",
+    // 33: the Downloads page's search (see `usdb::search`). The edition
+    // folded like the artist and title, and the languages and genres folded
+    // and split on commas as `,english,german,`, so a filter matches one in
+    // SQL; how many songs USDB's list said it had at the last read. The
+    // mirror read before this kept one row of every two, some fields from
+    // the wrong row (a list asked for without `details=1` has fewer cells),
+    // so it is emptied: the next start fills it again.
+    "ALTER TABLE usdb_songs ADD COLUMN edition_key TEXT;
+    ALTER TABLE usdb_songs ADD COLUMN language_keys TEXT;
+    ALTER TABLE usdb_songs ADD COLUMN genre_keys TEXT;
+    ALTER TABLE usdb_mirror ADD COLUMN usdb_total INTEGER;
+    DELETE FROM usdb_songs;
+    UPDATE usdb_mirror SET last_refreshed_ms = NULL, last_full_ms = NULL;",
 ];
 
 /// The schema version this build migrates to.

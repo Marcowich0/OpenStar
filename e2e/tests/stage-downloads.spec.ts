@@ -2,7 +2,7 @@ import { FAKE_USDB_URL, expect, newParty, test } from "../fixtures";
 
 // Downloads on the Stage (Marc asked for it, 2026-11-27) in real Chromium,
 // against the fake USDB: the Setup menu opens the Admin area's Downloads
-// section as an overlay, so `/stage` stays open under it. It fits the
+// page full screen, as an overlay, so `/stage` stays open under it. It fits the
 // screen, its search box takes typing (S is a letter there, not the Songs
 // overlay) and ↓ leaves the box, and Esc closes the video picker before the
 // overlay.
@@ -59,7 +59,7 @@ test("the Stage opens Downloads from its Setup menu, in place", async ({
 
   // Typing goes to the search box; S is not the Songs overlay here.
   const search = overlay.getByRole("searchbox", {
-    name: "Search USDB by artist or title",
+    name: "Search USDB",
   });
   await search.click();
   await stage.keyboard.type("stage");

@@ -31,51 +31,88 @@ pub struct SongListRow {
     pub last_change: i64,
 }
 
-/// One row: `data-songid` and `data-lastchange` on the `<tr>`, then the
-/// sample and cover cells, then one `<td>` per field. Shape as usdb_syncer
-/// (`bohning/usdb_syncer` @ `1a4b048`, `SONG_LIST_ROW_REGEX`) reads it.
-static ROW: LazyLock<Regex> = LazyLock::new(|| {
+/// The start of one row: `data-songid` and `data-lastchange` on the `<tr>`,
+/// as usdb_syncer (`bohning/usdb_syncer` @ `1a4b048`, `SONG_LIST_ROW_REGEX`)
+/// reads it. The row runs to the next `</tr>`.
+static ROW_START: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
-        r#"(?s)<tr class="list_tr\d"\s+data-songid="(?P<id>\d+)"\s+"#,
-        r#"data-lastchange="(?P<lastchange>\d+)"[^>]*>\s*"#,
-        r"<td[^>]*>.*?</td>\s*",
-        r"<td[^>]*>.*?</td>\s*",
-        r"<td[^>]*>(?P<artist>.*?)</td>\s*",
-        r"<td[^>]*>(?P<title>.*?)</td>\s*",
-        r"<td[^>]*>(?P<genre>.*?)</td>\s*",
-        r"<td[^>]*>(?P<year>.*?)</td>\s*",
-        r"<td[^>]*>(?P<edition>.*?)</td>\s*",
-        r"<td[^>]*>(?P<golden>.*?)</td>\s*",
-        r"<td[^>]*>(?P<language>.*?)</td>\s*",
-        r"<td[^>]*>(?P<creator>.*?)</td>\s*",
-        r"<td[^>]*>(?P<rating>.*?)</td>\s*",
-        r"<td[^>]*>(?P<views>.*?)</td>",
+        r#"<tr class="list_tr\d"\s+data-songid="(?P<id>\d+)"\s+"#,
+        r#"data-lastchange="(?P<lastchange>\d+)"[^>]*>"#,
     ))
     .expect("valid regex")
 });
 
-/// Every row of a song list page, in page order. A row that does not have
-/// USDB's shape is skipped; a page with no rows gives an empty list.
+/// One cell. USDB's cells never nest, so a cell ends at the first `</td>`.
+static CELL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)<td[^>]*>(?P<text>.*?)</td>").expect("valid regex"));
+
+/// The cells of a row in the detailed list (`details=1`): the sample, the
+/// cover, then one per field (and the download link after them).
+const CELLS: usize = 12;
+
+/// One song list page as read: its rows, and how many rows it listed.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SongListPage {
+    /// The rows that have USDB's shape, in page order.
+    pub rows: Vec<SongListRow>,
+    /// Every row the page lists (each `<tr>` with a `data-songid`), read
+    /// or not: a full page lists as many as was asked for, so paging goes
+    /// on by this count even when a row cannot be read.
+    pub listed: usize,
+}
+
+/// Reads a song list page. Each row is read on its own, up to its `</tr>`:
+/// a row whose cells do not have the detailed list's shape (for example a
+/// list asked for without `details=1`, which leaves out genre, year and
+/// creator) is counted in `listed` and skipped, never read together with
+/// the row after it.
+pub fn read_song_list(html: &str) -> SongListPage {
+    let starts: Vec<_> = ROW_START.captures_iter(html).collect();
+    let mut page = SongListPage {
+        rows: Vec::with_capacity(starts.len()),
+        listed: starts.len(),
+    };
+    for start in starts {
+        let whole = start.get(0).expect("the whole match");
+        let rest = &html[whole.end()..];
+        let body = rest.find("</tr>").map_or(rest, |end| &rest[..end]);
+        if let Some(row) = read_row(&start, body) {
+            page.rows.push(row);
+        }
+    }
+    page
+}
+
+/// Every row of a song list page that has USDB's shape, in page order; a
+/// page with no rows gives an empty list.
 pub fn parse_song_list(html: &str) -> Vec<SongListRow> {
-    ROW.captures_iter(html)
-        .filter_map(|row| {
-            let year = cell_text(&row["year"]);
-            Some(SongListRow {
-                id: row["id"].parse().ok()?,
-                artist: cell_text(&row["artist"]),
-                title: cell_text(&row["title"]),
-                genre: cell_text(&row["genre"]),
-                year: (year.len() == 4).then(|| year.parse().ok()).flatten(),
-                edition: cell_text(&row["edition"]),
-                golden: is_yes(&cell_text(&row["golden"])),
-                language: cell_text(&row["language"]),
-                creator: cell_text(&row["creator"]),
-                rating: stars(&row["rating"]),
-                views: cell_text(&row["views"]).parse().unwrap_or(0),
-                last_change: row["lastchange"].parse().ok()?,
-            })
-        })
-        .collect()
+    read_song_list(html).rows
+}
+
+fn read_row(start: &regex::Captures<'_>, body: &str) -> Option<SongListRow> {
+    let cells: Vec<&str> = CELL
+        .captures_iter(body)
+        .map(|cell| cell.name("text").map_or("", |text| text.as_str()))
+        .collect();
+    if cells.len() < CELLS {
+        return None;
+    }
+    let field = |index: usize| cell_text(cells[index]);
+    let year = field(5);
+    Some(SongListRow {
+        id: start["id"].parse().ok()?,
+        artist: field(2),
+        title: field(3),
+        genre: field(4),
+        year: (year.len() == 4).then(|| year.parse().ok()).flatten(),
+        edition: field(6),
+        golden: is_yes(&field(7)),
+        language: field(8),
+        creator: field(9),
+        rating: stars(cells[10]),
+        views: field(11).parse().unwrap_or(0),
+        last_change: start["lastchange"].parse().ok()?,
+    })
 }
 
 /// The "There are N results" line above the list.
