@@ -4,11 +4,12 @@
 // pause menu and the 3-2-1 countdown over the frozen frame (#217), and sends
 // Space or Esc as Pause, and the menu's choices, through the server like any
 // Remote. The menu shows whenever the Song is paused, whoever paused it; on
-// the menu Esc resumes. While the Song plays its Intro, the Skip intro pill
-// shows, and Enter skips it too. The results are #175/#182's. Each Player's
-// running Score goes straight into their lane header (#165).
+// the menu Esc resumes. While the Song plays its Intro, the Skip intro button
+// shows in the top band, and Enter skips it too. The results are
+// #175/#182's. Each Player's running Score goes straight into their lane
+// header (#165).
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { t } from "../../../i18n/t";
 import type { LiveState } from "../../../live/liveState";
@@ -50,9 +51,11 @@ export function SingScene() {
     });
     return true;
   };
-  // Skip intro, from the pill or Enter, while it is offered. A press that
-  // reaches both (Enter on the focused pill) is sent once.
+  // Skip intro, from the button or Enter, while it is offered. A press that
+  // reaches both (Enter on the focused button) is sent once.
   const skipSentAt = useRef(Number.NEGATIVE_INFINITY);
+  // Each sent Skip intro: the button leaves at once, not at the next tick.
+  const [skips, setSkips] = useState(0);
   const skipIntro = () => {
     if (!playing || playing.paused || view.kind !== "singing") return false;
     if (view.controls.phase !== "playing" || view.ended !== null) return false;
@@ -63,6 +66,7 @@ export function SingScene() {
     const now = performance.now();
     if (now - skipSentAt.current < SKIP_ONCE_MS) return true;
     skipSentAt.current = now;
+    setSkips((n) => n + 1);
     store.send({
       type: "controlSong",
       requestId: playing.requestId,
@@ -87,6 +91,7 @@ export function SingScene() {
       view={view}
       song={song}
       onControl={control}
+      skips={skips}
       onSkipIntro={() => {
         skipIntro();
       }}
@@ -119,11 +124,14 @@ function Singing({
   view,
   song,
   onControl,
+  skips,
   onSkipIntro,
 }: {
   view: Extract<StageSongView, { kind: "singing" }>;
   song: StageSong;
   onControl: (control: PauseMenuControl) => void;
+  /** How many Skip intros were sent: each one sends the button away. */
+  skips: number;
   onSkipIntro: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -198,6 +206,7 @@ function Singing({
             view.ended === null &&
             !view.playFailed
           }
+          skips={skips}
           onSkip={onSkipIntro}
         />
         <ResumeCountdown state={view.controls} />
