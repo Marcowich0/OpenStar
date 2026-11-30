@@ -273,6 +273,79 @@ describe("the Phone page's join flow", () => {
     );
   });
 
+  describe("on a wide screen", () => {
+    /** The window is as wide as a computer's (`useWideScreen`). */
+    function wideScreen() {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: true,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+    }
+
+    it("shows the desktop landing page instead of the pad", () => {
+      wideScreen();
+      const onUseAsStage = vi.fn();
+      const { connect } = renderPhone({ onUseAsStage });
+      connect(null);
+
+      expect(
+        screen.getByRole("heading", {
+          name: "Your karaoke night, ready to go.",
+        }),
+      ).toBeInTheDocument();
+      expect(screen.queryAllByTestId("code-box")).toHaveLength(0);
+      fireEvent.click(screen.getByRole("button", { name: "Start the Stage" }));
+      expect(onUseAsStage).toHaveBeenCalledTimes(1);
+    });
+
+    it("opens the pad from Join a Party, and Back shows the landing page again", () => {
+      wideScreen();
+      const { connect } = renderPhone({ onUseAsStage: vi.fn() });
+      connect(null);
+
+      fireEvent.click(screen.getByRole("button", { name: "Join a Party" }));
+      expect(
+        screen.getByRole("heading", { name: "Join the Party" }),
+      ).toBeInTheDocument();
+      expect(screen.getAllByTestId("code-box")).toHaveLength(4);
+      // The landing page has Start the Stage, so the pad leaves it out.
+      expect(
+        screen.queryByRole("button", { name: "Use this device as the Stage" }),
+      ).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      expect(
+        screen.getByRole("heading", {
+          name: "Your karaoke night, ready to go.",
+        }),
+      ).toBeInTheDocument();
+    });
+
+    it("goes straight to the pad when the QR link's code is no Join code", () => {
+      wideScreen();
+      const { connect } = renderPhone({
+        joinCode: "12",
+        onUseAsStage: vi.fn(),
+      });
+      connect(null);
+      expect(
+        screen.getByRole("heading", { name: "Join the Party" }),
+      ).toBeInTheDocument();
+    });
+
+    it("keeps the pad for the switch flow, which offers no Stage", () => {
+      wideScreen();
+      const { connect } = renderPhone();
+      connect(null);
+      expect(
+        screen.getByRole("heading", { name: "Join the Party" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    });
+  });
+
   it("offers the Stage only on the pad, not on Who's singing?", async () => {
     const onUseAsStage = vi.fn();
     const { connect, server } = renderPhone({ onUseAsStage });

@@ -163,6 +163,10 @@
   --animate-veil-out: fade-out var(--motion-exit) ease-in both;
   --animate-fade-in: fade-in var(--motion-fade) ease-out both;
   --animate-fade-out: fade-out var(--motion-fade) ease-in both;
+  /* The desktop landing page's cover wall: a column of covers drawn twice
+     scrolls up by one copy, so it loops with no seam. Each column sets its
+     own duration. */
+  --animate-cover-wall: cover-wall 60s linear infinite;
 
   /* The breathing Sing / Start button: one breath, up to 6 % larger. */
   @keyframes breathe {
@@ -289,6 +293,12 @@
     }
   }
 
+  @keyframes cover-wall {
+    to {
+      translate: 0 -50%;
+    }
+  }
+
   /* Fredoka, bundled (see `fonts.ts`), for everything. */
   --font-sans: "Fredoka", ui-rounded, system-ui, sans-serif;
 }
@@ -297,8 +307,8 @@
  * Reduced motion or Effects off (`MotionMode` in `theme/motion.ts`): every
  * motion token becomes a 120 ms fade. Nothing scales, moves or turns;
  * whatever entered or left with a spring fades instead, and the endless
- * motions (breathing, bobbing, floating, squishing) stop. A disabled
- * button's shake is a quick fade, so a press on it still shows.
+ * motions (breathing, bobbing, floating, squishing, the cover wall) stop. A
+ * disabled button's shake is a quick fade, so a press on it still shows.
  */
 :root[data-motion="fade"] {
   --motion-spring: var(--motion-fade);
@@ -322,4 +332,5 @@
   --animate-squish: none;
   --animate-bob: none;
   --animate-float: none;
+  --animate-cover-wall: none;
 }

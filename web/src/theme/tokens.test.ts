@@ -190,6 +190,7 @@ describe("motion", () => {
       "--animate-veil-out": "fade-out var(--motion-exit) ease-in both",
       "--animate-fade-in": "fade-in var(--motion-fade) ease-out both",
       "--animate-fade-out": "fade-out var(--motion-fade) ease-in both",
+      "--animate-cover-wall": "cover-wall 60s linear infinite",
     });
   });
 

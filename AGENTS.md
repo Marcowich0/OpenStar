@@ -50,6 +50,7 @@ Crates:
 
 - `stage/`: the Stage: frame, input, song browser, Line-up, sing screen and its painter, results, overlays, join card.
 - `phone/`: the Phone: join flow, Remote tabs (Songs, Queue, Stage, People), mic and Calibrating takeovers.
+- `landing/`: the desktop landing page that `/` shows a wide screen in no Party, before the join pad: Start the Stage, Join a Party and the Library's scrolling cover wall.
 - `admin/`: the Admin area: Songs, Downloads, Library problems, Profiles, trash, and the Timing editor (`timing/`).
 - `downloads/`: the Downloads page's parts (the USDB mirror's panel, the search with its sort and filters, the result rows, the cover queue); the page is `admin/Downloads.tsx`, full screen on the Stage.
 - `live/`: the WebSocket client and live store: Party state, seats, the playing Song, toasts, Stage trust.
