@@ -57,27 +57,20 @@ const row = (title: string) => {
   if (!found) throw new Error(`no row for ${title}`);
   return found;
 };
-/** Opens a row's pick list with Enter, as the host does. */
-function openRow(title: string) {
-  const button = within(row(title)).getByRole("button", { name: /^\d/ });
-  act(() => {
-    button.focus();
-  });
-  click(button);
-  return screen.getByRole("menu");
-}
-const offered = (title: string) => {
-  const menu = openRow(title);
-  const names = [...menu.querySelectorAll("button")].map((b) => b.textContent);
-  press("Escape");
-  return names;
-};
+/** A row's own button, by its name. */
+const action = (title: string, name: string) =>
+  within(row(title)).getByRole("button", { name });
+const MOVES = ["Play next", "Move up", "Move down"];
+/** The names of the row's buttons that can be pressed now. */
+const offered = (title: string) =>
+  within(row(title))
+    .getAllByRole("button")
+    .filter((b) => b.getAttribute("aria-disabled") !== "true")
+    .map((b) => b.getAttribute("aria-label"));
 /** Lets the commands' promises settle on the server's answer. */
 async function settle() {
   await act(async () => {});
 }
-const entry = (name: string) =>
-  within(screen.getByRole("menu")).getByRole("menuitem", { name });
 
 describe("the Queue overlay", () => {
   it("lists the Requests, the head first, with who sings and who added them", () => {
@@ -110,62 +103,65 @@ describe("the Queue overlay", () => {
     expect(within(second).queryByText("Up next")).toBeNull();
   });
 
-  it("offers the Queue tab's actions under the same rules", () => {
+  it("puts the Queue tab's actions in the row, under the same rules", () => {
     openQueue();
-    // The head never moves; it can still change singers or be removed.
+    // No pick list to open: the actions are the row's own buttons.
+    expect(screen.queryByRole("menu")).toBeNull();
+    // The head never moves, so its row has no move buttons at all.
+    for (const name of MOVES) {
+      expect(within(row("Africa")).queryByRole("button", { name })).toBeNull();
+    }
     expect(offered("Africa")).toEqual([
       "Change singers",
       "Remove from the Queue",
     ]);
     // The second place is the top below the head: only Move down.
     expect(offered("Islands")).toEqual([
-      "Move down",
       "Change singers",
+      "Move down",
       "Remove from the Queue",
     ]);
+    expect(action("Islands", "Move up")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(offered("Moon")).toEqual([
+      "Change singers",
       "Play next",
       "Move up",
       "Move down",
-      "Change singers",
       "Remove from the Queue",
     ]);
     // The last can't move down.
     expect(offered("Wave")).toEqual([
+      "Change singers",
       "Play next",
       "Move up",
-      "Change singers",
       "Remove from the Queue",
     ]);
   });
 
-  it("sends Play next, Move up and Move down and closes when the Request moved", async () => {
+  it("sends Play next, Move up and Move down from the row in one press", async () => {
     const { sent, changeParty } = openQueue();
-    openRow("Wave");
-    click(entry("Play next"));
+    click(action("Wave", "Play next"));
     expect(sent.at(-1)).toEqual({
       type: "moveRequest",
       requestId: 14,
       to: "next",
     });
-    expect(screen.getByRole("menu")).toBeVisible();
     changeParty(party({ queue: [AFRICA, WAVE, ISLANDS, MOON] }));
     await settle();
-    expect(screen.queryByRole("menu")).toBeNull();
     expect(
       rows().map((r) => within(r).getByTestId("queue-row-title").textContent),
     ).toEqual(["Africa", "Wave", "Islands", "Moon"]);
 
-    openRow("Moon");
-    click(entry("Move up"));
+    click(action("Moon", "Move up"));
     expect(sent.at(-1)).toEqual({
       type: "moveRequest",
       requestId: 13,
       to: "up",
     });
-    press("Escape");
-    openRow("Wave");
-    click(entry("Move down"));
+    click(action("Wave", "Move down"));
     expect(sent.at(-1)).toEqual({
       type: "moveRequest",
       requestId: 14,
@@ -173,22 +169,44 @@ describe("the Queue overlay", () => {
     });
   });
 
-  it("shows a refusal in the pick list", async () => {
+  it("sends nothing for a move that can't happen", () => {
+    const { sent } = openQueue();
+    const count = sent.length;
+    click(action("Islands", "Move up"));
+    click(action("Wave", "Move down"));
+    expect(sent).toHaveLength(count);
+  });
+
+  it("keeps the focus on the button whose row moved", () => {
+    const { changeParty } = openQueue();
+    act(() => {
+      action("Islands", "Move down").focus();
+    });
+    changeParty(party({ queue: [AFRICA, MOON, ISLANDS, WAVE] }));
+    expect(action("Islands", "Move down")).toHaveFocus();
+  });
+
+  it("gives the focus to the next row's Remove after a Request leaves", () => {
+    const { changeParty } = openQueue();
+    act(() => {
+      action("Moon", "Remove from the Queue").focus();
+    });
+    changeParty(party({ queue: [AFRICA, ISLANDS, WAVE] }));
+    expect(action("Wave", "Remove from the Queue")).toHaveFocus();
+  });
+
+  it("shows a refusal under the row", async () => {
     const { reject } = openQueue();
-    openRow("Moon");
-    click(entry("Move up"));
+    click(action("Moon", "Move up"));
     reject({ code: "requestCannotMove" });
     await settle();
-    expect(within(screen.getByRole("menu")).getByRole("alert")).toBeVisible();
+    expect(within(row("Moon")).getByRole("alert")).toBeVisible();
   });
 
   it("removes a Request only after a hold", async () => {
     vi.useFakeTimers();
     const { sent, changeParty } = openQueue();
-    const menu = openRow("Moon");
-    const remove = within(menu).getByRole("button", {
-      name: "Remove from the Queue",
-    });
+    const remove = action("Moon", "Remove from the Queue");
     // A short press does nothing.
     act(() => {
       fireEvent.pointerDown(remove);
@@ -203,26 +221,30 @@ describe("the Queue overlay", () => {
     expect(sent.at(-1)).toEqual({ type: "removeRequest", requestId: 13 });
     changeParty(party({ queue: [AFRICA, ISLANDS, WAVE] }));
     await settle();
-    expect(screen.queryByRole("menu")).toBeNull();
     expect(screen.queryByText("Moon")).toBeNull();
   });
 
   it("can't remove the Request whose Song plays", () => {
-    openQueue(party({ playing: { requestId: 11, songId: 1, paused: false } }));
+    vi.useFakeTimers();
+    const { sent } = openQueue(
+      party({ playing: { requestId: 11, songId: 1, paused: false } }),
+    );
     const [head] = rows() as [HTMLElement];
     expect(head).toHaveAttribute("data-head", "playing");
     expect(within(head).getByText("Playing now")).toBeVisible();
-    const menu = openRow("Africa");
-    expect(
-      within(menu).queryByRole("button", { name: "Remove from the Queue" }),
-    ).toBeNull();
-    expect(menu).toHaveTextContent("It is playing now. Use Skip or End");
+    const remove = action("Africa", "Remove from the Queue");
+    expect(remove).toHaveAttribute("aria-disabled", "true");
+    expect(head).toHaveTextContent("It is playing now. Use Skip or End");
+    act(() => {
+      fireEvent.pointerDown(remove);
+      vi.advanceTimersByTime(HOLD_DURATION_MS + 50);
+    });
+    expect(sent.some((m) => m.type === "removeRequest")).toBe(false);
   });
 
-  it("changes singers in a pick list of Party members toggled with Enter, up to the seat count", () => {
+  it("changes singers from the avatars, toggled with Enter, up to the seat count", () => {
     const { sent, changeParty } = openQueue();
-    openRow("Africa");
-    click(entry("Change singers"));
+    click(action("Africa", "Change singers"));
     const list = screen.getByRole("menu", { name: "Who sings Africa?" });
     const member = (name: string) =>
       within(list).getByRole("menuitemcheckbox", { name });

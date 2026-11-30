@@ -10,10 +10,12 @@ import { Button as AriaButton } from "react-aria-components";
 
 import { CUES_ITSELF, useUiCue } from "./uiCue";
 
-export type ButtonFill = "white" | "green" | "red" | "ink";
+export type ButtonFill = "white" | "cream" | "green" | "red" | "ink";
 
 const FILL_CLASSES: Record<ButtonFill, string> = {
   white: "bg-surface text-ink shadow-ledge",
+  /** On a white card: a list row's actions on the Stage. */
+  cream: "bg-cream text-ink shadow-ledge-sm",
   green: "bg-green text-white shadow-ledge-green",
   red: "bg-red text-white shadow-ledge-red",
   ink: "bg-ink-fill text-white shadow-ledge-ink",
@@ -24,6 +26,8 @@ const SIZE_CLASSES = {
   medium: "min-h-19 px-10 text-3xl font-semibold",
   /** About 104 px tall with 48 px text: Start, Sing now. */
   big: "min-h-26 px-20 text-5xl font-bold",
+  /** A 64 px circle around an icon: a list row's actions on the Stage. */
+  icon: "size-16 shrink-0 text-2xl",
 } as const;
 
 export interface ButtonProps {
@@ -42,6 +46,8 @@ export interface ButtonProps {
   onDisabledPress?: () => void;
   /** Layout utilities from the caller (position, width). */
   className?: string;
+  /** Names the button when its content is only an icon. */
+  "aria-label"?: string;
 }
 
 export function Button({
@@ -53,6 +59,7 @@ export function Button({
   onPress,
   onDisabledPress,
   className = "",
+  "aria-label": ariaLabel,
 }: ButtonProps) {
   const [shaking, setShaking] = useState(false);
   const cue = useUiCue();
@@ -85,6 +92,7 @@ export function Button({
   ];
   return (
     <AriaButton
+      {...(ariaLabel === undefined ? {} : { "aria-label": ariaLabel })}
       aria-disabled={isDisabled}
       data-shaking={shaking || undefined}
       {...CUES_ITSELF}

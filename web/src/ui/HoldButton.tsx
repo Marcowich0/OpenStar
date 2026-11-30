@@ -55,6 +55,8 @@ const SIZE_CLASSES = {
   medium: "min-h-16 px-8 text-2xl font-semibold",
   /** 48 px tall: the × on a list row, still one thumb. */
   small: "min-h-12 min-w-12 px-4 text-xl font-semibold",
+  /** A 64 px circle around an icon: a list row's actions on the Stage. */
+  icon: "size-16 text-2xl",
 } as const;
 
 export interface HoldButtonProps {
