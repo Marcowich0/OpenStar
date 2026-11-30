@@ -8,7 +8,8 @@
 // its Rank title inside, and the empty Queue's (`EmptyQueueCard`) are in
 // `../onStage/`. No level meters here: every seat's meter is on the Stage,
 // and this Phone's own meter and Mic threshold are on its mic takeover
-// (`../takeover/MicCheck.tsx`).
+// (`../takeover/MicCheck.tsx`) and behind Check my mic
+// (`MicCheckSheet.tsx`), which is there in every state.
 
 import { useRef, useState } from "react";
 
@@ -48,13 +49,19 @@ import { StageOptionsButton } from "./StageOptionsSheet";
 import { myResult } from "./myResult";
 import { micName } from "./seatMics";
 import { useLineUp } from "./useLineUp";
+import { MicCheckButton } from "./MicCheckSheet";
+import { phoneMicFor } from "../mic/browserPhoneMic";
+import type { PhoneMic } from "../mic/phoneMic";
 
 export function StageTab({
   store,
   myPhoneId,
+  mic = phoneMicFor(store, myPhoneId),
 }: {
   store: LiveStore;
   myPhoneId: PhoneId;
+  /** This Phone's mic, for Check my mic (tests pass a fake). */
+  mic?: PhoneMic;
 }) {
   const data = useLineUp(store);
   const { party, lineUp, song, localMics, members, memberOf, lookOf, nameOf } =
@@ -351,6 +358,7 @@ export function StageTab({
           </Button>
         </section>
       )}
+      <MicCheckButton store={store} myPhoneId={myPhoneId} mic={mic} />
       {setup && <CalibrateMicsButton store={store} />}
       {setup && <AvSyncStartButton store={store} />}
       <StageOptionsButton store={store} />

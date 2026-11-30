@@ -63,14 +63,14 @@ import {
   type SeatTakeover as Takeover,
 } from "./micTakeover";
 
-const BLOCKED_TEXT = {
+export const BLOCKED_TEXT = {
   permissionRefused: "phoneMic.blocked.permissionRefused",
   noHttps: "phoneMic.blocked.noHttps",
   notOpened: "phoneMic.blocked.notOpened",
 } as const satisfies Record<MicBlockedReason, MessageKey>;
 
 /** The card's headline: the reason in a few words. */
-const BLOCKED_REASON = {
+export const BLOCKED_REASON = {
   permissionRefused: "phoneTakeover.blockedReason.permissionRefused",
   noHttps: "phoneTakeover.blockedReason.noHttps",
   notOpened: "phoneTakeover.blockedReason.notOpened",

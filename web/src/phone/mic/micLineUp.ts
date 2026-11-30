@@ -7,6 +7,10 @@
 // Listening in a Calibration (the "I'm listening" tap, #173) is the other way
 // to be a Mic: from Continue through the tones of a run that names this
 // Phone (#170), the mic is held.
+//
+// A Mic check (Stage tab › Check my mic) holds the mic open too, whatever
+// the Line-up does, from its own "Turn on my mic" tap until it closes; it
+// then releases the mic unless the Phone has become a Mic meanwhile.
 
 import type { PhoneId } from "../../generated/PhoneId";
 import type { LiveState } from "../../live/liveState";
@@ -42,9 +46,37 @@ export function micRole(state: LiveState, phoneId: PhoneId): MicRole {
     : "left";
 }
 
+/** How many Mic checks are open now, per live store. */
+const micChecks = new WeakMap<object, number>();
+
+const checking = (store: object) => (micChecks.get(store) ?? 0) > 0;
+
 /**
- * Releases `mic` whenever this Phone leaves the Line-up; returns the
- * unsubscribe.
+ * Opens a Mic check: while it is open, `followLineUp` never releases the
+ * mic. Returns the close, which releases the mic unless the Phone is a Mic
+ * by then (seated, between Songs or listening); calling it twice is harmless.
+ */
+export function openMicCheck(
+  store: { getSnapshot: () => LiveState },
+  phoneId: PhoneId,
+  mic: Pick<PhoneMic, "turnOff"> & {
+    getSnapshot: () => { state: PhoneMicState };
+  },
+): () => void {
+  micChecks.set(store, (micChecks.get(store) ?? 0) + 1);
+  let closed = false;
+  return () => {
+    if (closed) return;
+    closed = true;
+    micChecks.set(store, (micChecks.get(store) ?? 1) - 1);
+    if (checking(store) || mic.getSnapshot().state === "off") return;
+    if (micRole(store.getSnapshot(), phoneId) === "left") mic.turnOff();
+  };
+}
+
+/**
+ * Releases `mic` whenever this Phone leaves the Line-up, unless a Mic check
+ * is open (`openMicCheck`); returns the unsubscribe.
  */
 export function followLineUp(
   store: {
@@ -57,7 +89,7 @@ export function followLineUp(
   },
 ): () => void {
   return store.subscribe(() => {
-    if (mic.getSnapshot().state === "off") return;
+    if (mic.getSnapshot().state === "off" || checking(store)) return;
     if (micRole(store.getSnapshot(), phoneId) === "left") mic.turnOff();
   });
 }

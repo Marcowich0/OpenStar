@@ -233,6 +233,7 @@ export function PhonePageView({
             store={store}
             phoneId={myPhoneId}
             me={me}
+            mic={mic}
             {...(takeover
               ? {
                   backToMic: {
@@ -269,6 +270,7 @@ export function PhonePageView({
           store={store}
           phoneId={myPhoneId}
           me={me}
+          mic={mic}
           {...(toStageTab ? { initialTab: "stage" as const } : {})}
         />
       );
