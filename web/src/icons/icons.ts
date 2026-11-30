@@ -11,6 +11,7 @@ export const ICON_NAMES = [
   "fast-forward",
   "list",
   "lock",
+  "mic",
   "mic-off",
   "minus",
   "music",

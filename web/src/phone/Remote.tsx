@@ -14,6 +14,7 @@ import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 import { TopBar } from "./Logo";
 import { memberLook } from "./memberLook";
+import type { PhoneMic } from "./mic/phoneMic";
 import { MeButton, type MeActions } from "./people/MeSheet";
 import { PeopleTab } from "./people/PeopleTab";
 import { phoneMember } from "./phonePage";
@@ -61,10 +62,13 @@ export function Remote({
   me,
   backToMic,
   initialTab,
+  mic,
 }: {
   store: LiveStore;
   /** This Phone's own id: its Mic is "This phone" on the Stage tab. */
   phoneId: PhoneId;
+  /** This Phone's mic, for Check my mic (the browser's by default). */
+  mic?: PhoneMic;
   me?: MeActions;
   /** Set while the Remote is open on top of the mic takeover. */
   backToMic?: { colour: PaletteKey; onBack: () => void };
@@ -117,7 +121,13 @@ export function Remote({
         <TabPanel key={id} id={id} className="grow px-5 pb-4 outline-none">
           {id === "songs" && <SongsTab store={store} />}
           {id === "queue" && <QueueTab store={store} />}
-          {id === "stage" && <StageTab store={store} myPhoneId={phoneId} />}
+          {id === "stage" && (
+            <StageTab
+              store={store}
+              myPhoneId={phoneId}
+              {...(mic ? { mic } : {})}
+            />
+          )}
           {id === "people" && <PeopleTab store={store} />}
         </TabPanel>
       ))}

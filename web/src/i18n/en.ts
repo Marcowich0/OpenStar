@@ -111,7 +111,8 @@ export const en = {
   "phoneMic.detectorCost":
     "Detector {p50, number} ms p50, {p95, number} ms p95",
   "phoneMic.detectorMeasuring": "Detector: measuring",
-  // The Phone's own mic check and Mic threshold, on the mic takeover.
+  // The Phone's own mic check and Mic threshold, on the mic takeover and
+  // behind Check my mic.
   "micCheck.threshold": "Mic threshold",
   "micCheck.dbfs": "{value, number} dB",
   "micCheck.source.default": "Default: not calibrated",
@@ -120,6 +121,16 @@ export const en = {
   "micCheck.nextSong": "A new threshold counts from the next song.",
   "micCheck.hint":
     "Sing: the bar should pass the line. With the song playing and nobody singing, it should stay under it.",
+  "micCheck.notReady": "The line can be moved once the Stage is open.",
+  // Check my mic, on the Stage tab: the same check at any time.
+  "micCheck.open": "Check my mic",
+  "micCheck.title": "Check my mic",
+  "micCheck.intro":
+    "Your singing only scores when it is louder than the line. Move the line so your voice passes it and the song from the speakers does not.",
+  "micCheck.turnOnFirst": "Turn on your mic to see how loud it hears you.",
+  "micCheck.onTheStage":
+    "The Stage shows this phone's level and line too, under Menu › Mics.",
+  "micCheck.offOnClose": "Your mic turns off when you close this.",
   // The Phone's mic diagnostics, behind a toggle on the mic takeover.
   "micDiagnostics.show": "Show mic diagnostics",
   "micDiagnostics.hide": "Hide mic diagnostics",
@@ -582,6 +593,14 @@ export const en = {
   "phoneCalibrating.tones": "Listening to the beeps",
   "phoneCalibrating.stayQuiet": "Please stay quiet and hold still",
   // The Mics screen (Menu › Mics) and Local mic names.
+  "mics.group.phones": "Phones",
+  "mics.phone": "{name}'s phone",
+  "mics.phone.micOn": "Mic on",
+  "mics.phone.micOff": "Mic off",
+  "mics.phonesHint":
+    "To see a level, tap Check my mic on the phone's Stage tab.",
+  "mics.noPhones":
+    "No phone has joined yet. Scan the QR code on the Stage with a phone to join.",
   "mics.group.thisBrowser": "This browser",
   "mics.bridgeHint": "More than 2 inputs? Use a Mic bridge.",
   "mics.noDevices":

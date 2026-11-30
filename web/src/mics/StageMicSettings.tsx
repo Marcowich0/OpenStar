@@ -93,6 +93,8 @@ export interface MicThresholds {
    * Stage output's values are loaded.
    */
   setByHand: (localMicId: string, effectiveDbfs: number) => void;
+  /** `setByHand` for any Mic: a Local mic, or a Phone. */
+  setByHandMic: (mic: MicKey, effectiveDbfs: number) => void;
   /** Moves a Local mic's line by `stepDb` (±1 for the arrow keys). */
   nudge: (localMicId: string, stepDb: number) => void;
   /**
@@ -152,6 +154,7 @@ export function useMicThresholds(
     source: (mic) => resolved(mic).thresholdSource,
     ready: loaded !== null,
     setByHand,
+    setByHandMic: setByHandFor,
     nudge: (localMicId, stepDb) => {
       setByHand(
         localMicId,

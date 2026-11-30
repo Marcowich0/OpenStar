@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ClientMessage } from "../generated/ClientMessage";
+import type { JoinedPhone } from "../generated/JoinedPhone";
+import type { PartyMember } from "../generated/PartyMember";
 
 import { createQueryClient } from "../api/queryClient";
 import type { LocalMic } from "../generated/LocalMic";
@@ -71,8 +73,15 @@ function setup({
   kept = [] as LocalMic[],
   bridges = NO_BRIDGES,
   bridgeLevelDbfs = () => null,
+  phoneLevelDbfs = () => null,
+  members = [] as PartyMember[],
+  phones = [] as JoinedPhone[],
   capture = {},
 }: {
+  /** The Party's members and joined Phones (none by default). */
+  members?: PartyMember[];
+  phones?: JoinedPhone[];
+  phoneLevelDbfs?: (phoneId: string) => number | null;
   /** Overrides of the capture's snapshot (by default every device is ready). */
   capture?: Partial<CaptureSnapshot>;
   open?: Map<string, number>;
@@ -129,7 +138,7 @@ function setup({
     rename: vi.fn(),
     relink: vi.fn(),
     bridgeLevelDbfs,
-    phoneLevelDbfs: () => null,
+    phoneLevelDbfs,
     subscribeLocalMicReadings: () => () => {},
   };
   const client = createQueryClient();
@@ -155,8 +164,8 @@ function setup({
         stageId: "main",
         joinCode: "4821",
         startedAtMs: 1,
-        members: [],
-        phones: [],
+        members,
+        phones,
         queue: [],
         head: null,
         lineUp: null,
@@ -349,12 +358,13 @@ describe("the Mics screen", () => {
     const groups = within(dialog).getAllByRole("group");
     const names = groups.map((g) => within(g).getByRole("heading").textContent);
     expect(names).toEqual([
+      "Phones",
       "This browser",
       "zeus mic bridge",
       "apollo mic bridge",
     ]);
 
-    const zeus = groups[1] as HTMLElement;
+    const zeus = groups[2] as HTMLElement;
     expect(within(zeus).getByText("Open")).toBeInTheDocument();
     expect(
       within(zeus)
@@ -368,7 +378,7 @@ describe("the Mics screen", () => {
       ["mics.wav · Input 2 switched on", "false"],
     ]);
 
-    const apollo = groups[2] as HTMLElement;
+    const apollo = groups[3] as HTMLElement;
     expect(within(apollo).getByText("Closed")).toBeInTheDocument();
     expect(
       within(apollo).getByRole("switch", { name: "Red mic switched on" }),
@@ -404,10 +414,10 @@ describe("the Mics screen", () => {
     const forgets = groups.map(
       (g) => within(g).queryAllByRole("button", { name: /^Forget/ }).length,
     );
-    // This browser, zeus, apollo, New bridges.
-    expect(forgets).toEqual([0, 1, 1, 0]);
+    // Phones, This browser, zeus, apollo, New bridges.
+    expect(forgets).toEqual([0, 0, 1, 1, 0]);
     expect(
-      within(groups[2] as HTMLElement).getByRole("button", {
+      within(groups[3] as HTMLElement).getByRole("button", {
         name: "Forget the Mic bridge on apollo",
       }),
     ).toBeInTheDocument();
@@ -1073,6 +1083,121 @@ describe("a Local mic's Mic threshold on its row", () => {
     });
     press("ArrowLeft");
     expect(thresholdsSent()).toEqual([]);
+  });
+});
+
+const guest = (memberId: number, name: string): PartyMember => ({
+  memberId,
+  identity: {
+    kind: "guest",
+    name,
+    avatar: { kind: "builtIn", key: "star" },
+    difficulty: "medium",
+  },
+  colour: "sky",
+  favouriteTaken: false,
+  onPhone: true,
+  singing: false,
+});
+
+describe("the Phones group", () => {
+  afterEach(() => {
+    act(() => {
+      stageMicSettings().set(null);
+    });
+  });
+
+  const members = [guest(1, "Bo"), guest(2, "Jonas")];
+  const phones = [
+    { phoneId: "bo-phone", memberId: 1 },
+    { phoneId: "jonas-phone", memberId: 2 },
+  ];
+  const phonesGroup = () =>
+    within(openMicsScreen()).getByRole("group", { name: "Phones" });
+  const rowOf = (name: string) =>
+    screen.getByText(`${name}'s phone`).closest("li") as HTMLElement;
+
+  it("comes first, one row per joined Phone named after its member, each with a meter and a threshold line", () => {
+    setup({ members, phones });
+    const group = phonesGroup();
+    expect(
+      within(group)
+        .getAllByRole("meter")
+        .map((m) => m.getAttribute("aria-label")),
+    ).toEqual(["Bo's phone level", "Jonas's phone level"]);
+    expect(
+      within(group)
+        .getAllByRole("slider")
+        .map((m) => m.getAttribute("aria-label")),
+    ).toEqual(["Bo's phone threshold", "Jonas's phone threshold"]);
+    // A Phone never calibrated nor set by hand: the Phone default.
+    expect(
+      Number(within(rowOf("Bo")).getByRole("slider").dataset.thresholdDbfs),
+    ).toBe(-30);
+  });
+
+  it("says whether each Phone's mic is on, from the readings it sends, and how to turn one on", () => {
+    vi.useFakeTimers();
+    try {
+      let boLevel: number | null = -20;
+      setup({
+        members,
+        phones,
+        phoneLevelDbfs: (phoneId) => (phoneId === "bo-phone" ? boLevel : null),
+      });
+      const group = phonesGroup();
+      expect(within(rowOf("Bo")).getByText("Mic on")).toBeVisible();
+      expect(within(rowOf("Jonas")).getByText("Mic off")).toBeVisible();
+      expect(
+        within(group).getByText(
+          "To see a level, tap Check my mic on the phone's Stage tab.",
+        ),
+      ).toBeVisible();
+      boLevel = null;
+      act(() => {
+        vi.advanceTimersByTime(300);
+      });
+      expect(within(rowOf("Bo")).getByText("Mic off")).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says how to join while no Phone has", () => {
+    setup();
+    expect(
+      within(phonesGroup()).getByText(
+        "No phone has joined yet. Scan the QR code on the Stage with a phone to join.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("moves a Phone's line 1 dB with ←/→ while focused, kept for that Phone at the current Stage output", () => {
+    setup({ members, phones });
+    act(() => {
+      stageMicSettings().set({ stageOutput: "Speakers", mics: [] });
+    });
+    openMicsScreen();
+    act(() => {
+      within(rowOf("Jonas")).getByRole("slider").focus();
+    });
+    press("ArrowLeft");
+    press("ArrowLeft");
+    expect(sent.filter((m) => m.type === "setPhoneMicThreshold")).toEqual([
+      {
+        type: "setPhoneMicThreshold",
+        stageOutput: "Speakers",
+        phoneId: "jonas-phone",
+        referenceDbfs: -31,
+      },
+      {
+        type: "setPhoneMicThreshold",
+        stageOutput: "Speakers",
+        phoneId: "jonas-phone",
+        referenceDbfs: -32,
+      },
+    ]);
+    expect(within(rowOf("Jonas")).getByText("set by hand")).toBeVisible();
   });
 });
 

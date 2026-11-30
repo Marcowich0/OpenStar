@@ -11,7 +11,7 @@ import {
   MY_PHONE,
   PARTY,
 } from "../stage/testParty";
-import { followLineUp, micRole } from "./micLineUp";
+import { followLineUp, micRole, openMicCheck } from "./micLineUp";
 import type { PhoneMicState } from "./phoneMic";
 
 const live = (party: PartySnapshot | null): LiveState => ({
@@ -161,6 +161,59 @@ describe("followLineUp", () => {
     const stop = followLineUp(store, MY_PHONE, mic);
     stop();
     store.set(live(SONG_BROWSER));
+    expect(mic.turnOff).not.toHaveBeenCalled();
+  });
+});
+
+describe("openMicCheck", () => {
+  it("holds the mic open while no Line-up seats the Phone", () => {
+    const store = fakeStore(live(SONG_BROWSER));
+    const mic = fakeMic();
+    followLineUp(store, MY_PHONE, mic);
+    const close = openMicCheck(store, MY_PHONE, mic);
+    store.set(live(SONG_BROWSER));
+    expect(mic.turnOff).not.toHaveBeenCalled();
+    close();
+    expect(mic.turnOff).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the mic held across a seat and the Phone leaving it", () => {
+    const store = fakeStore(live(SONG_BROWSER));
+    const mic = fakeMic();
+    followLineUp(store, MY_PHONE, mic);
+    const close = openMicCheck(store, MY_PHONE, mic);
+    store.set(live(PARTY));
+    store.set(live(SONG_BROWSER));
+    expect(mic.turnOff).not.toHaveBeenCalled();
+    close();
+    expect(mic.turnOff).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the mic open on close while the Phone is a Mic", () => {
+    const store = fakeStore(live(SONG_BROWSER));
+    const mic = fakeMic();
+    const close = openMicCheck(store, MY_PHONE, mic);
+    store.set(live(PARTY));
+    close();
+    expect(mic.turnOff).not.toHaveBeenCalled();
+  });
+
+  it("releases only once the last open check closes, and once", () => {
+    const store = fakeStore(live(SONG_BROWSER));
+    const mic = fakeMic();
+    const first = openMicCheck(store, MY_PHONE, mic);
+    const second = openMicCheck(store, MY_PHONE, mic);
+    first();
+    first();
+    expect(mic.turnOff).not.toHaveBeenCalled();
+    second();
+    expect(mic.turnOff).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves an off mic alone on close", () => {
+    const store = fakeStore(live(SONG_BROWSER));
+    const mic = fakeMic("off");
+    openMicCheck(store, MY_PHONE, mic)();
     expect(mic.turnOff).not.toHaveBeenCalled();
   });
 });

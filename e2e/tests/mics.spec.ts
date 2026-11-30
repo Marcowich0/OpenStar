@@ -180,8 +180,9 @@ test("a Local mic's Mic threshold line moves 1 dB with the arrows, saved at once
   // browser's inputs and the bridge's channels are listed, so "the first row"
   // is pinned to its Local mic once chosen: a locator is looked up again on
   // every use, and would otherwise move to a row that turned up above it.
+  // Local mic rows only: the Phones group above has lines too.
   const firstRow = mics
-    .locator("li")
+    .locator("li[data-local-mic]")
     .filter({ has: stage.getByRole("slider") })
     .first();
   await expect(firstRow).toBeVisible();

@@ -1,4 +1,5 @@
-// The Phone's own mic check and diagnostics, on the mic takeover.
+// The Phone's own mic check and diagnostics, on the mic takeover and behind
+// Check my mic on the Stage tab (`../stage/MicCheckSheet.tsx`).
 //
 // `ThresholdMeter`: the live level against this Phone's effective Mic
 // threshold (the line the Stage scores with), and a slider that sets the
@@ -127,6 +128,11 @@ export function ThresholdMeter({
         <span className="text-sm text-white/80">
           {t(SOURCE_TEXT[settings.thresholdSource])}
         </span>
+        {!settings.ready && (
+          <span className="text-sm text-white/80">
+            {t("micCheck.notReady")}
+          </span>
+        )}
         {started && (
           <span className="text-sm text-white/80">
             {t("micCheck.nextSong")}

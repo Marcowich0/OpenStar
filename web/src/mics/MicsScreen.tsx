@@ -18,18 +18,32 @@
 // open. Each live meter carries the Local mic's Mic threshold line (#172):
 // dragged, or moved 1 dB with ←/→ while focused, it sets the threshold by
 // hand for the current Stage output, and the row says what set it.
+// Phones come first, in their own group: one row per joined Phone, named
+// after its Party member, with the same meter and threshold line, fed by
+// the Pitch readings the Phone sends while its mic is on (a seat's mic, or
+// Check my mic on its Stage tab), and "Mic on" or "Mic off" with how to
+// turn it on. A Phone has no switch: it is a Mic once seated.
 // Switching a Local mic on offers "Calibrate this mic now" under its row
 // (#210): the normal run with that Local mic alone, past the checklist. It
 // is a suggestion; on a bridge with an interface not in Pro Audio it waits
 // until the profile message is gone.
 
+import { useQuery } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState } from "react";
+
+import { profilesQuery } from "../api/queries";
 
 import type { BridgeRequest } from "../generated/BridgeRequest";
 import type { LocalMic } from "../generated/LocalMic";
+import type { MicKey } from "../generated/MicKey";
 import type { MicBridge } from "../generated/MicBridge";
 import type { NotProAudio } from "../generated/NotProAudio";
+import type { PartySnapshot } from "../generated/PartySnapshot";
 import { t } from "../i18n/t";
+import type { LiveState } from "../live/liveState";
+import { useLive } from "../live/useLive";
+import { memberLook } from "../phone/memberLook";
+import { Avatar } from "../ui/Avatar";
 import { AddMicBridge } from "./AddMicBridge";
 import { ForgetBridge } from "./ForgetBridge";
 import { useStageFrame, useStageKeys } from "../stage/frame/stageFrameContext";
@@ -55,9 +69,9 @@ const fractionOf = (dbfs: number) =>
   (Math.max(METER_FLOOR_DBFS, Math.min(0, dbfs)) - METER_FLOOR_DBFS) /
   -METER_FLOOR_DBFS;
 
-/** A Local mic's Mic threshold line on its meter. */
+/** A Mic's threshold line on its meter. */
 interface ThresholdLine {
-  localMicId: string;
+  mic: MicKey;
   /** The effective Mic threshold now, dBFS. */
   dbfs: number;
   /** Sets it by hand (dragging), as an effective dBFS. */
@@ -149,7 +163,9 @@ function LevelMeter({
         role="slider"
         tabIndex={-1}
         data-stage-focus
-        data-threshold-mic={threshold.localMicId}
+        {...(threshold.mic.kind === "localMic"
+          ? { "data-threshold-mic": threshold.mic.localMicId }
+          : { "data-threshold-phone": threshold.mic.phoneId })}
         data-threshold-dbfs={threshold.dbfs}
         aria-label={thresholdLabel}
         aria-orientation="horizontal"
@@ -255,7 +271,7 @@ function ChannelRow({
             label={t("mics.meter", { name })}
             thresholdLabel={t("mics.threshold", { name })}
             threshold={{
-              localMicId: channel.localMicId,
+              mic,
               dbfs: thresholds.effectiveDbfs(mic),
               onSet: (dbfs) => {
                 thresholds.setByHand(channel.localMicId, dbfs);
@@ -283,6 +299,149 @@ function ChannelRow({
         {switchedOn ? t("mics.switchedOn") : t("mics.switchedOff")}
       </button>
     </li>
+  );
+}
+
+/** How often a Phone's row looks whether its readings still arrive, ms. */
+const SENDING_LOOK_MS = 250;
+
+/** Whether `read` has a level now, looked at a few times a second. */
+function useSending(read: () => number | null): boolean {
+  const [sending, setSending] = useState(() => read() !== null);
+  useEffect(() => {
+    const look = () => {
+      setSending(read() !== null);
+    };
+    look();
+    const timer = setInterval(look, SENDING_LOOK_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [read]);
+  return sending;
+}
+
+/**
+ * A joined Phone's row: its member, the live level while its mic is on and
+ * the threshold line (moved like a Local mic's), and whether the mic is on.
+ */
+function PhoneRow({
+  phoneId,
+  name,
+  avatar,
+  read,
+  thresholds,
+}: {
+  phoneId: string;
+  name: string;
+  avatar: React.ReactNode;
+  read: () => number | null;
+  thresholds: MicThresholds;
+}) {
+  const mic = { kind: "phone" as const, phoneId };
+  const sending = useSending(read);
+  const label = t("mics.phone", { name });
+  const source = sourceText(thresholds.source(mic));
+  return (
+    <li
+      className="flex items-center gap-8 rounded-card bg-surface px-8 py-5"
+      data-phone={phoneId}
+    >
+      <span className="flex min-w-0 flex-1 items-center gap-5">
+        {avatar}
+        <span className="min-w-0 truncate text-3xl font-semibold">{label}</span>
+      </span>
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <LevelMeter
+          read={read}
+          label={t("mics.meter", { name: label })}
+          thresholdLabel={t("mics.threshold", { name: label })}
+          threshold={{
+            mic,
+            dbfs: thresholds.effectiveDbfs(mic),
+            onSet: (dbfs) => {
+              thresholds.setByHandMic(mic, dbfs);
+            },
+            disabled: !thresholds.ready,
+          }}
+        />
+        <p className="h-7 text-xl font-medium text-ink-2">{source}</p>
+      </div>
+      {/* A status, not a switch: the Phone turns its own mic on. */}
+      <span
+        className={`inline-flex min-h-14 w-36 shrink-0 items-center justify-center gap-3 text-2xl font-semibold ${
+          sending ? "text-ink" : "text-ink-2"
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className={`size-4 rounded-full ${sending ? "bg-green" : "bg-mute"}`}
+        />
+        {sending ? t("mics.phone.micOn") : t("mics.phone.micOff")}
+      </span>
+    </li>
+  );
+}
+
+const selectParty = (live: LiveState) => live.stage?.party ?? null;
+
+/** Every joined Phone of the Party, with its meter and threshold line. */
+function PhonesGroup({
+  party,
+  levelDbfs,
+  thresholds,
+}: {
+  party: PartySnapshot | null;
+  levelDbfs: (phoneId: string) => number | null;
+  thresholds: MicThresholds;
+}) {
+  const profiles = useQuery(profilesQuery).data;
+  const phones = party?.phones ?? [];
+  return (
+    <section
+      role="group"
+      aria-labelledby="mics-phones"
+      className="flex flex-col gap-5"
+      data-testid="mics-phones"
+    >
+      <div className="flex items-baseline justify-between gap-6">
+        <h3 id="mics-phones" className="text-3xl font-bold">
+          {t("mics.group.phones")}
+        </h3>
+        {phones.length > 0 && (
+          <p className="text-2xl text-ink-2">{t("mics.phonesHint")}</p>
+        )}
+      </div>
+      {phones.length === 0 ? (
+        <p className="text-2xl text-ink-2">{t("mics.noPhones")}</p>
+      ) : (
+        <ul className="flex flex-col gap-4">
+          {phones.map(({ phoneId, memberId }) => {
+            const member = party?.members.find((m) => m.memberId === memberId);
+            const look = member ? memberLook(member, profiles) : null;
+            return (
+              <PhoneRow
+                key={phoneId}
+                phoneId={phoneId}
+                name={look?.name ?? ""}
+                avatar={
+                  member && look ? (
+                    <Avatar
+                      name={look.name}
+                      avatar={look.avatar}
+                      colour={member.colour}
+                      size={56}
+                    />
+                  ) : null
+                }
+                read={() => levelDbfs(phoneId)}
+                thresholds={thresholds}
+              />
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -635,9 +794,11 @@ export function MicsScreen() {
     rename,
     relink,
     bridgeLevelDbfs,
+    phoneLevelDbfs,
   } = useLocalMics();
 
   const { store } = useStageFrame();
+  const party = useLive(selectParty, store);
   const thresholds = useMicThresholds(store);
   // The Local mic last switched on here is offered "Calibrate this mic now".
   const [offered, setOffered] = useState<string | null>(null);
@@ -662,10 +823,17 @@ export function MicsScreen() {
   // ←/→ on a focused threshold line move it 1 dB; elsewhere they move the focus.
   const nudge = (stepDb: number) => {
     const active = document.activeElement;
-    const localMicId =
-      active instanceof HTMLElement ? active.dataset.thresholdMic : undefined;
-    if (localMicId === undefined) return false;
-    if (thresholds.ready) thresholds.nudge(localMicId, stepDb);
+    if (!(active instanceof HTMLElement)) return false;
+    const { thresholdMic: localMicId, thresholdPhone: phoneId } =
+      active.dataset;
+    const mic: MicKey | null =
+      localMicId !== undefined
+        ? { kind: "localMic", localMicId }
+        : phoneId !== undefined
+          ? { kind: "phone", phoneId }
+          : null;
+    if (mic === null) return false;
+    if (thresholds.ready) thresholds.nudgeMic(mic, stepDb);
     return true;
   };
   useStageKeys({
@@ -700,6 +868,11 @@ export function MicsScreen() {
 
   return (
     <div className="flex flex-col gap-10">
+      <PhonesGroup
+        party={party}
+        levelDbfs={phoneLevelDbfs}
+        thresholds={thresholds}
+      />
       <section
         role="group"
         aria-labelledby="mics-this-browser"
