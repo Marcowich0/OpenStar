@@ -68,8 +68,8 @@ test("flow 5: a Mic bridge in WAV-file mode is approved on the Mics screen, its 
   try {
     const frame = stage.locator("[data-stage-frame]");
 
-    // Setup › Mics: the bridge waits for approval with the code it shows.
-    await stage.getByRole("button", { name: "Setup" }).click();
+    // Menu › Mics: the bridge waits for approval with the code it shows.
+    await stage.getByRole("button", { name: "Menu", exact: true }).click();
     await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
     const mics = stage.getByRole("dialog", { name: "Mics" });
     const approvalCode = await bridge.approvalCode();

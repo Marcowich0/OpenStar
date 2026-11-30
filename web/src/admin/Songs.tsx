@@ -10,6 +10,7 @@
 // (`useFullTimingEditor`); any other browser gets Fit to the singing instead.
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { getRouteApi } from "@tanstack/react-router";
 import { useDeferredValue, useState, type ReactNode } from "react";
 import { Input, SearchField } from "react-aria-components";
 
@@ -30,6 +31,14 @@ import { PhoneAutoFit } from "./timing/PhoneAutoFit";
 import { TimingEditorLink } from "./timing/TimingEditorLink";
 import { useFullTimingEditor } from "./timing/useFullTimingEditor";
 
+const route = getRouteApi("/admin/songs");
+
+/** The route view of `/admin/songs`, searched by its `?search=` if it has one. */
+export function SongsPage() {
+  const { search } = route.useSearch();
+  return <Songs key={search} initialSearch={search ?? ""} />;
+}
+
 function searchQuery(search: string): SongQuery {
   const words = search.trim();
   return words === "" ? {} : { search: words };
@@ -37,11 +46,14 @@ function searchQuery(search: string): SongQuery {
 
 export function Songs({
   store,
+  initialSearch = "",
 }: {
   /** Where the Song playing now comes from (the browser's live store by default). */
   store?: LiveStore;
+  /** The search box's words when it opens. */
+  initialSearch?: string;
 } = {}) {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const query = searchQuery(useDeferredValue(search));
   const list = useQuery({
     ...songsQuery(query),

@@ -350,7 +350,7 @@ test("The Stage's pause menu: Space opens it, Esc resumes with the countdown, a 
       await expect(menu.getByRole("button", { name })).toBeVisible();
     }
     await expect(menu).toContainText(
-      "Restart, Skip and End: hold Enter or press and hold",
+      "Restart, Skip, End and Fix the timing: hold Enter or press and hold",
     );
     await expect.poll(async () => (await media(stage))[0]?.playing).toBe(false);
     const paused = await mediaTime(stage);
@@ -393,6 +393,40 @@ test("The Stage's pause menu: Space opens it, Esc resumes with the countdown, a 
         control: "skip",
       }).catch(() => undefined);
   }
+});
+
+test("A held Fix the timing on the pause menu opens the Song's Timing editor, and Back to the Stage finds it waiting first", async ({
+  stage,
+  openPhone,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  const { frame } = await partyWithRequest(stage, openPhone, request);
+  const id = await songId(request, FIXTURE_SONGS.steadyTone);
+  await stage.keyboard.press(" ");
+  await expect(frame).toHaveAttribute("data-scene", "sing");
+  await expect.poll(() => mediaTime(stage)).toBeGreaterThan(0.5);
+  await stage.keyboard.press(" ");
+  const menu = stage.getByRole("dialog", { name: "Paused" });
+  await expect(menu).toBeVisible();
+
+  // The Stage's own tab opens the editor: no address typed.
+  await holdToConfirm(menu.getByRole("button", { name: "Fix the timing" }));
+  await expect(stage).toHaveURL(
+    new RegExp(`/admin/songs/${String(id)}/timing$`),
+  );
+  const ways = stage.getByRole("navigation", { name: "Leave the Admin area" });
+  const back = ways.getByRole("link", { name: "Back to the Stage" });
+  await expect(back).toBeVisible();
+
+  // Back on the Stage, the Song stopped and waits at the head to sing again.
+  await back.click();
+  await expect(stage).toHaveURL(/\/stage$/);
+  await expect(stage.locator("[data-stage-frame]")).toHaveAttribute(
+    "data-scene",
+    "lineUp",
+  );
+  await expect(stage.getByRole("button", { name: "Start" })).toBeVisible();
 });
 
 test("A held Skip on the pause menu goes straight on with no results; a held Restart plays from the start", async ({

@@ -176,7 +176,7 @@ describe("SCENE_RULES", () => {
     });
   });
 
-  it("holds Setup in the pill row on the song browser and the Line-up only", () => {
+  it("holds Menu in the pill row on the song browser and the Line-up only", () => {
     expect(SCENE_RULES.songBrowser.setup).toBe(true);
     expect(SCENE_RULES.lineUp.setup).toBe(true);
     expect(SCENE_RULES.results.setup).toBe(false);

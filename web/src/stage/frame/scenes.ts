@@ -16,7 +16,7 @@ export type SceneId =
 export interface SceneRules {
   /** The pill row (Add songs · Queue · People) in the top right. */
   pillRow: boolean;
-  /** The Setup pill in the pill row. */
+  /** The Menu pill in the pill row. */
   setup: boolean;
   /** `S`, `Q`, `P` and the pills may open an overlay. */
   overlays: boolean;

@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "../api/queryClient";
 import { ADMIN_PIN, fakeServer } from "../guarded/fakeServer";
 import { HEARTBEAT_MS } from "../guarded/useUnlockHeartbeat";
+import { FROM_STAGE_KEY, cameFromStage } from "../adminEntry";
 import { answerAsStageTab } from "../stageTab";
 import { AdminArea } from "./AdminArea";
 import { AdminHome } from "./AdminHome";
@@ -135,6 +136,29 @@ describe("the Admin area", () => {
       "href",
       "/",
     );
+  });
+
+  it("leads with Back to the Stage in a tab that came from the Stage", async () => {
+    fakeServer();
+    window.sessionStorage.setItem(FROM_STAGE_KEY, "true");
+    try {
+      await renderAdmin("/admin/songs");
+      const ways = screen.getByRole("navigation", {
+        name: "Leave the Admin area",
+      });
+      const back = within(ways).getByRole("link", {
+        name: "Back to the Stage",
+      });
+      expect(back).toHaveAttribute("href", "/stage");
+      expect(within(ways).queryByRole("link", { name: "Stage" })).toBeNull();
+      // On to the Phone, the tab no longer came from the Stage.
+      act(() => {
+        fireEvent.click(within(ways).getByRole("link", { name: "Phone" }));
+      });
+      expect(cameFromStage()).toBe(false);
+    } finally {
+      window.sessionStorage.removeItem(FROM_STAGE_KEY);
+    }
   });
 
   it("says the Stage is open in another tab, and stays, when this browser's Stage tab answers", async () => {

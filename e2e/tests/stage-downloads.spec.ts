@@ -1,13 +1,13 @@
 import { FAKE_USDB_URL, expect, newParty, test } from "../fixtures";
 
 // Downloads on the Stage (Marc asked for it, 2026-11-27) in real Chromium,
-// against the fake USDB: the Setup menu opens the Admin area's Downloads
-// page full screen, as an overlay, so `/stage` stays open under it. It fits the
+// against the fake USDB: the song browser's Download songs pill (and the
+// Menu's Download songs) opens the Admin area's Downloads page full screen, as an overlay, so `/stage` stays open under it. It fits the
 // screen, its search box takes typing (S is a letter there, not the Songs
 // overlay) and ↓ leaves the box, and Esc closes the video picker before the
 // overlay.
 
-test("the Stage opens Downloads from its Setup menu, in place", async ({
+test("the Stage opens Download songs from the song browser, in place", async ({
   stage,
 }) => {
   await newParty(stage);
@@ -30,9 +30,11 @@ test("the Stage opens Downloads from its Setup menu, in place", async ({
     ],
   });
 
-  await stage.getByRole("button", { name: "Setup" }).click();
-  await stage.getByRole("menuitem", { name: "Downloads" }).click();
-  const overlay = stage.getByRole("dialog", { name: "Downloads" });
+  await stage
+    .getByTestId("pill-row")
+    .getByRole("button", { name: "Download songs" })
+    .click();
+  const overlay = stage.getByRole("dialog", { name: "Download songs" });
   await expect(overlay).toBeVisible();
   await expect(stage).toHaveURL(/\/stage$/);
 
@@ -65,7 +67,9 @@ test("the Stage opens Downloads from its Setup menu, in place", async ({
   await stage.keyboard.type("stage");
   await expect(search).toHaveValue("stage");
   await expect(overlay).toBeVisible();
-  await expect(stage.getByRole("dialog", { name: "Songs" })).toHaveCount(0);
+  await expect(
+    stage.getByRole("dialog", { name: "Songs", exact: true }),
+  ).toHaveCount(0);
   await expect(results.getByRole("listitem")).toHaveCount(1);
   await stage.keyboard.press("ArrowDown");
   await expect(search).not.toBeFocused();
@@ -95,9 +99,9 @@ test("without USDB credentials the Stage says Downloads aren't set up yet, the v
   );
   await newParty(stage);
 
-  await stage.getByRole("button", { name: "Setup" }).click();
-  await stage.getByRole("menuitem", { name: "Downloads" }).click();
-  const overlay = stage.getByRole("dialog", { name: "Downloads" });
+  await stage.getByRole("button", { name: "Menu", exact: true }).click();
+  await stage.getByRole("menuitem", { name: "Download songs" }).click();
+  const overlay = stage.getByRole("dialog", { name: "Download songs" });
   await expect(overlay.getByText("Downloads aren't set up yet.")).toBeVisible();
   const detail = overlay.getByText(/OPENSTAR_USDB_USERNAME/);
   await expect(detail).toBeHidden();

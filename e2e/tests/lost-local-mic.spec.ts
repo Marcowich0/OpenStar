@@ -53,9 +53,9 @@ async function songId(request: APIRequestContext, path: string) {
   return song.id;
 }
 
-/** Opens Setup › Mics; the bridge's group, approved if it was waiting. */
+/** Opens Menu › Mics; the bridge's group, approved if it was waiting. */
 async function bridgeGroup(stage: Page) {
-  await stage.getByRole("button", { name: "Setup" }).click();
+  await stage.getByRole("button", { name: "Menu", exact: true }).click();
   await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
   const mics = stage.getByRole("dialog", { name: "Mics" });
   const waiting = mics.getByRole("group", { name: "New bridges" });

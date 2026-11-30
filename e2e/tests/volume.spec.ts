@@ -66,7 +66,7 @@ test("the OpenStar volume in Options and on the Phone's Stage tab stay in sync b
   await phone.getByRole("tab", { name: "Stage" }).click();
   const control = phone.getByRole("group", { name: "Volume" });
 
-  await stage.getByRole("button", { name: "Setup" }).click();
+  await stage.getByRole("button", { name: "Menu", exact: true }).click();
   await stage.getByRole("menuitem", { name: "Options" }).click();
   const onStage = stage
     .getByRole("dialog", { name: "Options" })

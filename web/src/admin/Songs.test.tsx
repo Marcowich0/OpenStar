@@ -57,10 +57,21 @@ function songList(songs: SongSummary[]): SongList {
 }
 
 /** The Songs section inside a router, as on `/admin/songs` (its rows link). */
-function SongsInRouter({ store }: { store?: LiveStore }) {
+function SongsInRouter({
+  store,
+  initialSearch,
+}: {
+  store?: LiveStore;
+  initialSearch?: string;
+}) {
   const [router] = useState(() => {
     const root = createRootRoute({
-      component: () => <Songs {...(store ? { store } : {})} />,
+      component: () => (
+        <Songs
+          {...(store ? { store } : {})}
+          {...(initialSearch === undefined ? {} : { initialSearch })}
+        />
+      ),
     });
     const timing = createRoute({
       getParentRoute: () => root,
@@ -133,6 +144,24 @@ describe("the Songs section", () => {
     expect(server.calls).toContain("GET /api/songs?search=queen");
     expect(rows()).toHaveLength(1);
     expect(rows()[0]).toHaveTextContent("Bohemian Rhapsody");
+  });
+
+  it("opens searched, as the Stage's Fix the timing opens it on a Song", async () => {
+    const server = fakeLibraryServer({
+      "GET /api/songs": (url: URL) =>
+        songList(
+          url.searchParams.get("search") === "Bohemian Rhapsody"
+            ? SONGS.slice(1)
+            : SONGS,
+        ),
+    });
+    await renderLive(<SongsInRouter initialSearch="Bohemian Rhapsody" />);
+
+    expect(
+      screen.getByRole("searchbox", { name: "Search by artist or title" }),
+    ).toHaveValue("Bohemian Rhapsody");
+    expect(server.calls).toContain("GET /api/songs?search=Bohemian+Rhapsody");
+    expect(rows()).toHaveLength(1);
   });
 
   it("lists the trash below the Songs", async () => {

@@ -15,6 +15,7 @@
   --icon-check: url("./check.svg");
   --icon-chevron: url("./chevron.svg");
   --icon-close: url("./close.svg");
+  --icon-download: url("./download.svg");
   --icon-fast-forward: url("./fast-forward.svg");
   --icon-list: url("./list.svg");
   --icon-lock: url("./lock.svg");
@@ -30,6 +31,7 @@
   --icon-skip: url("./skip.svg");
   --icon-stop: url("./stop.svg");
   --icon-trash: url("./trash.svg");
+  --icon-timing: url("./timing.svg");
   --icon-tv: url("./tv.svg");
   --icon-volume: url("./volume.svg");
   --icon-volume-off: url("./volume-off.svg");

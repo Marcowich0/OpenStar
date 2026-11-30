@@ -1,5 +1,5 @@
 /**
- * The Stage options (Setup › Options): the choices kept for the Stage that
+ * The Stage options (Menu › Options): the choices kept for the Stage that
  * change how a Party plays and looks. The server keeps one set at
  * `GET`/`PUT /api/stage-options`, with no Admin PIN, and sends the
  * `stageOptions` change notice when they change.

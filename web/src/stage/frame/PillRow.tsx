@@ -1,10 +1,15 @@
-// The small pill row in the top right: Queue 4 · People 6 (live counts) and,
-// on the song browser and the Line-up, Setup with its menu. Songs are added
+// The small pill row in the top right: on the song browser Download songs
+// (the Downloads page, in place), then Queue 4 · People 6 (live counts) and,
+// on the song browser and the Line-up, Menu. The Menu holds everything else
+// the Stage computer reaches (Marc asked, 2026-11-30, that nothing needs an
+// address typed): Download songs, the Admin area (Songs and their timing,
+// Library problems, Profiles), and the Stage's own setup. Songs are added
 // on the song browser (the Line-up's ◀ Song browser, or `H`, reaches it).
 
 import { useState } from "react";
 
-import { t } from "../../i18n/t";
+import { useOpenAdmin } from "../../adminEntry";
+import { t, type MessageKey } from "../../i18n/t";
 import type { LiveState } from "../../live/liveState";
 import { useLive } from "../../live/useLive";
 import type { OverlayId } from "./overlayIds";
@@ -16,26 +21,43 @@ const selectParty = (live: LiveState) => live.stage?.party ?? null;
 const PILL =
   "inline-flex min-h-14 cursor-pointer items-center rounded-full bg-surface px-7 text-2xl font-semibold text-ink shadow-ledge-sm";
 
-const SETUP_ENTRIES = [
+/** An overlay the Menu opens in place, or the Admin area it opens in this tab. */
+type MenuEntry = readonly [OverlayId | "admin", MessageKey];
+
+const MENU_ENTRIES = [
+  // Marc asked for Downloads on the Stage (2026-11-27): an overlay, so the
+  // live Party keeps its Stage while songs download.
+  ["downloads", "stage.overlay.downloads"],
+  // The rest of the Admin area, in this tab (`adminEntry.ts`).
+  ["admin", "stage.menu.admin"],
   ["mics", "stage.overlay.mics"],
   ["calibrateMics", "stage.overlay.calibrateMics"],
   ["avSync", "stage.overlay.avSync"],
-  // Marc asked for Downloads on the Stage (2026-11-27): an overlay, so the
-  // Stage never navigates to the Admin area (`noStageEntry.test.ts`).
-  ["downloads", "stage.overlay.downloads"],
   ["options", "stage.overlay.options"],
-] as const satisfies readonly (readonly [OverlayId, string])[];
+] as const satisfies readonly MenuEntry[];
 
 export function PillRow({ setup }: { setup: boolean }) {
-  const { store, openOverlay } = useStageFrame();
+  const { store, scene, openOverlay } = useStageFrame();
+  const openAdmin = useOpenAdmin();
   const party = useLive(selectParty, store);
-  const [setupOpen, setSetupOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
     <nav
       aria-label={t("stage.pills")}
       className="pointer-events-auto absolute top-12 right-12 flex items-center gap-4"
       data-testid="pill-row"
     >
+      {scene === "songBrowser" && (
+        <button
+          type="button"
+          className={PILL}
+          onClick={() => {
+            openOverlay("downloads");
+          }}
+        >
+          {t("stage.overlay.downloads")}
+        </button>
+      )}
       <button
         type="button"
         className={PILL}
@@ -59,28 +81,29 @@ export function PillRow({ setup }: { setup: boolean }) {
           <button
             type="button"
             aria-haspopup="menu"
-            aria-expanded={setupOpen}
+            aria-expanded={menuOpen}
             className={PILL}
             onClick={() => {
-              setSetupOpen(true);
+              setMenuOpen(true);
             }}
           >
-            {t("stage.pill.setup")}
+            {t("stage.pill.menu")}
           </button>
-          {setupOpen && (
+          {menuOpen && (
             <StagePickList
-              aria-label={t("stage.setup.menu")}
+              aria-label={t("stage.menu")}
               onClose={() => {
-                setSetupOpen(false);
+                setMenuOpen(false);
               }}
               className="top-full right-0 mt-4"
             >
-              {SETUP_ENTRIES.map(([id, label]) => (
+              {MENU_ENTRIES.map(([id, label]) => (
                 <StagePickListEntry
                   key={id}
                   onPick={() => {
-                    setSetupOpen(false);
-                    openOverlay(id);
+                    setMenuOpen(false);
+                    if (id === "admin") openAdmin({ kind: "home" });
+                    else openOverlay(id);
                   }}
                 >
                   {t(label)}

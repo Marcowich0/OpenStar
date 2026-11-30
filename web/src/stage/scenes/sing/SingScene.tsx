@@ -7,10 +7,12 @@
 // the menu Esc resumes. While the Song plays its Intro, the Skip intro button
 // shows in the top band, and Enter skips it too. The results are
 // #175/#182's. Each Player's running Score goes straight into their lane
-// header (#165).
+// header (#165). The pause menu's Fix the timing opens the Song's Timing
+// editor (`adminEntry.ts`).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useOpenAdmin } from "../../../adminEntry";
 import { t } from "../../../i18n/t";
 import type { LiveState } from "../../../live/liveState";
 import { useLive } from "../../../live/useLive";
@@ -38,6 +40,7 @@ export function SingScene() {
   const song = useStageSong(store);
   const view = useStageSongView(song);
   const playing = useLive(selectPlaying, store);
+  const openAdmin = useOpenAdmin();
 
   // Space or Esc: Pause (or Resume, while the server already says paused but
   // the menu is not up yet), through the server. On the pause menu, a layer
@@ -85,12 +88,24 @@ export function SingScene() {
     });
   };
 
+  // The pause menu's Fix the timing: the Song's Timing editor in this tab.
+  const title = view.kind === "singing" ? view.detail.song.headers.title : "";
+  const fixTiming = playing
+    ? () => {
+        openAdmin({
+          kind: "timing",
+          song: { id: playing.songId, title },
+        });
+      }
+    : undefined;
+
   if (view.kind !== "singing") return <SingMessage view={view} />;
   return (
     <Singing
       view={view}
       song={song}
       onControl={control}
+      {...(fixTiming ? { onFixTiming: fixTiming } : {})}
       skips={skips}
       onSkipIntro={() => {
         skipIntro();
@@ -124,12 +139,15 @@ function Singing({
   view,
   song,
   onControl,
+  onFixTiming,
   skips,
   onSkipIntro,
 }: {
   view: Extract<StageSongView, { kind: "singing" }>;
   song: StageSong;
   onControl: (control: PauseMenuControl) => void;
+  /** The pause menu's Fix the timing. */
+  onFixTiming?: () => void;
   /** How many Skip intros were sent: each one sends the button away. */
   skips: number;
   onSkipIntro: () => void;
@@ -141,7 +159,7 @@ function Singing({
   // `?perf`: the frame-time overlay; `?perf&lanes=8`: synthetic lanes drawn
   // instead of the Line-up's, which then show no real Player's Score (#227).
   const perf = useStagePerf(view);
-  // Chosen at Start (#263) from Setup › Options and the Song's media: the
+  // Chosen at Start (#263) from Menu › Options and the Song's media: the
   // video, the background image, or the blobs. Without the Song video, the
   // video still plays hidden when it carries the sound.
   const background = view.state.background;
@@ -211,7 +229,10 @@ function Singing({
         />
         <ResumeCountdown state={view.controls} />
         {view.controls.phase === "paused" && view.ended === null && (
-          <PauseMenu onControl={onControl} />
+          <PauseMenu
+            onControl={onControl}
+            {...(onFixTiming ? { onFixTiming } : {})}
+          />
         )}
         {perf.overlay}
         {view.playFailed && (

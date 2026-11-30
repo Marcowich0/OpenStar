@@ -49,8 +49,9 @@ export interface JoinFlowProps {
   switching?: { onBack: () => void; onDone: () => void };
   /**
    * "Use this device as the Stage" under the number pad: takes this browser
-   * to `/stage` (and its Admin PIN pad, unless it has Stage trust). Without
-   * it the pad shows alone.
+   * to `/stage` (and its Admin PIN pad, unless it has Stage trust), with a
+   * small Admin link under it to the Admin area. Without it the pad shows
+   * alone.
    */
   onUseAsStage?: () => void;
 }
@@ -242,6 +243,13 @@ export function JoinFlow({
               <Button className="min-h-14 px-6 text-xl" onPress={onUseAsStage}>
                 {t("join.useAsStage")}
               </Button>
+              {/* The Admin area without joining, as from the Me sheet. */}
+              <a
+                href="/admin"
+                className="rounded-full px-4 py-2 text-base font-semibold text-ink-2 underline outline-none focus-visible:outline-6 focus-visible:outline-yellow"
+              >
+                {t("me.admin")}
+              </a>
             </div>
           ) : null}
         </main>

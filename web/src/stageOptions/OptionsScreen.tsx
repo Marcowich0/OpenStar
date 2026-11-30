@@ -1,4 +1,4 @@
-// Setup › Options on the Stage: the Stage options list (`OptionsList.tsx`)
+// Menu › Options on the Stage: the Stage options list (`OptionsList.tsx`)
 // over the server's kept options. Every change is saved at once, with no
 // Admin PIN, and kept for every Party. Its OpenStar volume row is bound to
 // the Stage's live connection, like the +/− keys.

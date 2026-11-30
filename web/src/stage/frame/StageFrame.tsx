@@ -109,7 +109,7 @@ export function StageFrame({
   // A scene that refuses overlays (a Song plays) closes the open one.
   if (!rules.overlays && overlay !== null) setOverlay(null);
   // Check A/V sync (#163) shows while the server says it runs, whoever
-  // started it; the Setup menu only asks the server to start it.
+  // started it; the Menu only asks the server to start it.
   const avSync = useLive(selectAvSync, store);
   const [shownAvSync, setShownAvSync] = useState(false);
   if (avSync !== shownAvSync) {
