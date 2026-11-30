@@ -6,6 +6,8 @@
 // it at the end and stays here.
 // Right of the logo, one control group: Search (`/`, #179) and Mute for the
 // carousel preview (`M`, `songBrowser/previewMute.tsx`).
+// With no Song to show (an empty Library, or a search that finds none), a
+// button opens Download songs.
 // The join card (`../joinCard/`) sits in the bottom-right corner; it holds
 // `data-testid="party-join-code"`, which the e2e tests read. While it shows,
 // the carousel, the info and the actions are centred in the room left of its lane,
@@ -20,6 +22,8 @@ import type { LiveState } from "../../live/liveState";
 import { useLive } from "../../live/useLive";
 import { t } from "../../i18n/t";
 import { tokenVar } from "../../theme/tokens";
+import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
 import { REFERENCE_WIDTH } from "../frame/referenceFrame";
 import { useStageFrame } from "../frame/stageFrameContext";
 import { TALL_CARD_WIDTH_PX, useJoinCardHidden } from "../joinCard/JoinCard";
@@ -53,7 +57,7 @@ const LANE_REACH = {
 const STAR = "M32 4l8 18 19 2-14 13 4 19-17-10-17 10 4-19L5 24l19-2z";
 
 export function SongBrowserScene() {
-  const { store, openSongDetail } = useStageFrame();
+  const { store, openSongDetail, openOverlay } = useStageFrame();
   const actions = useSongActions();
   // `/` opens the search, which narrows the carousel (#179).
   const { songs, filters, narrowed } = useStageSongs();
@@ -105,12 +109,13 @@ export function SongBrowserScene() {
         {t("stage.logo")}
       </header>
 
-      {/* Right of the logo, clear of the pill row; the box opens in place of
-          the Search button, and the chips row runs under it. */}
+      {/* Right of the logo, clear of the pill row (its Download songs pill
+          too: `e2e/tests/stage-navigation.spec.ts`); the box opens in place
+          of the Search button, and the chips row runs under it. */}
       <StageSongSearch
         filters={filters}
         align="start"
-        boxClassName="w-[580px]"
+        boxClassName="w-[520px]"
         controls={<PreviewMuteButton muted={muted} onToggle={toggleMuted} />}
         className="absolute top-10 right-12 left-[456px] z-[1]"
       />
@@ -121,9 +126,29 @@ export function SongBrowserScene() {
         style={{ right: cardHidden ? 0 : JOIN_LANE_PX }}
       >
         {songs !== undefined && song === undefined && (
-          <p className="absolute inset-x-0 top-[420px] text-center text-6xl font-bold text-ink-2">
-            {t(narrowed ? "songs.none" : "stage.browser.empty")}
-          </p>
+          <div
+            // An empty Library: the button is where the focus starts.
+            {...(narrowed ? {} : { "data-stage-default": "" })}
+            className="absolute inset-x-0 top-[420px] flex flex-col items-center gap-10"
+          >
+            <p className="text-center text-6xl font-bold text-ink-2">
+              {t(narrowed ? "songs.none" : "stage.browser.empty")}
+            </p>
+            {/* The way to more Songs, where the Library has none to show. */}
+            <Button
+              fill={narrowed ? "white" : "green"}
+              onPress={() => {
+                openOverlay("downloads");
+              }}
+            >
+              <Icon name="download" />
+              {t(
+                narrowed
+                  ? "stage.browser.downloadMissing"
+                  : "stage.browser.download",
+              )}
+            </Button>
+          </div>
         )}
 
         {songs && song && (

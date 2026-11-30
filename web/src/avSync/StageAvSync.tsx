@@ -1,4 +1,4 @@
-// Check A/V sync on the Stage (#163), the Setup menu's overlay: the clicks
+// Check A/V sync on the Stage (#163), the Menu's overlay: the clicks
 // play on the Stage's one AudioContext, into its gain chain after the Song
 // gain; ←/→ on the Stage and each Remote's −/+ or Reset (relayed by the
 // server) step this Stage browser's A/V offset at its current output, saved

@@ -1,5 +1,6 @@
 // The pause menu (#217) inside the real Stage frame: Resume is the default,
-// Esc resumes, and Restart, Skip and End fire only after a hold.
+// Esc resumes, and Restart, Skip, End and Fix the timing fire only after a
+// hold.
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
@@ -15,8 +16,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function setup() {
+function setup({ fixTiming = false }: { fixTiming?: boolean } = {}) {
   const onControl = vi.fn<(control: PauseMenuControl) => void>();
+  const onFixTiming = vi.fn<() => void>();
   const store = createLiveStore(() => ({ send: () => true, close: () => {} }));
   const queries = new QueryClient({
     defaultOptions: { queries: { enabled: false, retry: false } },
@@ -27,12 +29,19 @@ function setup() {
         store={store}
         scenes={{
           ...SCENES,
-          songBrowser: { component: () => <PauseMenu onControl={onControl} /> },
+          songBrowser: {
+            component: () => (
+              <PauseMenu
+                onControl={onControl}
+                {...(fixTiming ? { onFixTiming } : {})}
+              />
+            ),
+          },
         }}
       />
     </QueryClientProvider>,
   );
-  return { onControl };
+  return { onControl, onFixTiming };
 }
 
 const key = (name: string) => {
@@ -190,5 +199,41 @@ describe("the pause menu", () => {
       vi.advanceTimersByTime(HOLD_DURATION_MS);
     });
     expect(onControl).toHaveBeenCalledExactlyOnceWith(control);
+  });
+
+  describe("Fix the timing", () => {
+    it("shows only when the scene can open the Timing editor", () => {
+      setup();
+      expect(
+        screen.queryByRole("button", { name: "Fix the timing" }),
+      ).toBeNull();
+    });
+
+    it("says it stops the Song, and needs a hold", () => {
+      vi.useFakeTimers();
+      const { onControl, onFixTiming } = setup({ fixTiming: true });
+      expect(
+        screen.getByText(
+          "Restart, Skip, End and Fix the timing: hold Enter or press and hold",
+          { exact: false },
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/Fix the timing stops the Song/),
+      ).toBeInTheDocument();
+      const button = screen.getByRole("button", { name: "Fix the timing" });
+      fireEvent.pointerDown(button, { button: 0 });
+      act(() => {
+        vi.advanceTimersByTime(HOLD_DURATION_MS / 2);
+      });
+      fireEvent.pointerUp(button, { button: 0 });
+      expect(onFixTiming).not.toHaveBeenCalled();
+      fireEvent.pointerDown(button, { button: 0 });
+      act(() => {
+        vi.advanceTimersByTime(HOLD_DURATION_MS);
+      });
+      expect(onFixTiming).toHaveBeenCalledOnce();
+      expect(onControl).not.toHaveBeenCalled();
+    });
   });
 });

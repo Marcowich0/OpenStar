@@ -3,11 +3,14 @@
 // ranked by total, with the total, the Rank title and the avatar above it and
 // where the points came from under it; a sticker for a new High score, a
 // hatched bar and an "unfinished" stamp for a Player who did not finish; and
-// "Next: <Song>" (or Done) leading on, and the Join chip in the bottom-left
+// "Next: <Song>" (or Done) leading on, with Fix the timing beside it (the
+// sung Song's Timing editor, `adminEntry.ts`), and the Join chip in the bottom-left
 // corner (#250). It sounds the bars rising (`resultsRise`), their landing
 // (`fanfare`) and the first sticker (`highScore`), #262.
 
 import { useQuery } from "@tanstack/react-query";
+
+import { useOpenAdmin } from "../../../adminEntry";
 import { useEffect, useState } from "react";
 
 import { songsQuery } from "../../../api/queries";
@@ -21,6 +24,7 @@ import { useLive } from "../../../live/useLive";
 import { tokenVar } from "../../../theme/tokens";
 import { Avatar } from "../../../ui/Avatar";
 import { Button } from "../../../ui/Button";
+import { Icon } from "../../../ui/Icon";
 import { Score } from "../../../ui/Score";
 import { useStageFrame } from "../../frame/stageFrameContext";
 import { StageJoinChip } from "../../joinCard/StageJoinCard";
@@ -35,6 +39,7 @@ export function ResultsScene() {
   const party = useLive(selectParty, store);
   const songs = useQuery(songsQuery()).data?.songs;
   const [closing, setClosing] = useState(false);
+  const openAdmin = useOpenAdmin();
   const results = party?.results;
   if (!party || !results) return null;
   const songOf = (id: number | undefined): SongSummary | undefined =>
@@ -52,6 +57,15 @@ export function ResultsScene() {
           setClosing(true);
           store.send({ type: "closeResults" });
         }}
+        onFixTiming={() => {
+          openAdmin({
+            kind: "timing",
+            song: {
+              id: results.songId,
+              title: songOf(results.songId)?.title ?? "",
+            },
+          });
+        }}
       />
       <StageJoinChip />
     </>
@@ -65,10 +79,18 @@ export interface ResultsBodyProps {
   /** The next Request's Song title, or `null` with an empty Queue (Done). */
   next: string | null;
   onNext: () => void;
+  /** Opens the sung Song's Timing editor; no button without it. */
+  onFixTiming?: () => void;
 }
 
 /** The results screen in the 1920 × 1080 reference frame. */
-export function ResultsBody({ results, song, next, onNext }: ResultsBodyProps) {
+export function ResultsBody({
+  results,
+  song,
+  next,
+  onNext,
+  onFixTiming,
+}: ResultsBodyProps) {
   const view = resultsView(results.players);
   const duet = results.players.some((p) => p.voice !== null);
   useResultsSounds(view.landMs, view.highScoreMs);
@@ -99,12 +121,23 @@ export function ResultsBody({ results, song, next, onNext }: ResultsBodyProps) {
         ))}
       </ol>
 
-      <div data-stage-default className="absolute right-[60px] bottom-[60px]">
-        <Button fill="green" onPress={onNext}>
-          {next === null
-            ? t("stage.results.done")
-            : t("stage.results.next", { song: next })}
-        </Button>
+      <div className="absolute right-[60px] bottom-[60px] flex items-center gap-6">
+        {onFixTiming && (
+          <Button onPress={onFixTiming}>
+            <Icon name="timing" />
+            {t("stage.results.fixTiming")}
+          </Button>
+        )}
+        <div data-stage-default>
+          <Button fill="green" onPress={onNext}>
+            {/* A long title stays clear of the Join chip. */}
+            <span className="max-w-[760px] truncate">
+              {next === null
+                ? t("stage.results.done")
+                : t("stage.results.next", { song: next })}
+            </span>
+          </Button>
+        </div>
       </div>
     </section>
   );

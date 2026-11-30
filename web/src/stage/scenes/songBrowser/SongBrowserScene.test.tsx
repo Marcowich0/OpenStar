@@ -463,6 +463,24 @@ describe("the song browser", () => {
     expect(screen.getByText("No Songs in the Library yet")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Sing!" })).toBeNull();
   });
+
+  it("offers Download songs, focused, when the Library has no Songs", () => {
+    setup([], []);
+    const download = within(screen.getByTestId("song-browser-room")).getByRole(
+      "button",
+      { name: "Download songs" },
+    );
+    expect(download).toHaveFocus();
+    click(download);
+    expect(document.querySelector('[data-overlay="downloads"]')).not.toBeNull();
+  });
+
+  it("has a Download songs pill beside Queue and People", () => {
+    setup();
+    const pills = within(screen.getByTestId("pill-row"));
+    click(pills.getByRole("button", { name: "Download songs" }));
+    expect(document.querySelector('[data-overlay="downloads"]')).not.toBeNull();
+  });
 });
 
 describe("Sing now", () => {
@@ -828,6 +846,10 @@ describe("search", () => {
     expect(screen.getByText("No Songs match")).toBeVisible();
     expect(screen.queryByTestId("carousel-selected")).toBeNull();
     expect(screen.queryByRole("button", { name: "Sing!" })).toBeNull();
+    // The way to a Song the Library lacks.
+    expect(
+      screen.getByRole("button", { name: "Not here? Download songs" }),
+    ).toBeVisible();
   });
 
   it("moves the focus down from the box to the chips, then to the carousel", () => {

@@ -33,7 +33,7 @@ The role of a Phone when it browses the Library, changes the Queue or controls t
 _Avoid_: Controller, companion
 
 **Stage options**:
-The choices kept for the Stage that change how a Party plays, looks and sounds, in the groups Players (the starting Difficulty), Look (the theme every screen follows, the lane frosting), Sing screen (Line ratings, Effects, the Song video, skipping long Intros, the lyric size, showing the next Line) and Sound (the UI sounds level, the preview volume, the countdown after a pause). They are set in the Stage's Setup › Options, or from a Phone's Stage tab, which opens the same list and names who changed what, with no Admin PIN. Each has a default that is how the Stage behaves without it. The OpenStar volume shows in the Sound group but is not a Stage option: it is kept per Stage output.
+The choices kept for the Stage that change how a Party plays, looks and sounds, in the groups Players (the starting Difficulty), Look (the theme every screen follows, the lane frosting), Sing screen (Line ratings, Effects, the Song video, skipping long Intros, the lyric size, showing the next Line) and Sound (the UI sounds level, the preview volume, the countdown after a pause). They are set in the Stage's Menu › Options, or from a Phone's Stage tab, which opens the same list and names who changed what, with no Admin PIN. Each has a default that is how the Stage behaves without it. The OpenStar volume shows in the Sound group but is not a Stage option: it is kept per Stage output.
 _Avoid_: Settings, preferences, config
 
 **Admin PIN**:
@@ -41,7 +41,7 @@ The one secret number that guards whatever changes the Library's files, deletes 
 _Avoid_: Password, admin login, passcode
 
 **Admin area**:
-The screens for Downloads, Songs, Library problems and Profiles, reachable from the Stage's computer, a laptop or a Phone. Anyone may look; the guarded actions in it need the Admin PIN. The Stage itself shows only Downloads, as an overlay from its Setup menu, and never navigates to the Admin area.
+The screens for Downloads, Songs, Library problems and Profiles, reachable from the Stage's computer, a laptop or a Phone. Anyone may look; the guarded actions in it need the Admin PIN. The Stage shows Downloads itself, as its Download songs overlay (a pill on the song browser and an entry in its Menu); it opens the rest of the Admin area in its own tab, from its Menu's Admin area and from Fix the timing on the pause menu and the results screen, and the Admin area then leads back with Back to the Stage.
 _Avoid_: Settings, admin panel, back office
 
 **Unlock**:

@@ -33,7 +33,7 @@ test("a Phone changes an option and the Stage shows it and toasts who did", asyn
   await joinAs(phone, code, name);
 
   // The Stage's own Options stay open while the Phone changes one.
-  await stage.getByRole("button", { name: "Setup" }).click();
+  await stage.getByRole("button", { name: "Menu", exact: true }).click();
   await stage.getByRole("menuitem", { name: "Options" }).click();
   const onStage = stage.getByRole("dialog", { name: "Options" });
   const stageRatings = onStage.getByRole("switch", { name: "Line ratings" });

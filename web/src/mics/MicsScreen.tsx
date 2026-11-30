@@ -1,4 +1,4 @@
-// The Mics screen (Setup › Mics, v1 spec #51), in groups: This browser
+// The Mics screen (Menu › Mics, v1 spec #51), in groups: This browser
 // (every channel the Stage browser can read as a Local mic, each with its
 // editable name, a live level meter and an on/off switch, then every kept
 // Local mic of this browser whose id is not present as "<name> · not found"

@@ -1,5 +1,5 @@
 // A pick list on the Stage: a small white menu with an ink edge, opened from
-// a control (the Setup pill, a Line-up field). It is a layer, so Esc closes
+// a control (the Menu pill, a Line-up field). It is a layer, so Esc closes
 // it before any overlay, and arrows and the mouse stay inside it while open.
 
 import type { ReactNode } from "react";

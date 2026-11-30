@@ -3,20 +3,24 @@
 // the browser holds an Unlock it shows Lock, and while it is visible it keeps
 // the Unlock alive with the heartbeat.
 //
-// Nothing on the Stage links here: on the Stage computer the Admin area opens
-// in its own browser tab, so `/stage` is never navigated away from. The one
-// section the Stage shows itself is Downloads, in place in its Setup menu's
-// Downloads overlay (Marc asked for it, 2026-11-27; `noStageEntry.test.ts`).
+// The Stage reaches it with buttons (Marc asked, 2026-11-30: nothing on the
+// Stage computer needs an address typed): its Menu's Admin area, and Fix the
+// timing on the pause menu and the results screen, which open a Song's
+// Timing editor. They open here in the Stage's own tab (`adminEntry.ts`);
+// Download songs stays in place on the Stage, as an overlay
+// (`noStageEntry.test.ts`).
 //
-// The other way does link: the header's Stage (`/stage`) and Phone (`/`)
-// take the owner from the Admin area back to the game (spec #241). On the
-// Stage computer the Stage is already open in another tab, and `/stage`
-// in a remembered Stage browser takes the Stage at once, mid-Song too; so
-// Stage first asks that tab (`stageTab.ts`) and, if it answers, says so.
+// The way back: the header's Stage (`/stage`) and Phone (`/`) take the owner
+// from the Admin area back to the game (spec #241). A tab that came from the
+// Stage shows Back to the Stage first, filled, so the way back is plain. On
+// the Stage computer the Stage may be open in another tab, and `/stage` in a
+// remembered Stage browser takes the Stage at once, mid-Song too; so Stage
+// first asks that tab (`stageTab.ts`) and, if it answers, says so.
 
 import { Link, Outlet, useMatchRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { cameFromStage, forgetFromStage } from "../adminEntry";
 import { useUnlockHeartbeat } from "../guarded/useUnlockHeartbeat";
 import { t } from "../i18n/t";
 import { stageTabOpen } from "../stageTab";
@@ -36,6 +40,9 @@ const WAYS_OUT = [
   { to: "/", label: "admin.toPhone" },
 ] as const;
 
+const WAY_OUT =
+  "inline-flex min-h-12 items-center rounded-full px-5 text-xl font-semibold outline-none focus-visible:outline-6 focus-visible:outline-yellow";
+
 export function AdminArea() {
   useUnlockHeartbeat();
   // The Timing editor is a desktop view: it takes the window's full width.
@@ -44,6 +51,8 @@ export function AdminArea() {
   const timing = matchRoute({ to: "/admin/songs/$song/timing" }) !== false;
   const downloads = matchRoute({ to: "/admin/downloads" }) !== false;
   const [stageElsewhere, setStageElsewhere] = useState(false);
+  // Read once: the tab came here from the Stage's own buttons.
+  const [fromStage] = useState(() => cameFromStage());
   return (
     <main
       className={`mx-auto flex w-full flex-col gap-6 px-4 py-6 ${timing ? "max-w-[1800px]" : downloads ? "max-w-[1400px]" : "max-w-3xl"}`}
@@ -59,29 +68,41 @@ export function AdminArea() {
         <div className="flex flex-wrap items-center gap-3">
           <nav aria-label={t("admin.waysOut")}>
             <ul className="flex items-center gap-2">
-              {WAYS_OUT.map(({ to, label }) => (
-                <li key={to}>
-                  <Link
-                    to={to}
-                    {...(to === "/stage"
-                      ? {
-                          onClick: (event: React.MouseEvent) => {
-                            event.preventDefault();
-                            void stageTabOpen().then((open) => {
-                              setStageElsewhere(open);
-                              // A full load: the Stage connects and starts as
-                              // the Stage only from a page load of `/stage`.
-                              if (!open) window.location.assign("/stage");
-                            });
-                          },
+              {WAYS_OUT.map(({ to, label }) => {
+                const backToStage = fromStage && to === "/stage";
+                return (
+                  <li key={to}>
+                    <Link
+                      to={to}
+                      onClick={(event: React.MouseEvent) => {
+                        if (to !== "/stage") {
+                          forgetFromStage();
+                          return;
                         }
-                      : {})}
-                    className="inline-flex min-h-12 items-center rounded-full bg-surface px-5 text-xl font-semibold text-ink shadow-ledge-sm outline-none focus-visible:outline-6 focus-visible:outline-yellow"
-                  >
-                    {t(label)}
-                  </Link>
-                </li>
-              ))}
+                        event.preventDefault();
+                        void stageTabOpen().then((open) => {
+                          setStageElsewhere(open);
+                          if (open) return;
+                          forgetFromStage();
+                          // A full load: the Stage connects and starts as
+                          // the Stage only from a page load of `/stage`.
+                          window.location.assign("/stage");
+                        });
+                      }}
+                      className={`${WAY_OUT} ${backToStage ? "bg-ink-fill text-white shadow-ledge-ink" : "bg-surface text-ink shadow-ledge-sm"}`}
+                    >
+                      {backToStage ? (
+                        <>
+                          <Icon name="tv" className="mr-2 size-6" />
+                          {t("admin.backToStage")}
+                        </>
+                      ) : (
+                        t(label)
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           </nav>
           <LockButton />

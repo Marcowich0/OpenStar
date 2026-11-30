@@ -1,6 +1,6 @@
 // Calibrate mics on a Remote's Stage tab (v1 spec #52, ticket #174). The
 // button opens the one run the server holds (the same run as the Stage's
-// Setup pill; pressing it while a run is open joins that run). While the run
+// Menu pill; pressing it while a run is open joins that run). While the run
 // is open, whoever opened it, the card follows it: the checklist with
 // Continue, each chosen Mic waiting or ready with Go, "stay quiet" during the
 // tones, and one result row per Mic. Every press is a request to the server;

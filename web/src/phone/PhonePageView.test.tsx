@@ -264,6 +264,15 @@ describe("the Phone page's join flow", () => {
     expect(onUseAsStage).toHaveBeenCalledTimes(2);
   });
 
+  it("links to the Admin area under Use this device as the Stage", () => {
+    const { connect } = renderPhone({ onUseAsStage: vi.fn() });
+    connect(null);
+    expect(screen.getByRole("link", { name: "Admin" })).toHaveAttribute(
+      "href",
+      "/admin",
+    );
+  });
+
   it("offers the Stage only on the pad, not on Who's singing?", async () => {
     const onUseAsStage = vi.fn();
     const { connect, server } = renderPhone({ onUseAsStage });

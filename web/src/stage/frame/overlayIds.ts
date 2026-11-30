@@ -1,5 +1,5 @@
 /**
- * The Stage's overlays: Queue and People (`Q`, `P` and the pill row), the screens the Setup menu opens, and the Song detail (the
+ * The Stage's overlays: Queue and People (`Q`, `P` and the pill row), the screens the Menu opens, and the Song detail (the
  * best-score chip, `openSongDetail`). Add one here and in `OVERLAYS`
  * (`overlays.tsx`).
  */

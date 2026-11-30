@@ -21,7 +21,7 @@ test("a Mic bridge in --wav mode shows moving meters on the Mics screen once app
     "data-scene",
     "songBrowser",
   );
-  await stage.getByRole("button", { name: "Setup" }).click();
+  await stage.getByRole("button", { name: "Menu", exact: true }).click();
   await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
   const mics = stage.getByRole("dialog", { name: "Mics" });
 

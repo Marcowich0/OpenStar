@@ -1,4 +1,4 @@
-// Calibrate mics on the Stage (#170), the Setup menu's overlay. It shows
+// Calibrate mics on the Stage (#170), the Menu's overlay. It shows
 // the run the server holds (`live.calibration`): the checklist of joined
 // Phones, each chosen Mic waiting or ready with Go, "stay quiet" while the
 // tones play on the Stage's gain chain, and one result row per Mic. Every

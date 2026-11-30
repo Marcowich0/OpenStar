@@ -14,6 +14,14 @@ import { StageFrame } from "../../frame/StageFrame";
 import { StageSoundsProvider } from "../../sound/StageSounds";
 import { recordedSounds } from "../../sound/testSounds";
 import { ResultsBody } from "./ResultsScene";
+
+// The Stage's way into the Admin area: the test sees where it would open.
+const opened = vi.hoisted(() => [] as unknown[]);
+vi.mock("../../../adminEntry", () => ({
+  useOpenAdmin: () => (place: unknown) => {
+    opened.push(place);
+  },
+}));
 import { playerResult, songResults } from "./testResults";
 
 const song = (id: number, title: string, artist: string): SongSummary => ({
@@ -248,6 +256,19 @@ describe("the results scene", () => {
       fireEvent.click(done);
     });
     expect(sent).toContainEqual({ type: "closeResults" });
+  });
+
+  it("offers Fix the timing, which opens the sung Song's Timing editor", () => {
+    opened.length = 0;
+    const { sent } = setup(party(songResults([bo])));
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Fix the timing" }));
+    });
+    expect(opened).toEqual([
+      { kind: "timing", song: { id: 10, title: "Islands" } },
+    ]);
+    // The results stay for when the Stage comes back.
+    expect(sent).not.toContainEqual({ type: "closeResults" });
   });
 
   it("shows no Join code", () => {

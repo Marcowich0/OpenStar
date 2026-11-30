@@ -171,7 +171,7 @@ function setup({
 
 function openMicsScreen() {
   act(() => {
-    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
   });
   act(() => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Mics" }));

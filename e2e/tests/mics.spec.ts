@@ -1,7 +1,7 @@
 import { expect, test } from "../fixtures";
 
 // The Mics screen with the Stage browser's own Local mics: opened from the
-// Setup pill, it lists Chromium's fake input devices (never the `default`
+// Menu pill, it lists Chromium's fake input devices (never the `default`
 // alias) with a live meter each, and a channel switched on and off with the
 // keyboard is saved on the server at once. The Stage is on http://localhost,
 // without HTTPS.
@@ -16,8 +16,8 @@ test("the Stage lists, meters and switches on its own Local mics on the Mics scr
   );
   expect(new URL(stage.url()).hostname).toBe("localhost");
 
-  // Setup › Mics, by keyboard once the menu is open.
-  await stage.getByRole("button", { name: "Setup" }).click();
+  // Menu › Mics, by keyboard once the menu is open.
+  await stage.getByRole("button", { name: "Menu", exact: true }).click();
   await stage.getByRole("menuitem", { name: "Mics", exact: true }).focus();
   await stage.keyboard.press("Enter");
   const mics = stage.getByRole("dialog", { name: "Mics" });
@@ -86,7 +86,7 @@ test("a named Local mic keeps its name and switch across a reload that changes i
   micStage: stage,
 }) => {
   const openMics = async () => {
-    await stage.getByRole("button", { name: "Setup" }).click();
+    await stage.getByRole("button", { name: "Menu", exact: true }).click();
     await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
     return stage
       .getByRole("dialog", { name: "Mics" })
@@ -173,7 +173,7 @@ test("a Local mic's Mic threshold line moves 1 dB with the arrows, saved at once
     });
   });
   await stage.goto("/stage");
-  await stage.getByRole("button", { name: "Setup" }).click();
+  await stage.getByRole("button", { name: "Menu", exact: true }).click();
   await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
   const mics = stage.getByRole("dialog", { name: "Mics" });
   // The first row with a meter, and its line. Rows keep arriving as the

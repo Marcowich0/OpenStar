@@ -419,25 +419,26 @@ export const en = {
   "sing.pauseHint.keyboard": "Space: pause",
   "sing.pauseHint.gamepad": "Start: pause",
 
-  // The Stage frame (#120): the pill row, the Setup menu and the overlays.
+  // The Stage frame (#120): the pill row, the Menu and the overlays.
   "stage.pill.queue": "Queue {count, number}",
   "stage.pill.people": "People {count, number}",
-  "stage.pill.setup": "Setup",
+  "stage.pill.menu": "Menu",
   "stage.pills": "Stage menu",
   "stage.browse.songs": "◀ Song browser",
   "stage.browse.back": "Back to Line-up",
   "stage.browse.backTo": "Up next: {song}. Back to Line-up",
-  "stage.setup.menu": "Setup",
+  "stage.menu": "Menu",
+  "stage.menu.admin": "Admin area",
   "stage.overlay.queue": "Queue",
   "stage.overlay.people": "People",
   "stage.overlay.mics": "Mics",
   "stage.overlay.calibrateMics": "Calibrate mics",
   "stage.overlay.avSync": "Check A/V sync",
-  "stage.overlay.downloads": "Downloads",
+  "stage.overlay.downloads": "Download songs",
   "stage.overlay.options": "Options",
   "stage.overlay.songDetail": "High scores",
   "stage.overlay.close": "Close",
-  // Setup › Options: the Stage options, each with its explanation and Reset.
+  // Menu › Options: the Stage options, each with its explanation and Reset.
   "options.hint": "Every change is saved at once and kept for every Party.",
   "options.group.players": "Players",
   "options.group.look": "Look",
@@ -521,7 +522,7 @@ export const en = {
   "avSync.stageHint":
     "Press ← or → until the click and the landing match. Every change is saved at once.",
   "avSync.switchProfiles":
-    "A Mic bridge interface is not in Pro Audio: switch profiles before calibrating (Setup › Mics)",
+    "A Mic bridge interface is not in Pro Audio: switch profiles before calibrating (Menu › Mics)",
   "avSync.down": "A/V offset down",
   "avSync.up": "A/V offset up",
   "avSync.reset": "Reset to 0",
@@ -561,7 +562,7 @@ export const en = {
   "phoneCalibrating.holdStill": "Hold your phone still and stay quiet",
   "phoneCalibrating.tones": "Listening to the beeps",
   "phoneCalibrating.stayQuiet": "Please stay quiet and hold still",
-  // The Mics screen (Setup › Mics) and Local mic names.
+  // The Mics screen (Menu › Mics) and Local mic names.
   "mics.group.thisBrowser": "This browser",
   "mics.bridgeHint": "More than 2 inputs? Use a Mic bridge.",
   "mics.noDevices":
@@ -645,6 +646,8 @@ export const en = {
   "stage.browser.carousel": "Songs",
   "stage.browser.best": "Best {total, number} · {name}",
   "stage.browser.empty": "No Songs in the Library yet",
+  "stage.browser.download": "Download songs",
+  "stage.browser.downloadMissing": "Not here? Download songs",
   "stage.browser.search": "Search",
   "stage.browser.mutePreview": "Mute preview",
   "stage.browser.previewOn": "Mute the preview (M)",
@@ -701,8 +704,14 @@ export const en = {
   "stage.pause.restart": "Restart",
   "stage.pause.skip": "Skip to the next Song",
   "stage.pause.end": "End and show results",
+  "stage.pause.fixTiming": "Fix the timing",
   "stage.pause.hint": "Restart, Skip and End: hold Enter or press and hold",
   "stage.pause.hint.pad": "Restart, Skip and End: hold Ⓐ",
+  "stage.pause.hintFix":
+    "Restart, Skip, End and Fix the timing: hold Enter or press and hold",
+  "stage.pause.hintFix.pad": "Restart, Skip, End and Fix the timing: hold Ⓐ",
+  "stage.pause.fixTimingHint":
+    "Fix the timing stops the Song; it waits first in the Queue to sing again.",
   // The pad button glyphs a key hint shows after gamepad input (#275).
   "pad.a": "Ⓐ",
   "pad.b": "Ⓑ",
@@ -756,6 +765,7 @@ export const en = {
   "stage.results.micLost": "mic lost for part",
   "stage.results.next": "Next: {song}",
   "stage.results.done": "Done",
+  "stage.results.fixTiming": "Fix the timing",
   // Rank titles (#182), one per 1250 points; the Phone's result shows them too.
   "rankTitle.showerSinger": "Shower Singer",
   "rankTitle.hummingbird": "Hummingbird",
@@ -817,6 +827,7 @@ export const en = {
   "admin.lock": "Lock",
   "admin.waysOut": "Leave the Admin area",
   "admin.toStage": "Stage",
+  "admin.backToStage": "Back to the Stage",
   "admin.stageOpenElsewhere":
     "The Stage is already open in another tab of this browser. Switch to that tab.",
   "admin.toPhone": "Phone",

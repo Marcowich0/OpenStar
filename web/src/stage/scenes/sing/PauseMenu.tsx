@@ -5,6 +5,9 @@
 // top layer. "How to read the screen" opens the sing screen's legend (#258)
 // above the menu. The sing scene shows it whenever the Song is paused, whoever
 // paused it, and sends each choice through the server like any Remote.
+// Fix the timing (a hold, as it stops the Song) opens the Song's Timing
+// editor in this tab (`adminEntry.ts`): the Stage leaves, the server stops
+// the Song, and its Request waits at the head to be sung again once fixed.
 
 import { useId, useState } from "react";
 
@@ -21,8 +24,11 @@ export type PauseMenuControl = "resume" | "restart" | "skip" | "end";
 
 export function PauseMenu({
   onControl,
+  onFixTiming,
 }: {
   onControl: (control: PauseMenuControl) => void;
+  /** Opens the Song's Timing editor; no button without it. */
+  onFixTiming?: () => void;
 }) {
   const titleId = useId();
   // The "How to read the screen" card, a layer above the menu: Esc there
@@ -87,6 +93,12 @@ export function PauseMenu({
               <Icon name="stop" />
               {t("stage.pause.end")}
             </HoldButton>
+            {onFixTiming && (
+              <HoldButton className="w-full" onHold={onFixTiming}>
+                <Icon name="timing" />
+                {t("stage.pause.fixTiming")}
+              </HoldButton>
+            )}
             <Button
               className="w-full"
               onPress={() => {
@@ -98,9 +110,21 @@ export function PauseMenu({
             </Button>
             <p className="text-center text-xl text-ink-2">
               <ByInput
-                keys={t("stage.pause.hint")}
-                pad={t("stage.pause.hint.pad")}
+                keys={t(
+                  onFixTiming ? "stage.pause.hintFix" : "stage.pause.hint",
+                )}
+                pad={t(
+                  onFixTiming
+                    ? "stage.pause.hintFix.pad"
+                    : "stage.pause.hint.pad",
+                )}
               />
+              {onFixTiming && (
+                <>
+                  <br />
+                  {t("stage.pause.fixTimingHint")}
+                </>
+              )}
             </p>
           </div>
         </div>

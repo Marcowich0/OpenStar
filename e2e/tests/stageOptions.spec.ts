@@ -2,7 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, newParty, test } from "../fixtures";
 
-// Setup › Options in real Chromium: the Stage opens it from the Setup pill
+// Menu › Options in real Chromium: the Stage opens it from the Menu pill
 // with no Admin PIN, a change is saved at once and kept after a reload, and
 // Reset puts the default back, also under a group's Advanced fold. A theme
 // chosen on the Stage recolours a joined Phone with no reload. The options
@@ -13,7 +13,7 @@ test.afterEach(async ({ request }) => {
 });
 
 async function openOptions(stage: Page) {
-  await stage.getByRole("button", { name: "Setup" }).click();
+  await stage.getByRole("button", { name: "Menu", exact: true }).click();
   await stage.getByRole("menuitem", { name: "Options" }).click();
   const dialog = stage.getByRole("dialog", { name: "Options" });
   await expect(dialog).toBeVisible();

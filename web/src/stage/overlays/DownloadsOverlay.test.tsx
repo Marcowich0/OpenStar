@@ -148,7 +148,7 @@ function stackFocusables(dialog: HTMLElement) {
     });
 }
 
-const overlay = () => screen.getByRole("dialog", { name: "Downloads" });
+const overlay = () => screen.getByRole("dialog", { name: "Download songs" });
 /** The overlay, also while a dialog above it hides it from the accessibility tree. */
 const overlayOpen = () =>
   document.querySelector('[data-overlay="downloads"]') !== null;
@@ -159,18 +159,20 @@ const searchBox = () =>
 
 async function openDownloads() {
   act(() => {
-    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
   });
-  const menu = screen.getByRole("menu", { name: "Setup" });
+  const menu = screen.getByRole("menu", { name: "Menu" });
   act(() => {
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Downloads" }));
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: "Download songs" }),
+    );
   });
   await settle();
   return overlay();
 }
 
 describe("the Stage's Downloads overlay", () => {
-  it("opens from the Setup menu with the Admin area's Downloads section", async () => {
+  it("opens from the Menu with the Admin area's Downloads section", async () => {
     await setup();
     const dialog = await openDownloads();
 
@@ -277,16 +279,16 @@ describe("the Stage's Downloads overlay", () => {
     );
   });
 
-  it("closes on Esc and gives the focus back to Setup", async () => {
+  it("closes on Esc and gives the focus back to Menu", async () => {
     await setup();
-    const setupPill = screen.getByRole("button", { name: "Setup" });
+    const setupPill = screen.getByRole("button", { name: "Menu" });
     act(() => {
       setupPill.focus();
     });
     await openDownloads();
 
     key("Escape");
-    expect(screen.queryByRole("dialog", { name: "Downloads" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Download songs" })).toBeNull();
     expect(document.activeElement).toBe(setupPill);
   });
 

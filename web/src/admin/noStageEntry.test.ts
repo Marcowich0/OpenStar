@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-// v1 spec #45: the Stage's sofa interface has no Admin area entry, and
-// `/stage` is never navigated away from: on the Stage computer the Admin area
-// opens in its own browser tab. So no Stage code names the Admin area's path,
-// and Stage code imports no Admin area code, with one exception.
+// The Stage never names an Admin area path itself and imports no Admin area
+// code, with one exception. Marc asked (2026-11-30) that everything be
+// reachable from the Stage computer with buttons, so the Stage opens the
+// Admin area (its Menu's Admin area, and Fix the timing on the pause menu and
+// the results screen), but only through `adminEntry.ts`: one module knows the
+// paths, opens them in the Stage's tab with a whole page load, and marks the
+// tab, so the Admin area shows Back to the Stage.
 //
 // The exception: Marc asked for Downloads on the Stage (2026-11-27), because
-// the Stage computer is sometimes a TV with no second tab at hand. The Setup
-// menu's Downloads overlay (`stage/overlays/DownloadsOverlay.tsx`) shows the
+// the Stage computer is sometimes a TV with no second tab at hand. The Menu's
+// Download songs overlay (`stage/overlays/DownloadsOverlay.tsx`) shows the
 // Admin area's Downloads page in place (full screen since 2026-11-29), still
 // without navigating, and starting a Download there stays guarded by the
 // Admin PIN. That file may import `admin/Downloads`, and nothing else from
@@ -45,7 +48,7 @@ describe("the Stage", () => {
   });
 
   it.each(Object.entries(stageSources))(
-    "%s has no route or link to the Admin area",
+    "%s names no Admin area path and imports no Admin area code",
     (file, source) => {
       expect(source).not.toMatch(/["'`]\/admin\b/);
       expect(adminImports(source)).toEqual(
@@ -53,6 +56,20 @@ describe("the Stage", () => {
       );
     },
   );
+
+  it("opens the Admin area through adminEntry.ts", () => {
+    const users = Object.entries(stageSources)
+      .filter(([, source]) =>
+        /from\s+["'](?:\.\.\/)+adminEntry["']/.test(source),
+      )
+      .map(([file]) => file)
+      .sort();
+    expect(users).toEqual([
+      "../stage/frame/PillRow.tsx",
+      "../stage/scenes/results/ResultsScene.tsx",
+      "../stage/scenes/sing/SingScene.tsx",
+    ]);
+  });
 
   it("would see an import of Admin area code", () => {
     expect(adminImports('import { Songs } from "../../admin/Songs";')).toEqual([

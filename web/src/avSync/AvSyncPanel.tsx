@@ -1,6 +1,6 @@
 // Check A/V sync's screen (v1 spec #53, ticket #163), for any browser: the
 // bouncing ball drawn by the sing screen's painter, the value large with its
-// sign, −/+, Reset to 0 and Done. The Stage hosts it as its Setup overlay
+// sign, −/+, Reset to 0 and Done. The Stage hosts it as its Menu overlay
 // (`StageAvSync.tsx`); the Timing editor (#57) can host it for its own
 // browser, AudioContext and output: give it its own `useAvSyncValue` over
 // `useAvOffset(browser, output)` and `useClickTrack` over its own chain.

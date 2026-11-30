@@ -18,6 +18,14 @@ import { StageFrame, type StageFrameProps } from "./StageFrame";
 import { StagePickList, StagePickListEntry } from "./StagePickList";
 import { useStageFrame, useStageKeys } from "./stageFrameContext";
 
+// The Stage's way into the Admin area: the tests see where it would open.
+const openedAdmin = vi.hoisted(() => [] as unknown[]);
+vi.mock("../../adminEntry", () => ({
+  useOpenAdmin: () => (place: unknown) => {
+    openedAdmin.push(place);
+  },
+}));
+
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -255,21 +263,22 @@ describe("StageFrame overlays", () => {
     expect(overlay()).toHaveAccessibleName("People");
   });
 
-  it("holds a Setup menu of Mics, Calibrate mics, Check A/V sync, Downloads and Options", () => {
+  it("holds a Menu of Download songs, the Admin area, Mics, Calibrate mics, Check A/V sync and Options", () => {
     const { sent } = setup();
     act(() => {
-      fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+      fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     });
-    const menu = screen.getByRole("menu", { name: "Setup" });
+    const menu = screen.getByRole("menu", { name: "Menu" });
     expect(
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
     ).toEqual([
+      "Download songs",
+      "Admin area",
       "Mics",
       "Calibrate mics",
       "Check A/V sync",
-      "Downloads",
       "Options",
     ]);
     act(() => {
@@ -283,6 +292,36 @@ describe("StageFrame overlays", () => {
     expect(overlay()).toBeNull();
   });
 
+  it("opens the Admin area from the Menu", () => {
+    openedAdmin.length = 0;
+    setup();
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    });
+    act(() => {
+      fireEvent.click(
+        within(screen.getByRole("menu", { name: "Menu" })).getByRole(
+          "menuitem",
+          { name: "Admin area" },
+        ),
+      );
+    });
+    expect(openedAdmin).toEqual([{ kind: "home" }]);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("shows Download songs on the song browser only", () => {
+    const { changeParty } = setup();
+    const pills = () => within(screen.getByTestId("pill-row"));
+    expect(
+      pills().getByRole("button", { name: "Download songs" }),
+    ).toBeInTheDocument();
+    changeParty(party({ queue: [request(1)], head: 1 }));
+    expect(
+      pills().queryByRole("button", { name: "Download songs" }),
+    ).toBeNull();
+  });
+
   it("has no Add songs pill: the Line-up reaches the song browser instead", () => {
     const { changeParty } = setup();
     changeParty(party({ queue: [request(1)], head: 1 }));
@@ -291,15 +330,15 @@ describe("StageFrame overlays", () => {
     expect(pills.getByRole("button", { name: /Queue/ })).toBeInTheDocument();
   });
 
-  it("shows Setup on the song browser and the Line-up only", () => {
+  it("shows Menu on the song browser and the Line-up only", () => {
     const { changeParty } = setup();
     changeParty(party({ queue: [request(1)], head: 1 }));
-    expect(screen.getByRole("button", { name: "Setup" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Menu" })).toBeInTheDocument();
   });
 
-  it("closes the Setup menu on Esc and gives the focus back to Setup", () => {
+  it("closes the Menu on Esc and gives the focus back to Menu", () => {
     setup();
-    const setupPill = screen.getByRole("button", { name: "Setup" });
+    const setupPill = screen.getByRole("button", { name: "Menu" });
     // The mouse hovers the pill (moving the focus there), then clicks it.
     act(() => {
       fireEvent.pointerOver(setupPill);
@@ -312,7 +351,7 @@ describe("StageFrame overlays", () => {
     key("Escape");
     expect(screen.queryByRole("menu")).toBeNull();
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Setup" }),
+      screen.getByRole("button", { name: "Menu" }),
     );
   });
 
@@ -392,7 +431,7 @@ describe("StageFrame focus", () => {
     const browse = placeAt("Or see the Queue here", 800, 800);
     const queue = placeAt("Queue 0", 1200, 50);
     const people = placeAt("People 0", 1350, 50);
-    placeAt("Setup", 1500, 50);
+    placeAt("Menu", 1500, 50);
     expect(document.activeElement).toBe(browse);
     key("ArrowUp");
     expect(document.activeElement).toBe(queue);

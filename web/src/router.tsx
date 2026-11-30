@@ -95,10 +95,18 @@ const downloadsRoute = createRoute({
   component: lazyRouteComponent(() => import("./admin/Downloads"), "Downloads"),
 });
 
+/**
+ * `/admin/songs`, and `?search=<words>` to open it searched: the Stage's Fix
+ * the timing on a browser without the full Timing editor (`adminEntry.ts`).
+ */
 const songsRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/songs",
-  component: lazyRouteComponent(() => import("./admin/Songs"), "Songs"),
+  validateSearch: (search: Record<string, unknown>): { search?: string } => {
+    const words = search["search"];
+    return typeof words === "string" && words !== "" ? { search: words } : {};
+  },
+  component: lazyRouteComponent(() => import("./admin/Songs"), "SongsPage"),
 });
 
 /**

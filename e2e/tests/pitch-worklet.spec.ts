@@ -88,7 +88,7 @@ test("the Stage's meters run on the pitch worklet, loaded from OpenStar itself",
 }) => {
   const loaded = recordResponses(stage);
   await stage.goto("/stage");
-  await stage.getByRole("button", { name: "Setup" }).click();
+  await stage.getByRole("button", { name: "Menu", exact: true }).click();
   await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
   const group = stage
     .getByRole("dialog", { name: "Mics" })
@@ -130,7 +130,7 @@ test("the one built worklet file detects a 440 Hz tone on / and on /stage", asyn
 }) => {
   const loaded = recordResponses(stage);
   await stage.goto("/stage");
-  await stage.getByRole("button", { name: "Setup" }).click();
+  await stage.getByRole("button", { name: "Menu", exact: true }).click();
   await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
   await expect.poll(() => loaded.some((r) => WASM.test(r.url))).toBe(true);
   const workletUrl = await workletUrlIn(stage, loaded);
