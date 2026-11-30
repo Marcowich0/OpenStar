@@ -3,12 +3,15 @@ import { useEffect, useRef, useState } from "react";
 import type { JoinAs } from "../generated/JoinAs";
 import type { UserMessage } from "../generated/UserMessage";
 import { t } from "../i18n/t";
+import { Landing } from "../landing/Landing";
+import { useWideScreen } from "../landing/useWideScreen";
 import type { LiveState } from "../live/liveState";
 import type { LiveStore } from "../live/liveStore";
 import { phoneId, rememberProfile, type PhoneStorage } from "../live/phoneId";
 import { useLive } from "../live/useLive";
 import { Button } from "../ui/Button";
 import { NumberPad } from "../ui/NumberPad";
+import { BackButton } from "./BackButton";
 import { JoinForm, type JoinFormKind } from "./JoinForm";
 import { checkJoinCode, joinParty, type JoinResult } from "./joinRequests";
 import { TopBar } from "./Logo";
@@ -51,7 +54,8 @@ export interface JoinFlowProps {
    * "Use this device as the Stage" under the number pad: takes this browser
    * to `/stage` (and its Admin PIN pad, unless it has Stage trust), with a
    * small Admin link under it to the Admin area. Without it the pad shows
-   * alone.
+   * alone. With it, a wide screen first shows the desktop landing page
+   * (`landing/`), whose "Join a Party" opens the pad.
    */
   onUseAsStage?: () => void;
 }
@@ -96,6 +100,10 @@ export function JoinFlow({
     if (left && !switching) setStep({ kind: "left" });
   }
   const [retrying, setRetrying] = useState(false);
+  // On a wide screen the landing page stands in front of the pad until
+  // "Join a Party"; the pad's Back shows it again.
+  const wide = useWideScreen() && onUseAsStage !== undefined;
+  const [landing, setLanding] = useState(true);
   const linkChecked = useRef(false);
 
   useEffect(() => {
@@ -162,6 +170,7 @@ export function JoinFlow({
       return (
         <LeftParty
           onJoinAgain={() => {
+            setLanding(false);
             setStep({ kind: "code", refused: false });
           }}
         />
@@ -212,9 +221,30 @@ export function JoinFlow({
         />
       );
     case "code":
+      // A refused code from the QR link goes straight to the pad.
+      if (onUseAsStage && wide && landing && !step.refused)
+        return (
+          <Landing
+            onStartStage={onUseAsStage}
+            onJoin={() => {
+              setLanding(false);
+            }}
+          />
+        );
       return (
-        <main className="flex min-h-dvh flex-col">
-          <TopBar />
+        <main
+          className={`flex min-h-dvh flex-col ${wide ? "mx-auto w-full max-w-xl" : ""}`}
+        >
+          <TopBar>
+            {wide ? (
+              <BackButton
+                onPress={() => {
+                  setStep({ kind: "code", refused: false });
+                  setLanding(true);
+                }}
+              />
+            ) : null}
+          </TopBar>
           <div className="flex flex-col items-center gap-2 px-5 pb-6">
             <h1 className="mt-2 self-start text-4xl leading-tight font-bold">
               {t("join.title")}
@@ -235,7 +265,8 @@ export function JoinFlow({
               }}
             />
           </div>
-          {onUseAsStage ? (
+          {/* A wide screen's landing page has Start the Stage instead. */}
+          {onUseAsStage && !wide ? (
             <div className="mt-auto flex flex-col items-center gap-3 px-5 pt-4 pb-8">
               <p className="text-center text-lg text-ink-2">
                 {t("join.stageHint")}

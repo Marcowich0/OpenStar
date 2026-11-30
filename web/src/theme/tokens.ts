@@ -137,6 +137,7 @@ export const INTERFACE_TOKENS = [
   "--animate-veil-out",
   "--animate-fade-in",
   "--animate-fade-out",
+  "--animate-cover-wall",
   "--font-sans",
 ] as const;
 

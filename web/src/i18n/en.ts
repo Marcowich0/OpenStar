@@ -18,6 +18,25 @@ export const en = {
   "join.typeCode": "Type the 4 numbers shown on the Stage, under the QR code",
   "join.stageHint": "Is this the TV or the computer by the big screen?",
   "join.useAsStage": "Use this device as the Stage",
+  // The desktop landing page: the first step of the join flow on a wide screen.
+  "landing.title": "Your karaoke night, ready to go.",
+  "landing.lede":
+    "Start the Stage on the big screen and everyone joins from their own phone. No app to install.",
+  "landing.songs": {
+    one: "{count, number} song",
+    other: "{count, number} songs",
+  },
+  "landing.duets": {
+    one: "{count, number} duet",
+    other: "{count, number} duets",
+  },
+  "landing.profiles": {
+    one: "{count, number} Profile",
+    other: "{count, number} Profiles",
+  },
+  "landing.startStage": "Start the Stage",
+  "landing.join": "Join a Party",
+  "landing.admin": "Admin area",
   "join.whosSinging": "Who's singing?",
   "join.tapProfile": "Tap your Profile. You can change it later.",
   "join.here": "here",
