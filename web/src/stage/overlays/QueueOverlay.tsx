@@ -1,14 +1,17 @@
 // The Queue overlay (v1 spec #55, "Overlays: Songs, Queue and People"): the
 // Requests as rows, the head of the Queue first, ringed in green and marked
-// up next. Enter on a row opens its pick list with the Phone Queue tab's
-// actions under the same rules (`phone/queue/queueActions.ts`); removing a
-// Request is a hold, and the Request whose Song plays can't be removed here.
-// Change singers turns the pick list into the Party members, toggled with
-// Enter, up to the seat count. Changes made here don't toast: the store keeps
-// no toast for a change the Stage made.
+// up next. Each row carries the Phone Queue tab's actions under the same
+// rules (`phone/queue/queueActions.ts`) as round buttons in the row itself,
+// so the arrows reach them without opening anything: Play next, Move up,
+// Move down, and Remove, which is a hold. The head never moves, so its row
+// shows no move buttons; elsewhere a move that can't happen is greyed and
+// shakes. The Request whose Song plays can't be removed here. The singers'
+// avatars are the Change singers button: it opens the Party members as a
+// pick list, toggled with Enter, up to the seat count. Changes made here
+// don't toast: the store keeps no toast for a change the Stage made.
 
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { profilesQuery, songQuery } from "../../api/queries";
 import type { PartyMemberId } from "../../generated/PartyMemberId";
@@ -33,11 +36,12 @@ import {
   type CommandResult,
 } from "../../phone/songs/requestCommands";
 import { Avatar } from "../../ui/Avatar";
+import { Button } from "../../ui/Button";
 import { Cover } from "../../ui/Cover";
 import { coverSongOf } from "../../ui/generatedCover";
 import { HoldButton } from "../../ui/HoldButton";
 import { Icon } from "../../ui/Icon";
-import { StagePickList, StagePickListEntry } from "../frame/StagePickList";
+import { StagePickList } from "../frame/StagePickList";
 import { useStageFrame } from "../frame/stageFrameContext";
 import { ByInput } from "../input/KeyHint";
 
@@ -46,12 +50,44 @@ const selectParty = (live: LiveState) => live.stage?.party ?? null;
 /** "Bo, Jonas": the requested Players' names, in the catalogue's language. */
 const NAMES = new Intl.ListFormat("en", { style: "short", type: "unit" });
 
+/** The buttons of a row, named on the element as `data-queue-action`. */
+type RowAction = QueueMove | "singers" | "remove";
+
+/** The row button that last held the focus, to give it back after a move. */
+interface FocusedAction {
+  requestId: RequestId;
+  action: RowAction;
+  place: number;
+}
+
 export function QueueOverlay() {
   const { store } = useStageFrame();
   const party = useLive(selectParty, store);
   const profiles = useQuery(profilesQuery).data;
-  const [opened, setOpened] = useState<RequestId | null>(null);
+  const [singersOf, setSingersOf] = useState<RequestId | null>(null);
+  const list = useRef<HTMLOListElement>(null);
+  const focused = useRef<FocusedAction | null>(null);
   const queue = party?.queue ?? [];
+
+  // Reordering the rows moves their elements, and a moved or removed element
+  // drops the focus. Give it back to the same button on the same Request, or
+  // when that Request left, to the same button of the row now in its place.
+  useLayoutEffect(() => {
+    const last = focused.current;
+    const root = list.current;
+    if (!last || !root) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    const rows = [...root.querySelectorAll<HTMLElement>("[data-request-id]")];
+    const row =
+      rows.find((r) => r.dataset.requestId === String(last.requestId)) ??
+      rows[Math.min(last.place, rows.length - 1)];
+    const target =
+      row?.querySelector<HTMLElement>(
+        `[data-queue-action="${last.action}"] button`,
+      ) ?? row?.querySelector<HTMLElement>("[data-queue-action] button");
+    target?.focus({ preventScroll: true });
+  });
 
   if (party === null || queue.length === 0) {
     return (
@@ -63,7 +99,22 @@ export function QueueOverlay() {
   }
 
   return (
-    <ol aria-label={t("queue.list")} className="flex flex-col gap-5 p-2">
+    <ol
+      ref={list}
+      aria-label={t("queue.list")}
+      className="flex flex-col gap-5 p-2"
+      onFocus={(event) => {
+        const slot = event.target.closest<HTMLElement>("[data-queue-action]");
+        const row = event.target.closest<HTMLElement>("[data-request-id]");
+        if (!slot || !row) return;
+        const requestId = Number(row.dataset.requestId);
+        focused.current = {
+          requestId,
+          action: slot.dataset.queueAction as RowAction,
+          place: queue.findIndex((r) => r.requestId === requestId),
+        };
+      }}
+    >
       {queue.map((request, place) => (
         <QueueRow
           key={request.requestId}
@@ -72,12 +123,12 @@ export function QueueOverlay() {
           request={request}
           place={place}
           profiles={profiles}
-          open={opened === request.requestId}
-          onOpen={() => {
-            setOpened(request.requestId);
+          pickingSingers={singersOf === request.requestId}
+          onPickSingers={() => {
+            setSingersOf(request.requestId);
           }}
-          onClose={() => {
-            setOpened(null);
+          onCloseSingers={() => {
+            setSingersOf(null);
           }}
         />
       ))}
@@ -91,21 +142,24 @@ function QueueRow({
   request,
   place,
   profiles,
-  open,
-  onOpen,
-  onClose,
+  pickingSingers,
+  onPickSingers,
+  onCloseSingers,
 }: {
   store: LiveStore;
   party: PartySnapshot;
   request: Request;
   place: number;
   profiles: readonly Profile[] | undefined;
-  open: boolean;
-  onOpen: () => void;
-  onClose: () => void;
+  pickingSingers: boolean;
+  onPickSingers: () => void;
+  onCloseSingers: () => void;
 }) {
   const song = useQuery(songQuery(request.songId)).data;
+  const [pending, setPending] = useState(false);
+  const [problem, setProblem] = useState<UserMessage | "noAnswer" | null>(null);
   const head = headState(party, request.requestId);
+  const actions = requestActions(party, request.requestId);
   const players = request.requestedPlayers.flatMap((id) => {
     const member = party.members.find((m) => m.memberId === id);
     const look = member ? memberLook(member, profiles) : null;
@@ -125,14 +179,51 @@ function QueueRow({
   const line = by === "" ? who : t("queue.whoBy", { who, by });
   const title = song?.song.headers.title ?? "";
 
+  function run(command: Promise<CommandResult>) {
+    setPending(true);
+    setProblem(null);
+    void command.then((result) => {
+      setPending(false);
+      if (!result.ok) setProblem(result.reason ?? "noAnswer");
+    });
+  }
+  const move = (to: QueueMove) => () => {
+    if (!pending) run(moveRequest(store, request.requestId, to));
+  };
+  const moves: { to: QueueMove; allowed: boolean; icon: ReactNode }[] =
+    actions === null
+      ? []
+      : [
+          {
+            to: "next",
+            allowed: actions.playNext,
+            icon: <Icon name="fast-forward" className="size-8" />,
+          },
+          {
+            to: "up",
+            allowed: actions.moveUp,
+            icon: <Icon name="chevron" className="size-9 -rotate-90" />,
+          },
+          {
+            to: "down",
+            allowed: actions.moveDown,
+            icon: <Icon name="chevron" className="size-9 rotate-90" />,
+          },
+        ];
+  const moveLabel = {
+    next: t("queue.playNext"),
+    up: t("queue.moveUp"),
+    down: t("queue.moveDown"),
+  } as const;
+
   return (
-    <li className="relative" {...(head ? { "data-head": head } : {})}>
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={onOpen}
-        className={`flex w-full cursor-pointer items-center gap-6 rounded-card-sm bg-surface p-4 text-left shadow-ledge-sm ${head ? "ring-6 ring-green" : ""}`}
+    <li
+      className="relative flex flex-col gap-2"
+      data-request-id={request.requestId}
+      {...(head ? { "data-head": head } : {})}
+    >
+      <div
+        className={`flex items-center gap-5 rounded-card-sm bg-surface p-4 shadow-ledge-sm ${head ? "ring-6 ring-green" : ""}`}
       >
         <span className="w-12 shrink-0 text-center text-4xl font-bold text-mute tabular-nums">
           {t("queue.place", { place: place + 1 })}
@@ -159,40 +250,139 @@ function QueueRow({
           </span>
           <span className="truncate text-2xl text-ink-2">{line}</span>
         </span>
-        {players.length > 0 && (
-          <span aria-hidden="true" className="flex shrink-0">
-            {players.map(({ member, look }) => (
-              <span
-                key={member.memberId}
-                className="-ml-3 rounded-full ring-4 ring-surface first:ml-0"
-              >
-                <Avatar
-                  name={look.name}
-                  avatar={look.avatar}
-                  colour={member.colour}
-                  size={56}
+        {actions && (
+          <>
+            <span className="relative flex shrink-0">
+              <Labelled action="singers" label={t("queue.changeSingers")}>
+                <button
+                  type="button"
+                  aria-label={t("queue.changeSingers")}
+                  aria-haspopup="menu"
+                  aria-expanded={pickingSingers}
+                  onClick={() => {
+                    setProblem(null);
+                    onPickSingers();
+                  }}
+                  className="flex h-16 min-w-16 cursor-pointer items-center justify-center rounded-full bg-cream px-1.5 shadow-ledge-sm outline-none focus-visible:outline-6 focus-visible:outline-yellow"
+                >
+                  {players.length === 0 ? (
+                    <Icon name="people" className="size-9" />
+                  ) : (
+                    players.map(({ member, look }) => (
+                      <span
+                        key={member.memberId}
+                        aria-hidden="true"
+                        className="-ml-4 rounded-full ring-4 ring-cream first:ml-0"
+                      >
+                        <Avatar
+                          name={look.name}
+                          avatar={look.avatar}
+                          colour={member.colour}
+                          size={52}
+                        />
+                      </span>
+                    ))
+                  )}
+                </button>
+              </Labelled>
+              {pickingSingers && (
+                <SingersPickList
+                  store={store}
+                  party={party}
+                  request={request}
+                  title={title}
+                  profiles={profiles}
+                  onClose={onCloseSingers}
                 />
-              </span>
-            ))}
-          </span>
+              )}
+            </span>
+            <span className="flex shrink-0 items-center gap-3">
+              {moves.map(({ to, allowed, icon }) =>
+                head ? (
+                  // The head never moves: keep the columns, show nothing.
+                  <span key={to} aria-hidden="true" className="size-16" />
+                ) : (
+                  <Labelled key={to} action={to} label={moveLabel[to]}>
+                    <Button
+                      fill="cream"
+                      size="icon"
+                      aria-label={moveLabel[to]}
+                      isDisabled={!allowed}
+                      onPress={move(to)}
+                    >
+                      {icon}
+                    </Button>
+                  </Labelled>
+                ),
+              )}
+              <Labelled
+                action="remove"
+                label={
+                  actions.remove === "hold"
+                    ? t("stage.queue.holdToRemove")
+                    : t("queue.isPlaying")
+                }
+              >
+                <HoldButton
+                  fill="outline-red"
+                  size="icon"
+                  className="w-16"
+                  aria-label={t("queue.remove")}
+                  isDisabled={actions.remove === "playing"}
+                  onHold={() => {
+                    if (!pending) run(removeRequest(store, request.requestId));
+                  }}
+                >
+                  <Icon name="trash" className="size-8" />
+                </HoldButton>
+              </Labelled>
+            </span>
+          </>
         )}
-      </button>
-      {open && (
-        <RequestPickList
-          store={store}
-          party={party}
-          request={request}
-          title={title}
-          profiles={profiles}
-          onClose={onClose}
-        />
-      )}
+      </div>
+      {problem !== null && <Problem problem={problem} />}
     </li>
   );
 }
 
-/** A row's actions; Change singers turns it into the singers list. */
-function RequestPickList({
+/**
+ * A row button and its name, which shows above it while it has the focus
+ * or the mouse: the buttons themselves are only icons.
+ */
+function Labelled({
+  action,
+  label,
+  children,
+}: {
+  action: RowAction;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <span data-queue-action={action} className="group relative flex shrink-0">
+      {children}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute right-0 bottom-full z-menu mb-3 rounded-full bg-ink-fill px-4 py-1 text-xl font-semibold whitespace-nowrap text-white opacity-0 transition-opacity group-hover:opacity-100 group-has-[:focus-visible]:opacity-100"
+      >
+        {label}
+      </span>
+    </span>
+  );
+}
+
+function Problem({ problem }: { problem: UserMessage | "noAnswer" }) {
+  return (
+    <p role="alert" className="px-4 text-2xl font-semibold text-warn-fg">
+      {problem === "noAnswer"
+        ? t("request.noAnswer")
+        : userMessageText(problem)}
+    </p>
+  );
+}
+
+/** The Party members to toggle as the singers of a Request. */
+function SingersPickList({
   store,
   party,
   request,
@@ -207,144 +397,70 @@ function RequestPickList({
   profiles: readonly Profile[] | undefined;
   onClose: () => void;
 }) {
-  const [pickingPlayers, setPickingPlayers] = useState(false);
-  const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<UserMessage | "noAnswer" | null>(null);
-  const actions = requestActions(party, request.requestId);
-  if (!actions) return null;
-
-  function run(command: Promise<CommandResult>, closeOnDone: boolean) {
-    setPending(true);
+  const chosen = request.requestedPlayers;
+  // Each Enter sends at once, from the singers the snapshot shows.
+  const toggle = (memberId: PartyMemberId) => {
+    const next = chosen.includes(memberId)
+      ? chosen.filter((id) => id !== memberId)
+      : [...chosen, memberId];
+    if (next.length > SEATS) return;
     setProblem(null);
-    void command.then((result) => {
-      setPending(false);
+    void setRequestedPlayers(store, request.requestId, next).then((result) => {
       if (!result.ok) setProblem(result.reason ?? "noAnswer");
-      else if (closeOnDone) onClose();
     });
-  }
-  const move = (to: QueueMove) => () => {
-    if (!pending) run(moveRequest(store, request.requestId, to), true);
   };
-
-  const problemText = problem !== null && (
-    <p role="alert" className="px-2 text-2xl font-semibold text-warn-fg">
-      {problem === "noAnswer"
-        ? t("request.noAnswer")
-        : userMessageText(problem)}
-    </p>
-  );
-
-  if (pickingPlayers) {
-    const chosen = request.requestedPlayers;
-    // Each Enter sends at once, from the singers the snapshot shows.
-    const toggle = (memberId: PartyMemberId) => {
-      const next = chosen.includes(memberId)
-        ? chosen.filter((id) => id !== memberId)
-        : [...chosen, memberId];
-      if (next.length > SEATS) return;
-      run(setRequestedPlayers(store, request.requestId, next), false);
-    };
-    return (
-      <StagePickList
-        aria-label={t("stage.queue.singers", { song: title })}
-        onClose={onClose}
-        className="top-full right-6 mt-4"
-      >
-        <div className="flex max-h-[560px] flex-col gap-3 overflow-y-auto">
-          {party.members.map((member) => {
-            const look = memberLook(member, profiles);
-            const on = chosen.includes(member.memberId);
-            const full = !on && chosen.length >= SEATS;
-            return (
-              <button
-                key={member.memberId}
-                type="button"
-                role="menuitemcheckbox"
-                aria-checked={on}
-                aria-disabled={full || undefined}
-                onClick={() => {
-                  toggle(member.memberId);
-                }}
-                className={`flex min-h-19 w-full cursor-pointer items-center gap-4 rounded-full bg-cream px-6 text-left text-3xl font-semibold ${full ? "opacity-45" : ""}`}
-              >
-                {look && (
-                  <span aria-hidden="true">
-                    <Avatar
-                      name={look.name}
-                      avatar={look.avatar}
-                      colour={member.colour}
-                      size={52}
-                    />
-                  </span>
-                )}
-                <span className="grow">{look?.name}</span>
-                <span
-                  aria-hidden="true"
-                  className={`inline-flex size-10 items-center justify-center rounded-full ring-4 ring-ink ${on ? "bg-green" : "bg-surface"}`}
-                >
-                  {on && <Icon name="check" className="size-7 text-white" />}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="px-2 text-xl text-ink-2">
-          <ByInput
-            keys={t("stage.queue.singersHint", { seats: SEATS })}
-            pad={t("stage.queue.singersHint.pad", { seats: SEATS })}
-          />
-        </p>
-        {problemText}
-      </StagePickList>
-    );
-  }
-
   return (
     <StagePickList
-      aria-label={t("stage.queue.actions", { song: title })}
+      aria-label={t("stage.queue.singers", { song: title })}
       onClose={onClose}
-      className="top-full right-6 mt-4"
+      className="top-full right-0 mt-4"
     >
-      {actions.playNext && (
-        <StagePickListEntry onPick={move("next")}>
-          {t("queue.playNext")}
-        </StagePickListEntry>
-      )}
-      {actions.moveUp && (
-        <StagePickListEntry onPick={move("up")}>
-          {t("queue.moveUp")}
-        </StagePickListEntry>
-      )}
-      {actions.moveDown && (
-        <StagePickListEntry onPick={move("down")}>
-          {t("queue.moveDown")}
-        </StagePickListEntry>
-      )}
-      {actions.changeSingers && (
-        <StagePickListEntry
-          onPick={() => {
-            setProblem(null);
-            setPickingPlayers(true);
-          }}
-        >
-          {t("queue.changeSingers")}
-        </StagePickListEntry>
-      )}
-      {actions.remove === "hold" ? (
-        <HoldButton
-          fill="red"
-          onHold={() => {
-            if (!pending) run(removeRequest(store, request.requestId), true);
-          }}
-        >
-          {t("queue.remove")}
-        </HoldButton>
-      ) : (
-        <p className="max-w-[560px] px-2 text-2xl text-ink-2">
-          {t("queue.isPlaying")}
-        </p>
-      )}
-      {problemText}
+      <div className="flex max-h-[560px] flex-col gap-3 overflow-y-auto">
+        {party.members.map((member) => {
+          const look = memberLook(member, profiles);
+          const on = chosen.includes(member.memberId);
+          const full = !on && chosen.length >= SEATS;
+          return (
+            <button
+              key={member.memberId}
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={on}
+              aria-disabled={full || undefined}
+              onClick={() => {
+                toggle(member.memberId);
+              }}
+              className={`flex min-h-19 w-full cursor-pointer items-center gap-4 rounded-full bg-cream px-6 text-left text-3xl font-semibold ${full ? "opacity-45" : ""}`}
+            >
+              {look && (
+                <span aria-hidden="true">
+                  <Avatar
+                    name={look.name}
+                    avatar={look.avatar}
+                    colour={member.colour}
+                    size={52}
+                  />
+                </span>
+              )}
+              <span className="grow">{look?.name}</span>
+              <span
+                aria-hidden="true"
+                className={`inline-flex size-10 items-center justify-center rounded-full ring-4 ring-ink ${on ? "bg-green" : "bg-surface"}`}
+              >
+                {on && <Icon name="check" className="size-7 text-white" />}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="px-2 text-xl text-ink-2">
+        <ByInput
+          keys={t("stage.queue.singersHint", { seats: SEATS })}
+          pad={t("stage.queue.singersHint.pad", { seats: SEATS })}
+        />
+      </p>
+      {problem !== null && <Problem problem={problem} />}
     </StagePickList>
   );
 }

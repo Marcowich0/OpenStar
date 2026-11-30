@@ -638,7 +638,7 @@ export const en = {
   "mics.findIt.label": "Find it: {name}",
   "mics.findIt.choose": "Which channel is {name} on now?",
   "mics.findIt.none": "No new channel to pick. Is the mic plugged in?",
-  "stage.queue.actions": "What to do with {song}",
+  "stage.queue.holdToRemove": "Hold to remove from the Queue",
   "stage.queue.singers": "Who sings {song}?",
   "stage.queue.singersHint":
     "Enter adds or takes off a singer, up to {seats, number}",
