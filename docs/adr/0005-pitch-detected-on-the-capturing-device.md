@@ -10,7 +10,7 @@ Recorded reasons: Pitch readings are tiny messages every target browser can send
 
 - Stamping readings on arrival and folding the network into a calibration constant: jitter lands straight in the Score.
 - Pushing Song time to the Phone and keying readings to Beats there: the Phone would need the song clock, and scoring would be split across devices.
-- A WebRTC data channel to fix stutter: an A/B run on a Phone showed the Wi-Fi radio holds both transports alike.
+- A WebRTC data channel to fix stutter: an A/B run on a Phone showed the Wi-Fi radio holds both transports alike. Revisited for head-of-line blocking rather than stutter, once the judged point (ADR 0009) made every stall set the visible lag: a Phone's readings now go over a Direct link when it works ([ADR 0010](0010-direct-link-for-pitch-readings.md)).
 
 ## Consequences
 

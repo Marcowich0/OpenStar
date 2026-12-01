@@ -68,6 +68,10 @@ _Avoid_: Input, audio source, device
 One measurement of what a Mic heard at one moment: the pitch, how clearly it was a sung tone, and how loud.
 _Avoid_: Sample, frame, pitch event
 
+**Direct link**:
+A Phone's own connection to the Stage that carries its Pitch readings past the server while it works; whenever it does not, they go through the server as before.
+_Avoid_: P2P, peer connection, RTC, data channel (the code's WebRTC part)
+
 **Bleed**:
 The Song's own sound reaching a Mic from the speakers, which must never score as singing.
 _Avoid_: Echo, feedback, crosstalk

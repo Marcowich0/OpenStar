@@ -85,6 +85,10 @@ What the Stage's documents load, audited for this change:
   (`stageTab.ts`) uses a `BroadcastChannel`, which COOP does not affect.
 - **No iframes, workers or service workers.** The AudioWorklet inherits the document's
   policy.
+- **The Phones' Direct links** (ADR 0010): WebRTC data channels are not fetches, so
+  COEP does not apply to them, and COOP does not touch `RTCPeerConnection`. Covered by
+  `e2e/tests/direct-link.spec.ts`, which checks the Stage is isolated while a Phone's
+  readings reach it over its link.
 
 ## Checks
 

@@ -24,7 +24,7 @@ Recorded reasons: every Mic sends about 100 readings a second, and the task awai
 ## Consequences
 
 - A new message for a Mic is relayed in `relay.rs`, not given an arm in the task. Anything that changes the routes must be in `LiveState::publish_routes`.
-- The relay is where a WebRTC data channel from a Phone to the Stage would fall back to, with the server as signalling.
+- The relay is where a Phone's Direct link (a WebRTC data channel to the Stage) falls back to, and it relays the link's signalling ([ADR 0010](0010-direct-link-for-pitch-readings.md)).
 
 ## Where it shows up
 

@@ -38,6 +38,13 @@ ci: check e2e
 e2e *args: build harness-build e2e-install screenshot-page
     scripts/e2e.sh {{ args }}
 
+# How late a Phone's Pitch readings reach the Stage over the WebSocket alone
+# and over a Direct link (ADR 0010), with loss and jitter on the Phone's link
+# (`tc netem` in a privileged Playwright container; scripts/bench-direct-link.sh).
+# Not part of `just ci`. Needs Docker. Arguments go to `playwright test`.
+bench-direct-link *args: build harness-build e2e-install
+    scripts/bench-direct-link.sh {{ args }}
+
 # The only command that writes the screenshot baselines: the Mic bridge
 # window's (crates/mic-bridge/tests/snapshots/, drawn on the CPU, no display)
 # and the painter's (e2e/tests/__screenshots__/, deleted and taken again in

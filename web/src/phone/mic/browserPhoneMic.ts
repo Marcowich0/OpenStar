@@ -4,6 +4,8 @@
 
 import type { LiveStore } from "../../live/liveStore";
 import { loadCaptureClock } from "../../pitch/clock/senderSession";
+import { createPhoneLink } from "../../pitch/directLink/phoneLink";
+import { browserPeers } from "../../pitch/directLink/rtc";
 import { measureDetectorCost } from "../../pitch/capture/diagnostics";
 import {
   createPitchNode,
@@ -54,10 +56,40 @@ function requestWakeLock(): Promise<WakeLockHold> {
   return navigator.wakeLock.request("screen");
 }
 
+/** Calls `listener` each time the store's WebSocket opens or drops. */
+function onConnection(
+  store: LiveStore,
+  listener: (open: boolean) => void,
+): () => void {
+  let open = store.getSnapshot().connection === "open";
+  return store.subscribe(() => {
+    const now = store.getSnapshot().connection === "open";
+    if (now === open) return;
+    open = now;
+    listener(now);
+  });
+}
+
 export function phoneMicFor(store: LiveStore, phoneId: PhoneId): PhoneMic {
   let mic = mics.get(store);
   if (!mic) {
+    // The Direct link to the Stage (ADR 0010), signalled over the store.
+    const link = createPhoneLink({
+      createPeer: browserPeers(),
+      socket: {
+        send: store.send,
+        connected: () => store.getSnapshot().connection === "open",
+        onSignal: (listener) =>
+          store.onRtcSignal((_mic, signal) => {
+            listener(signal);
+          }),
+        onStageChanged: store.onRtcStageChanged,
+        onConnection: (listener) => onConnection(store, listener),
+      },
+      now: () => performance.now(),
+    });
     mic = createPhoneMic({
+      link,
       store: {
         send: store.send,
         onClockPong: store.onClockPong,

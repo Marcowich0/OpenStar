@@ -209,7 +209,7 @@ describe("live store", () => {
     server({ type: "localMicLevels", levels: [] });
     server({ type: "bridgeMicsScreen", open: true });
     expect(store.getSnapshot()).toBe(before);
-    expect(readings).toHaveBeenCalledWith(mic, reading);
+    expect(readings).toHaveBeenCalledWith(mic, reading, "webSocket");
     expect(pongs).toHaveBeenCalledWith({ t0: 1, ts: 2, epoch: 3 });
   });
 

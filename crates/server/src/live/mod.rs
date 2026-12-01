@@ -902,7 +902,9 @@ impl LiveState {
                 message @ (ClientMessage::PitchReading { .. }
                 | ClientMessage::ClockPing { .. }
                 | ClientMessage::MicPage { .. }
-                | ClientMessage::ClockPong { .. }),
+                | ClientMessage::ClockPong { .. }
+                | ClientMessage::RtcSignal { .. }
+                | ClientMessage::StageRtcSignal { .. }),
             ) => {
                 if self.relay.relay(id, &message, None) == relay::Offered::NotTheStage {
                     self.reject(id, UserMessage::NotTheStage);

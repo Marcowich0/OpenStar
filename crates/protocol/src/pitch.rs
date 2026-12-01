@@ -102,6 +102,66 @@ pub struct StageMicReport {
     pub mic_threshold_dbfs: f64,
 }
 
+/// One step of setting up a Phone's Direct link: a WebRTC data channel from
+/// the Phone to the Stage that carries its Pitch readings and clock pings
+/// past the server (ADR 0010, `docs/adr/0010-direct-link-for-pitch-readings.md`).
+/// The server only relays these, as it relays readings: a Phone's
+/// [`crate::ClientMessage::RtcSignal`] reaches the Stage as a
+/// [`crate::ServerMessage::RtcSignal`] naming the Phone's Mic, and the
+/// Stage's [`crate::ClientMessage::StageRtcSignal`] goes to that Phone alone.
+/// What the channel carries is the frontend's own business
+/// (`web/src/pitch/directLink/wire.ts`). Nothing here is ever stored.
+///
+/// The Phone offers; the Stage answers. `link` numbers the Phone's attempts,
+/// so a step of an earlier attempt is told apart and ignored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export)]
+pub enum RtcSignal {
+    /// The Phone's SDP offer: a new attempt, which ends any earlier one.
+    Offer { link: u32, sdp: String },
+    /// The Stage's SDP answer.
+    Answer { link: u32, sdp: String },
+    /// One ICE candidate of either side (`RTCIceCandidateInit`).
+    Candidate {
+        link: u32,
+        candidate: String,
+        sdp_mid: Option<String>,
+        sdp_m_line_index: Option<u16>,
+    },
+    /// Either side ends the attempt: the Stage cannot take a Direct link
+    /// now, or one side gave up on it. Readings go over the WebSocket.
+    Close { link: u32 },
+}
+
+impl RtcSignal {
+    /// The longest SDP the server relays, in bytes. A data-channel-only
+    /// offer with host candidates is about 1 KiB.
+    pub const MAX_SDP_BYTES: usize = 16 * 1024;
+    /// The longest ICE candidate line the server relays, in bytes.
+    pub const MAX_CANDIDATE_BYTES: usize = 1024;
+
+    /// Whether the server relays it: its text fits the limits above.
+    pub fn fits(&self) -> bool {
+        match self {
+            Self::Offer { sdp, .. } | Self::Answer { sdp, .. } => sdp.len() <= Self::MAX_SDP_BYTES,
+            Self::Candidate {
+                candidate, sdp_mid, ..
+            } => {
+                candidate.len() <= Self::MAX_CANDIDATE_BYTES
+                    && sdp_mid
+                        .as_ref()
+                        .is_none_or(|mid| mid.len() <= Self::MAX_CANDIDATE_BYTES)
+            }
+            Self::Close { .. } => true,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;

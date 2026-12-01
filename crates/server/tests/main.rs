@@ -22,6 +22,7 @@ mod calibration_local_mics;
 mod corpus;
 mod db_snapshots;
 mod deletions;
+mod direct_link;
 mod fixture_library;
 mod forget_bridge;
 mod guard;

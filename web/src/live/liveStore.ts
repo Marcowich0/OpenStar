@@ -5,9 +5,15 @@ import type { Job } from "../generated/Job";
 import type { LocalMicLevel } from "../generated/LocalMicLevel";
 import type { MicId } from "../generated/MicId";
 import type { PitchReading } from "../generated/PitchReading";
+import type { RtcSignal } from "../generated/RtcSignal";
 import type { ServerMessage } from "../generated/ServerMessage";
 import type { StageMicReport } from "../generated/StageMicReport";
 import type { ClockPongFields } from "../pitch/clock/senderSession";
+import {
+  createReadingGate,
+  type ReadingGate,
+  type ReadingPath,
+} from "../pitch/directLink/readingGate";
 import type { PitchRouter } from "../pitch/pitchRouter";
 import type { LiveClient, LiveClientOptions } from "./liveClient";
 import {
@@ -51,13 +57,32 @@ export interface LiveStore {
     listener: (levels: readonly LocalMicLevel[]) => void,
   ) => () => void;
   /**
-   * Calls `listener` with every relayed Pitch reading (Stage only), besides
-   * the Pitch router: the seat meters show a Phone's loudness from them.
-   * They never reach the reducer.
+   * Calls `listener` with every relayed Pitch reading (Stage only) the
+   * reading gate lets through, besides the Pitch router: the seat meters
+   * show a Phone's loudness from them. `path` is the way it came: over the
+   * WebSocket or the Phone's Direct link (ADR 0010). They never reach the
+   * reducer.
    */
   onPitchReading: (
-    listener: (mic: MicId, reading: PitchReading) => void,
+    listener: (mic: MicId, reading: PitchReading, path?: ReadingPath) => void,
   ) => () => void;
+  /**
+   * The Stage's gate for relayed readings (`pitch/directLink/readingGate.ts`):
+   * readings from the WebSocket pass it here; a Direct link hands it its
+   * own, and `counts` tells how many came which way.
+   */
+  readingGate: Pick<ReadingGate, "fromDirectLink" | "newest" | "counts">;
+  /**
+   * Calls `listener` with every Direct link step the server relays: on the
+   * Stage a Phone's, on a Phone the Stage's. They never reach the reducer.
+   */
+  onRtcSignal: (
+    listener: (mic: MicId, signal: RtcSignal) => void,
+  ) => () => void;
+  /** Calls `listener` on every `rtcStageChanged` (a Phone's Direct link). */
+  onRtcStageChanged: (listener: () => void) => () => void;
+  /** Calls `listener` with every `micClosed` (Stage only), after the Pitch router. */
+  onMicClosed: (listener: (mic: MicId) => void) => () => void;
   /**
    * Calls `listener` with every `clockPong` the Stage sent this browser's
    * Mic (a Phone's capture pipeline); they never reach the reducer.
@@ -146,7 +171,22 @@ export function createLiveStore(
   const songControls = emitter<SongControlMessage>();
   const levels = emitter<readonly LocalMicLevel[]>();
   const pongs = emitter<ClockPongFields>();
-  const readings = emitter<{ mic: MicId; reading: PitchReading }>();
+  const readings = emitter<{
+    mic: MicId;
+    reading: PitchReading;
+    path: ReadingPath;
+  }>();
+  const rtcSignals = emitter<{ mic: MicId; signal: RtcSignal }>();
+  const stageChanges = emitter<null>();
+  const micsClosed = emitter<MicId>();
+  // Every relayed reading, by either path, passes the gate first (ADR 0010).
+  const gate = createReadingGate({
+    now: pageClock.now,
+    deliver(mic, reading, path) {
+      pitch?.receive(mic, reading);
+      readings.emit({ mic, reading, path });
+    },
+  });
   const jobs = emitter<Job>();
   const avSyncSteps = emitter<AvSyncStep>();
   const micReportRequests = emitter<MicId>();
@@ -168,8 +208,14 @@ export function createLiveStore(
   function route(message: ServerMessage) {
     switch (message.type) {
       case "pitchReading":
-        pitch?.receive(message.mic, message.reading);
-        readings.emit({ mic: message.mic, reading: message.reading });
+        gate.fromWebSocket(message.mic, message.reading);
+        return;
+      case "rtcSignal":
+        // A Direct link's step: the Stage's links or the Phone's link.
+        rtcSignals.emit({ mic: message.mic, signal: message.signal });
+        return;
+      case "rtcStageChanged":
+        stageChanges.emit(null);
         return;
       case "clockPing":
         // Clock sync (v1 spec #50): the Stage answers a Mic's ping at once,
@@ -197,6 +243,7 @@ export function createLiveStore(
       case "micClosed":
         // A closed Mic is a lost-Mic signal for the playing Song (#213).
         pitch?.signal(message.mic, "connectionClosed");
+        micsClosed.emit(message.mic);
         return;
       case "micPage":
         // A Phone's page hidden or visible again is one too (#166).
@@ -283,9 +330,19 @@ export function createLiveStore(
     onSongControl: songControls.subscribe,
     onLocalMicLevels: levels.subscribe,
     onPitchReading: (listener) =>
-      readings.subscribe(({ mic, reading }) => {
-        listener(mic, reading);
+      readings.subscribe(({ mic, reading, path }) => {
+        listener(mic, reading, path);
       }),
+    readingGate: gate,
+    onRtcSignal: (listener) =>
+      rtcSignals.subscribe(({ mic, signal }) => {
+        listener(mic, signal);
+      }),
+    onRtcStageChanged: (listener) =>
+      stageChanges.subscribe(() => {
+        listener();
+      }),
+    onMicClosed: micsClosed.subscribe,
     onClockPong: pongs.subscribe,
     onJobChanged: jobs.subscribe,
     onAvSyncStep: avSyncSteps.subscribe,

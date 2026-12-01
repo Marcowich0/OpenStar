@@ -634,3 +634,77 @@ describe("the Phone's mic diagnostics", () => {
     expect(media.constraints).toHaveLength(2);
   });
 });
+
+/** A Direct link that records what the mic hands it (ADR 0010). */
+function fakeLink() {
+  const pongs = new Set<(pong: ClockPongFields) => void>();
+  const link = {
+    calls: [] as string[],
+    readings: 0,
+    pings: [] as number[],
+    path: () => "directLink" as const,
+    start: () => {
+      link.calls.push("start");
+    },
+    stop: () => {
+      link.calls.push("stop");
+    },
+    sendReading: () => {
+      link.readings += 1;
+    },
+    sendPing: (t0: number) => {
+      link.pings.push(t0);
+    },
+    onPong(listener: (pong: ClockPongFields) => void) {
+      pongs.add(listener);
+      return () => {
+        pongs.delete(listener);
+      };
+    },
+    pong(pong: ClockPongFields) {
+      for (const listener of [...pongs]) listener(pong);
+    },
+  };
+  return link;
+}
+
+describe("the Phone's mic with a Direct link", () => {
+  it("offers the link once the mic is open, and sends readings and pings through it", async () => {
+    const link = fakeLink();
+    const { mic, store, nodes, time } = await setUp(undefined, undefined, {
+      link,
+    });
+    mic.turnOn();
+    expect(link.calls).toEqual([]);
+    await settle();
+    expect(link.calls).toEqual(["start"]);
+    time.advanceTo(1200);
+    // The ping went through the link; its pong comes back on it.
+    expect(link.pings.length).toBeGreaterThan(0);
+    expect(mic.getSnapshot().synced).toBe(false);
+    link.pong({ t0: link.pings[0] ?? 0, ts: 2200, epoch: 77 });
+    expect(mic.getSnapshot().synced).toBe(true);
+    nodes.emit(reading(48000));
+    nodes.emit(reading(48512));
+    expect(link.readings).toBe(2);
+    expect(store.sent.filter((m) => m.type === "pitchReading")).toEqual([]);
+    expect(mic.diagnostics().path).toBe("directLink");
+  });
+
+  it("closes the link when the page is hidden and offers it again on Sing again", async () => {
+    const link = fakeLink();
+    const { mic, store, page } = await setUp(undefined, undefined, { link });
+    mic.turnOn();
+    await settle();
+    page.set("hidden");
+    expect(link.calls).toEqual(["start", "stop"]);
+    // The lost-Mic signal still goes over the WebSocket.
+    expect(store.sent.at(-1)).toEqual({ type: "micPage", visible: false });
+    page.set("visible");
+    mic.singAgain();
+    await settle();
+    expect(link.calls).toEqual(["start", "stop", "start"]);
+    mic.turnOff();
+    expect(link.calls.at(-1)).toBe("stop");
+  });
+});

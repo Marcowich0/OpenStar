@@ -15,6 +15,7 @@ export function quietDiagnostics(): PhoneMicDiagnostics {
     detector: null,
     wakeLock: false,
     hidden: false,
+    path: "webSocket",
     stage: null,
     stageReportAgeMs: null,
   };
