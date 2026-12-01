@@ -56,9 +56,10 @@ export function pickScene(stage: StageState | null): SceneId {
  * Request removed, skipped, played next or sung now) all end it, so a Stage
  * left on the song browser comes back to the Line-up the Phones are filling.
  *
- * `staying` is the song browser's + Queue with an empty Queue: the Request
- * it adds becomes the head, and the Stage stays on the song browser over
- * that head's Line-up instead of opening it.
+ * `staying` is the song browser's + Queue with an empty Queue (the Request
+ * it adds becomes the head) or the results' ◀ Song browser (the Queue's
+ * next Request becomes the head): the Stage stays on, or goes to, the song
+ * browser over that head's Line-up instead of opening it.
  */
 export function browsedScene(
   scene: SceneId,

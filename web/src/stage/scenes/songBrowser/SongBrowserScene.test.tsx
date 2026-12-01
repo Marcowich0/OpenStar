@@ -498,6 +498,29 @@ describe("Sing now", () => {
     expect(singNows(sent)).toEqual([{ type: "singNow", songId: 1 }]);
   });
 
+  it("is Enter wherever the focus is: after a click on a neighbour, with the focus on no control", () => {
+    const { sent } = setup();
+    click(screen.getByTestId("carousel-cover-3"));
+    act(() => {
+      (document.activeElement as HTMLElement | null)?.blur();
+    });
+    press("Enter");
+    expect(singNows(sent)).toEqual([{ type: "singNow", songId: 3 }]);
+  });
+
+  it("leaves Enter on another control to that control: + Queue queues", () => {
+    const { sent } = setup();
+    act(() => {
+      queueIt().focus();
+    });
+    press("Enter");
+    act(() => {
+      fireEvent.keyUp(queueIt(), { key: "Enter" });
+    });
+    expect(singNows(sent)).toEqual([]);
+    expect(adds(sent)).toHaveLength(1);
+  });
+
   it("sends once while the server has not answered", () => {
     const { sent } = setup();
     click(sing());

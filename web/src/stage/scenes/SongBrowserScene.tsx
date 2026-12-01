@@ -3,7 +3,9 @@
 // carousel, the selected Song's info and its two actions
 // (`songBrowser/SongActions.tsx`): the breathing ▶ Sing now, which puts it
 // at the front of the Queue and opens its Line-up, and + Queue, which adds
-// it at the end and stays here.
+// it at the end and stays here. Enter is Sing now for the selected Song
+// wherever the focus is, unless it is on another control (+ Queue, Search, a
+// pill), which picks itself, or in the search box.
 // Right of the logo, one control group: Search (`/`, #179) and Mute for the
 // carousel preview (`M`, `songBrowser/previewMute.tsx`).
 // With no Song to show (an empty Library, or a search that finds none), a
@@ -24,8 +26,9 @@ import { t } from "../../i18n/t";
 import { tokenVar } from "../../theme/tokens";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
+import { FOCUSABLE, isTextField } from "../frame/focusables";
 import { REFERENCE_WIDTH } from "../frame/referenceFrame";
-import { useStageFrame } from "../frame/stageFrameContext";
+import { useStageFrame, useStageKeys } from "../frame/stageFrameContext";
 import { TALL_CARD_WIDTH_PX, useJoinCardHidden } from "../joinCard/JoinCard";
 import { StageJoinCard } from "../joinCard/StageJoinCard";
 import { StageSongSearch } from "../search/StageSongSearch";
@@ -77,6 +80,19 @@ export function SongBrowserScene() {
   // Muted, the carousel plays no preview either.
   const [muted, toggleMuted] = usePreviewMute();
   const detail = useCarouselPreview(song?.id ?? null, held || muted);
+
+  useStageKeys({
+    Enter: (event) => {
+      const active = document.activeElement;
+      if (song === undefined || event.repeat || isTextField(active)) {
+        return false;
+      }
+      // A focused control picks itself; the selected cover is Sing now too.
+      if (active?.matches(FOCUSABLE)) return false;
+      actions.singNow(song);
+      return true;
+    },
+  });
 
   const select = (next: number) => {
     const nextSong = songs?.[next];

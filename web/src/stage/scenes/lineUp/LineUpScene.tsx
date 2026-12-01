@@ -2,9 +2,12 @@
 // Line-up waits for Start. The Song at the top, "Then …" in the top right,
 // one tall card per seat with Who, Mic, Voice (duets only) and Difficulty,
 // warnings hanging under the seat they concern, and Start, greyed and shaking
-// until the server says the Line-up can start. Every edit is an `editLineUp`
-// command; the Party snapshot that comes back redraws the screen, so edits
-// from Remotes show at once. It never starts by itself.
+// until the server says the Line-up can start. Start holds the focus when the
+// scene opens, so Enter starts the Line-up as it stands (the same singers
+// again), or, while it is greyed, takes the focus to the first fix. Esc sets
+// the Line-up aside for the song browser, like `H`. Every edit is an
+// `editLineUp` command; the Party snapshot that comes back redraws the
+// screen, so edits from Remotes show at once. It never starts by itself.
 
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
@@ -118,7 +121,7 @@ function LineUpBody({
   party: PartySnapshot;
   lineUp: LineUp;
 }) {
-  const { store } = useStageFrame();
+  const { store, browseSongs } = useStageFrame();
   const profiles = useQuery(profilesQuery).data;
   const songs = useQuery(songsQuery()).data?.songs;
   const localMics = localMicOptions(party);
@@ -245,7 +248,8 @@ function LineUpBody({
     // Enter on a seat's meter (a Local mic's or a Phone's) starts and ends
     // its adjust mode, in which ←/→ move the Mic threshold line 1 dB; Esc
     // ends it too. Not before the Stage output's stored values have loaded:
-    // a hand setting would have no output to be kept for.
+    // a hand setting would have no output to be kept for. Anywhere else,
+    // Enter picks the focused element (Start, when the scene opens).
     Enter: () => {
       if (adjustingMic !== null) {
         setAdjusting(null);
@@ -256,9 +260,10 @@ function LineUpBody({
       if (thresholds.ready) setAdjusting(seat);
       return true;
     },
+    // Esc ends the adjust mode, else leaves for the song browser.
     Escape: () => {
-      if (adjustingMic === null) return false;
-      setAdjusting(null);
+      if (adjustingMic === null) browseSongs();
+      else setAdjusting(null);
       return true;
     },
     ArrowLeft: () => {
@@ -339,7 +344,6 @@ function LineUpBody({
                 micBad={micHasProblem(warnings)}
                 warnings={warnings.map(withFix)}
                 order={index}
-                isDefault={index === 0}
                 onWho={() => {
                   setPicking({ seat: index, field: "who" });
                 }}
@@ -393,7 +397,6 @@ function LineUpBody({
           <li>
             <AddPlayerCard
               order={lineUp.seats.length}
-              isDefault={lineUp.seats.length === 0}
               onPress={() => {
                 setPicking({ seat: lineUp.seats.length, field: "who" });
               }}
@@ -436,7 +439,8 @@ function LineUpBody({
             </div>
           );
         })}
-        <div ref={startRef}>
+        {/* The scene's default focus: Enter starts it. */}
+        <div ref={startRef} data-stage-default>
           <Button
             fill="green"
             size="big"

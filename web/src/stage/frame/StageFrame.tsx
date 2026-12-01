@@ -12,9 +12,11 @@
 // `H` (`BrowseToggle.tsx`) leaves the head's waiting Line-up for the song
 // browser and comes back to it, like the Line-up's ◀ Song browser pill and the
 // song browser's Up next banner; it acts only in the scene layer and never
-// in a text field. That choice is the Stage's own: the server still says
-// which scene it is, and the Line-up comes back by itself once the head
-// changes (`browsedScene` in `scenes.ts`).
+// in a text field. Esc on the Line-up and on the results (their own
+// bindings) goes to the song browser too: it is where the Stage rests. That
+// choice is the Stage's own: the server still says which scene it is, and
+// the Line-up comes back by itself once the head changes (`browsedScene` in
+// `scenes.ts`).
 // Buttons pick themselves on Enter; hold buttons (`ui/HoldButton`) take Enter
 // key down and up for the hold. While the focus is in a dialog outside the
 // frame (react-aria's modals), the frame leaves every key to it. Toasts (`../toasts/StageToasts.tsx`) lie
@@ -92,8 +94,18 @@ export function StageFrame({
   const [browsingHead, setBrowsingHead] = useState<RequestId | null>(null);
   // The song browser's + Queue asked to stay when its Request becomes the head.
   const [staying, setStaying] = useState(false);
-  const shown = browsedScene(serverScene, stage, browsingHead, staying);
+  // The results' ◀ Song browser closed them: the next head's Line-up, if
+  // the Queue holds one, opens browsed over like + Queue's.
+  const [leavingResults, setLeavingResults] = useState(false);
+  const shown = browsedScene(
+    serverScene,
+    stage,
+    browsingHead,
+    staying || leavingResults,
+  );
   if (shown.browsing !== browsingHead) setBrowsingHead(shown.browsing);
+  // Used once the results have closed, whatever came next.
+  if (leavingResults && serverScene !== "results") setLeavingResults(false);
   // Used once that head is browsed over; a Song or results end it too.
   if (
     staying &&
@@ -174,6 +186,9 @@ export function StageFrame({
         setBrowsingHead(null);
       },
       stayOnSongBrowser: setStaying,
+      browseAfterResults: () => {
+        if (serverScene === "results") setLeavingResults(true);
+      },
       store,
       takeStageBack,
     };
@@ -189,6 +204,7 @@ export function StageFrame({
     takeStageBack,
     setBrowsingHead,
     setStaying,
+    setLeavingResults,
   ]);
   const internals = useMemo<FrameInternals>(
     () => ({ api, layersRef, keysRef }),

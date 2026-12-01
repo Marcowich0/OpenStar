@@ -5,8 +5,11 @@
 // hatched bar and an "unfinished" stamp for a Player who did not finish; and
 // "Next: <Song>" (or Done) leading on, with Fix the timing beside it (the
 // sung Song's Timing editor, `adminEntry.ts`), and the Join chip in the bottom-left
-// corner (#250). It sounds the bars rising (`resultsRise`), their landing
-// (`fanfare`) and the first sticker (`highScore`), #262.
+// corner (#250). While a next Song waits, ◀ Song browser (or Esc) closes the
+// results for the song browser instead of its Line-up, which waits behind
+// the Up next banner; with an empty Queue, Done and Esc both go there. It
+// sounds the bars rising (`resultsRise`), their landing (`fanfare`) and the
+// first sticker (`highScore`), #262.
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -26,7 +29,8 @@ import { Avatar } from "../../../ui/Avatar";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { Score } from "../../../ui/Score";
-import { useStageFrame } from "../../frame/stageFrameContext";
+import { useStageFrame, useStageKeys } from "../../frame/stageFrameContext";
+import { KeyHint } from "../../input/KeyHint";
 import { StageJoinChip } from "../../joinCard/StageJoinCard";
 import { useStageSounds } from "../../sound/StageSounds";
 import { resultsView, type BarView } from "./resultsView";
@@ -35,11 +39,24 @@ import "./results.css";
 const selectParty = (live: LiveState) => live.stage?.party ?? null;
 
 export function ResultsScene() {
-  const { store } = useStageFrame();
+  const { store, browseAfterResults } = useStageFrame();
   const party = useLive(selectParty, store);
   const songs = useQuery(songsQuery()).data?.songs;
   const [closing, setClosing] = useState(false);
   const openAdmin = useOpenAdmin();
+  // Closes the results once: on to the next Line-up, or the song browser.
+  const close = (toSongBrowser: boolean) => {
+    if (closing) return;
+    setClosing(true);
+    if (toSongBrowser) browseAfterResults();
+    store.send({ type: "closeResults" });
+  };
+  useStageKeys({
+    Escape: () => {
+      close(true);
+      return true;
+    },
+  });
   const results = party?.results;
   if (!party || !results) return null;
   const songOf = (id: number | undefined): SongSummary | undefined =>
@@ -53,9 +70,10 @@ export function ResultsScene() {
         song={songOf(results.songId) ?? null}
         next={next ? (songOf(next.songId)?.title ?? "") : null}
         onNext={() => {
-          if (closing) return;
-          setClosing(true);
-          store.send({ type: "closeResults" });
+          close(false);
+        }}
+        onSongBrowser={() => {
+          close(true);
         }}
         onFixTiming={() => {
           openAdmin({
@@ -79,6 +97,11 @@ export interface ResultsBodyProps {
   /** The next Request's Song title, or `null` with an empty Queue (Done). */
   next: string | null;
   onNext: () => void;
+  /**
+   * Closes the results for the song browser; shown only beside a next Song
+   * (Done already goes there).
+   */
+  onSongBrowser?: () => void;
   /** Opens the sung Song's Timing editor; no button without it. */
   onFixTiming?: () => void;
 }
@@ -89,6 +112,7 @@ export function ResultsBody({
   song,
   next,
   onNext,
+  onSongBrowser,
   onFixTiming,
 }: ResultsBodyProps) {
   const view = resultsView(results.players);
@@ -122,6 +146,12 @@ export function ResultsBody({
       </ol>
 
       <div className="absolute right-[60px] bottom-[60px] flex items-center gap-6">
+        {onSongBrowser && next !== null && (
+          <Button onPress={onSongBrowser}>
+            {t("stage.browse.songs")}
+            <KeyHint keyName="Esc" />
+          </Button>
+        )}
         {onFixTiming && (
           <Button onPress={onFixTiming}>
             <Icon name="timing" />
@@ -130,8 +160,9 @@ export function ResultsBody({
         )}
         <div data-stage-default>
           <Button fill="green" onPress={onNext}>
-            {/* A long title stays clear of the Join chip. */}
-            <span className="max-w-[760px] truncate">
+            {/* A long title stays clear of the Join chip, beside
+                ◀ Song browser and Fix the timing too. */}
+            <span className="max-w-[560px] truncate">
               {next === null
                 ? t("stage.results.done")
                 : t("stage.results.next", { song: next })}

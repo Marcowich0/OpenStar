@@ -50,6 +50,17 @@ test("the Stage queues a Song with + Queue, then sings another now", async ({
   await expect(frame).toHaveAttribute("data-scene", "lineUp");
   await expect(stage.getByRole("heading", { level: 1 })).toHaveText(first);
 
+  // Start holds the focus, so Enter would start the Line-up as it stands;
+  // Esc goes back to the song browser, the Line-up behind Up next.
+  await expect(
+    stage.getByRole("button", { name: "Start", exact: true }),
+  ).toBeFocused();
+  await stage.keyboard.press("Escape");
+  await expect(frame).toHaveAttribute("data-scene", "songBrowser");
+  await expect(stage.getByTestId("browse-up-next")).toHaveAccessibleName(
+    `Up next: ${first}. Back to Line-up`,
+  );
+
   // Leave the Stage on an empty Queue for the next test.
   await newParty(stage);
 });

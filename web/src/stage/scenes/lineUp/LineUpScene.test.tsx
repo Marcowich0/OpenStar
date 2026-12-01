@@ -770,6 +770,10 @@ describe("warnings and Start", () => {
   it("starts a ready Line-up with Start or Space", () => {
     const { sent } = setup();
     expect(startButton()).toHaveAttribute("aria-disabled", "false");
+    // Space from anywhere in the scene, not only on Start.
+    act(() => {
+      screen.getByRole("button", { name: "Who: Bo" }).focus();
+    });
     press(" ");
     click(startButton());
     expect(sent.filter((m) => m.type === "controlSong")).toEqual([
@@ -894,6 +898,39 @@ describe("warnings and Start", () => {
         name: "Pick a mic",
       }),
     ).toHaveFocus();
+  });
+
+  it("holds the focus on Start when it opens, so Enter starts the Line-up as it stands", () => {
+    const { sent } = setup();
+    expect(startButton()).toHaveFocus();
+    press("Enter");
+    act(() => {
+      fireEvent.keyUp(startButton(), { key: "Enter" });
+    });
+    expect(sent.filter((m) => m.type === "controlSong")).toEqual([
+      { type: "controlSong", requestId: 1, control: "start" },
+    ]);
+  });
+
+  it("goes to the song browser on Esc, and back to the Line-up on its Up next banner", () => {
+    setup();
+    const frame = () => document.querySelector("[data-stage-frame]");
+    press("Escape");
+    expect(frame()).toHaveAttribute("data-scene", "songBrowser");
+    click(screen.getByTestId("browse-up-next"));
+    expect(frame()).toHaveAttribute("data-scene", "lineUp");
+  });
+
+  it("closes an open pick list on Esc and stays on the Line-up", () => {
+    setup();
+    click(screen.getByRole("button", { name: "Who: Bo" }));
+    expect(screen.getByRole("menu", { name: "Who sings" })).toBeVisible();
+    press("Escape");
+    expect(screen.queryByRole("menu", { name: "Who sings" })).toBeNull();
+    expect(document.querySelector("[data-stage-frame]")).toHaveAttribute(
+      "data-scene",
+      "lineUp",
+    );
   });
 
   it("moves the focus to the first warning's fix on Enter on the greyed Start", () => {

@@ -3,7 +3,8 @@
 // - `useStageFrame()`: the current scene and overlay, `openOverlay(id)`,
 //   `openSongDetail(song)`, `closeOverlay()`, the song browser shown over a
 //   waiting Line-up (`browsing`, `browseSongs()`, `backToLineUp()`,
-//   `stayOnSongBrowser()`), the live store and `takeStageBack()`.
+//   `stayOnSongBrowser()`, `browseAfterResults()`), the live store and
+//   `takeStageBack()`.
 // - `useStageKeys(bindings, { global })`: key bindings. They fire only while
 //   the layer they were bound in is the top one (the scene, an overlay or a
 //   pick list), before the frame's own keys; `global` bindings fire on every
@@ -56,6 +57,12 @@ export interface StageFrameApi {
    * browses over that head); `false` drops that, when the add is refused.
    */
   stayOnSongBrowser: (stay: boolean) => void;
+  /**
+   * The results' ◀ Song browser (or Esc), before it closes the results:
+   * the Stage goes on to the song browser rather than the next head's
+   * Line-up, which waits behind the Up next banner.
+   */
+  browseAfterResults: () => void;
   store: LiveStore;
   /** Makes this browser the Stage again (Stage moved here). */
   takeStageBack: () => void;
