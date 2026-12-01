@@ -48,7 +48,8 @@
 //!   [`UserMessage::UsdbSongInLibrary`] when the USDB id is already in the
 //!   Library, or [`UserMessage::UsdbCredentialsMissing`] without the USDB
 //!   login; `400` with [`UserMessage::InvalidMessage`] for a video link that
-//!   is not `http(s)://`. The Download runs as a job of kind `download`.
+//!   is not `http(s)://`. Without a video link the Download takes the
+//!   first video candidate. The Download runs as a job of kind `download`.
 //! - `GET /api/usdb/songs/{id}/version`: which USDB version of the text the
 //!   Library holds for the id, [`UsdbTextVersion`] (not guarded).
 //!
@@ -379,8 +380,11 @@ pub struct VideoDetailsQuery {
 pub struct StartDownload {
     pub usdb_id: u32,
     /// The video picked in the video picker: an `http://` or `https://` link
-    /// on any host yt-dlp supports.
-    pub video_url: String,
+    /// on any host yt-dlp supports. `None`: the first video candidate (the
+    /// one the picker would preselect), chosen when the Download runs; it
+    /// fails with [`UserMessage::NoVideoFound`] when there is none.
+    #[serde(default)]
+    pub video_url: Option<String>,
     /// The browser that starts the Download: its Phone id (every browser
     /// keeps one, the Stage computer's too), so that browser alone can offer
     /// "Add to Queue" once it is done.

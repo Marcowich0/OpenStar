@@ -29,7 +29,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
-use openstar_protocol::jobs::{DownloadDetails, DownloadRate, Job, JobId, JobKind, JobState};
+use openstar_protocol::jobs::{
+    DownloadDetails, DownloadRate, Job, JobId, JobKind, JobState, VideoChangeDetails,
+};
 use openstar_protocol::library::{SongId, SongIdentity};
 use openstar_protocol::{ChangeTopic, ServerMessage, UserMessage};
 use serde::{Deserialize, Serialize};
@@ -109,6 +111,7 @@ pub enum JobParams {
     UsdbMirrorRefetch,
     UsdbMirrorUpdate,
     Download(crate::usdb::DownloadJob),
+    VideoChange(crate::library::VideoChangeJob),
 }
 
 impl JobParams {
@@ -121,6 +124,7 @@ impl JobParams {
             Self::UsdbMirrorRefetch => JobKind::UsdbMirrorRefetch,
             Self::UsdbMirrorUpdate => JobKind::UsdbMirrorUpdate,
             Self::Download(_) => JobKind::Download,
+            Self::VideoChange(_) => JobKind::VideoChange,
         }
     }
 
@@ -130,7 +134,7 @@ impl JobParams {
             Self::Conversion(_) | Self::Loudness(_) => Lane::Ffmpeg,
             Self::PitchTrack(_) => Lane::PitchTrack,
             Self::UsdbMirrorRefetch | Self::UsdbMirrorUpdate => Lane::UsdbMirror,
-            Self::Download(_) => Lane::Downloads,
+            Self::Download(_) | Self::VideoChange(_) => Lane::Downloads,
         }
     }
 
@@ -151,6 +155,9 @@ impl JobParams {
             // Every start empties the temporary Song folders before any job
             // runs (`library::clear_staging`), so it starts from scratch.
             Self::Download(_) => AfterRestart::StartAgain,
+            // The same: its temporary folder is gone, and it changes nothing
+            // in the Library until its last step.
+            Self::VideoChange(_) => AfterRestart::StartAgain,
         }
     }
 
@@ -158,6 +165,14 @@ impl JobParams {
     fn download_details(&self) -> Option<DownloadDetails> {
         match self {
             Self::Download(job) => Some(job.details()),
+            _ => None,
+        }
+    }
+
+    /// What a browser is told about a Video change besides its state.
+    fn video_change_details(&self) -> Option<VideoChangeDetails> {
+        match self {
+            Self::VideoChange(job) => Some(job.details()),
             _ => None,
         }
     }
@@ -171,6 +186,7 @@ impl JobParams {
             Self::UsdbMirrorRefetch => crate::usdb::mirror::refetch(ctx).await,
             Self::UsdbMirrorUpdate => crate::usdb::mirror::update(ctx).await,
             Self::Download(job) => job.run(ctx).await,
+            Self::VideoChange(job) => job.run(ctx).await,
         }
     }
 }
@@ -202,6 +218,9 @@ pub(crate) struct UsdbEnv {
     pub(crate) usdb: crate::usdb::UsdbClient,
     pub(crate) clock: crate::clock::Clock,
     pub(crate) ytdlp: crate::ytdlp::YtDlp,
+    /// The video picker's yt-dlp queue, shared with the picker: a Download
+    /// without a chosen video searches through it.
+    pub(crate) video_lookups: crate::usdb::videos::VideoLookups,
     /// The scanner is made after the runner starts (it queues conversions
     /// with it), so it arrives here once the server has made it.
     pub(crate) scanner: watch::Receiver<Option<crate::library::Scanner>>,
@@ -439,6 +458,7 @@ impl Runner {
                 .ok();
             let kind = params.as_ref().map_or(JobKind::Test, JobParams::kind);
             let mut download = params.as_ref().and_then(JobParams::download_details);
+            let video_change = params.as_ref().and_then(JobParams::video_change_details);
             let mut state = match row.state {
                 StoredState::Queued => JobState::Queued,
                 StoredState::Running => JobState::Running { percent: None },
@@ -502,6 +522,7 @@ impl Runner {
                         kind,
                         state,
                         download,
+                        video_change,
                     },
                 },
             );
@@ -559,6 +580,7 @@ impl Runner {
             kind: params.kind(),
             state: JobState::Queued,
             download: params.download_details(),
+            video_change: params.video_change_details(),
         };
         self.broadcast(&job).await;
         self.jobs.insert(

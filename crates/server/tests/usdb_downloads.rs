@@ -116,7 +116,7 @@ async fn start_download(app: &TestApp, cookie: Option<&str>, id: u32) -> reqwest
         .post(app.url("/api/downloads"))
         .json(&StartDownload {
             usdb_id: id,
-            video_url: VIDEO.to_owned(),
+            video_url: Some(VIDEO.to_owned()),
             browser: browser(),
         });
     if let Some(cookie) = cookie {
@@ -283,6 +283,42 @@ async fn starting_a_download_needs_an_unlock_but_the_picker_does_not() {
     let cookie = app.unlock().await;
     let id = download(&app, &cookie, 1).await;
     assert_eq!(ended(&app, id).await, JobState::Done);
+}
+
+#[tokio::test]
+async fn without_a_chosen_video_a_download_takes_the_first_candidate() {
+    let usdb = fake_usdb().await;
+    let stub = YtDlpStub::new();
+    let app = started(&usdb, &stub).await;
+    let cookie = app.unlock().await;
+    let picker: openstar_protocol::usdb::UsdbVideoCandidates =
+        app.get_json("/api/usdb/songs/1/videos").await;
+    let first = picker.candidates[0].url.clone();
+
+    let response = app
+        .http()
+        .post(app.url("/api/downloads"))
+        .header("cookie", &cookie)
+        .json(&serde_json::json!({ "usdbId": 1, "browser": browser() }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK, "no videoUrl is needed");
+    let id = response.json::<DownloadStarted>().await.unwrap().job_id;
+    assert_eq!(job(&app, id).await.download.unwrap().video_url, None);
+    assert_eq!(ended(&app, id).await, JobState::Done);
+
+    let fetched: Vec<String> = downloads_run(&stub)
+        .into_iter()
+        .filter(|call| call.iter().any(|arg| arg == "--remux-video"))
+        .map(|call| call.last().unwrap().clone())
+        .collect();
+    assert_eq!(fetched, std::slice::from_ref(&first));
+    let metadata: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(app.songs_dir().join(SONG_1_FOLDER).join("metadata.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(metadata["video"], first.as_str());
 }
 
 #[tokio::test]
@@ -574,7 +610,7 @@ async fn a_link_that_is_not_http_is_refused() {
         .header("cookie", &cookie)
         .json(&StartDownload {
             usdb_id: 1,
-            video_url: "--exec=rm -rf /".to_owned(),
+            video_url: Some("--exec=rm -rf /".to_owned()),
             browser: browser(),
         })
         .send()
@@ -683,7 +719,7 @@ async fn every_browser_sees_each_download_with_its_song_and_live_progress() {
         assert_eq!(details.usdb_id, 1);
         assert_eq!(details.artist.as_deref(), Some("Placeholder Artist"));
         assert_eq!(details.title.as_deref(), Some("Re: Stacks"));
-        assert_eq!(details.video_url, VIDEO);
+        assert_eq!(details.video_url.as_deref(), Some(VIDEO));
         assert_eq!(details.browser, browser());
         assert_eq!(
             details.rate,

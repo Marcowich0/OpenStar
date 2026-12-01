@@ -3,6 +3,7 @@ import type { DownloadDetails } from "./DownloadDetails";
 import type { JobId } from "./JobId";
 import type { JobKind } from "./JobKind";
 import type { JobState } from "./JobState";
+import type { VideoChangeDetails } from "./VideoChangeDetails";
 
 /**
  * One background job.
@@ -12,4 +13,9 @@ export type Job = { id: JobId, kind: JobKind, state: JobState,
  * What a Download fetches, and how fast while yt-dlp runs. Only on
  * Download jobs.
  */
-download?: DownloadDetails, };
+download?: DownloadDetails, 
+/**
+ * Which Song a Video change is for, and from which video. Only on
+ * Video change jobs.
+ */
+videoChange?: VideoChangeDetails, };

@@ -304,6 +304,22 @@ pub(crate) fn router(state: &AppState) -> (Router, Vec<Endpoint>) {
             Guarded(Writes),
             library::timing::restore_original,
         )
+        // The videos a Song could take instead: reads USDB and runs yt-dlp
+        // lookups, writing nothing.
+        .add(
+            Method::GET,
+            "/api/songs/{id}/videos",
+            NotGuarded,
+            library::video_change::candidates,
+        )
+        // A Video change replaces the Song's media (and may set its `.txt`'s
+        // media headers): guarded, and refused on a read-only Library.
+        .add(
+            Method::POST,
+            "/api/songs/{id}/video",
+            Guarded(Writes),
+            library::video_change::start,
+        )
         .add(
             Method::GET,
             "/api/songs/{id}/high-scores",

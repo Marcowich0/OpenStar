@@ -4,7 +4,8 @@
 // change notice, like every Song list. Each row is where the Song's admin
 // actions attach: Restore Original (#188, on a Song with an Original), Delete (#190,
 // press and hold, to the trash), the Timing editor
-// (#218) and Fit to the singing (#223), passed as the row's `children`.
+// (#218), Fit to the singing (#223) and Video (another video for the Song,
+// `ChangeVideo.tsx`), passed as the row's `children`.
 // Below the list, the trash (#191) lists the deleted Songs to restore. The
 // editor's link shows only with a fine pointer and room for it
 // (`useFullTimingEditor`); any other browser gets Fit to the singing instead.
@@ -24,9 +25,11 @@ import { useLive } from "../live/useLive";
 import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
 import { AdminSection } from "./AdminSection";
+import { ChangeVideo } from "./ChangeVideo";
 import { DeleteSong } from "./DeleteSong";
 import { RestoreOriginal } from "./RestoreOriginal";
 import { Trash } from "./Trash";
+import { useLiveJobs } from "./useLiveJobs";
 import { PhoneAutoFit } from "./timing/PhoneAutoFit";
 import { TimingEditorLink } from "./timing/TimingEditorLink";
 import { useFullTimingEditor } from "./timing/useFullTimingEditor";
@@ -62,6 +65,7 @@ export function Songs({
   const originals = new Set(useQuery(originalsQuery).data ?? []);
   const fullEditor = useFullTimingEditor();
   const playing = useLive(playingSong, store);
+  const jobs = useLiveJobs(store) ?? [];
 
   return (
     <AdminSection title={t("admin.songs")} writesLibrary>
@@ -101,9 +105,17 @@ export function Songs({
                     playing={playing === song.id}
                   />
                 ) : undefined;
+                const video = (
+                  <ChangeVideo
+                    song={song}
+                    jobs={jobs}
+                    playing={playing === song.id}
+                  />
+                );
                 return fullEditor ? (
                   <AdminSongRow key={song.id} song={song}>
                     <TimingEditorLink song={song} />
+                    {video}
                     {restore}
                     <DeleteSong song={song} />
                   </AdminSongRow>
@@ -116,6 +128,7 @@ export function Songs({
                     {(control, details) => (
                       <AdminSongRow song={song} below={details}>
                         {control}
+                        {video}
                         {restore}
                         <DeleteSong song={song} />
                       </AdminSongRow>

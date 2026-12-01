@@ -71,7 +71,7 @@ impl From<TimingOperation> for Operation {
 
 /// Why a Timing edit or a restore is not done.
 #[derive(Debug)]
-enum Refused {
+pub(super) enum Refused {
     /// No parsed `.txt` with this id is in the index.
     NotFound,
     /// The file on disk is not the one OpenStar loaded.
@@ -115,21 +115,21 @@ impl IntoResponse for Refused {
 }
 
 /// A Song's `.txt` read from disk and checked against the index.
-struct OnDisk {
+pub(super) struct OnDisk {
     /// Relative to the Library.
-    path: String,
+    pub(super) path: String,
     /// The absolute path.
-    file: PathBuf,
-    bytes: Vec<u8>,
-    version: TxtVersion,
-    mtime_ns: i64,
-    size: u64,
-    parsed: txt::TxtFile,
+    pub(super) file: PathBuf,
+    pub(super) bytes: Vec<u8>,
+    pub(super) version: TxtVersion,
+    pub(super) mtime_ns: i64,
+    pub(super) size: u64,
+    pub(super) parsed: txt::TxtFile,
 }
 
 /// The `.txt` of Song `id` as it is on disk, refused unless it is the file
 /// the index loaded: same mtime and same content hash.
-async fn load(scanner: &Scanner, id: SongId) -> Result<OnDisk, Refused> {
+pub(super) async fn load(scanner: &Scanner, id: SongId) -> Result<OnDisk, Refused> {
     let loaded = scanner
         .inner
         .db
@@ -191,7 +191,7 @@ impl Scanner {
     /// its row, and tells every browser. An own write that changed the
     /// Song's identity key moves its Score records in the same transaction
     /// ([`index::store_own_write`]).
-    async fn reindex(&self, path: String) -> anyhow::Result<()> {
+    pub(super) async fn reindex(&self, path: String) -> anyhow::Result<()> {
         let root = self.inner.songs_dir.clone();
         let file = tokio::task::spawn_blocking(move || scan::read_file(&root, &path)).await??;
         let parser_version = self.inner.parser_version;
@@ -292,7 +292,7 @@ pub(crate) async fn save(
 
 /// Keeps the Original if there is none, then replaces the `.txt`
 /// atomically, unless the file changed on disk since it was loaded.
-fn write_edit(on_disk: &OnDisk, bytes: &[u8]) -> Result<(), Refused> {
+pub(super) fn write_edit(on_disk: &OnDisk, bytes: &[u8]) -> Result<(), Refused> {
     keep_original(&on_disk.file, &on_disk.bytes)?;
     let metadata = std::fs::metadata(&on_disk.file)?;
     if scan::mtime_ns(&metadata) != on_disk.mtime_ns || metadata.len() != on_disk.size {
@@ -376,7 +376,7 @@ fn original_path(txt: &Path) -> PathBuf {
 
 /// A new temporary file's path beside `txt`: `.<name>.openstar-<n>.tmp`,
 /// which never ends in `.txt`, so no scan and no UltraStar program reads it.
-fn temp_path(txt: &Path) -> PathBuf {
+pub(super) fn temp_path(txt: &Path) -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let name = txt.file_name().unwrap_or_default().to_string_lossy();
@@ -436,7 +436,7 @@ fn keep_original(txt: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// Replaces `txt` with `bytes`: written to a temporary file in the same
 /// folder (with the old file's permissions), then renamed over it, so the
 /// `.txt` is always either the old or the new file, never half of one.
-fn replace_atomically(txt: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(super) fn replace_atomically(txt: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let permissions = std::fs::metadata(txt)?.permissions();
     let temp = write_temp(txt, bytes)?;
     let renamed =
@@ -451,7 +451,7 @@ fn replace_atomically(txt: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 /// Flushes the folder holding `file`, so a rename survives a power cut.
 /// Best effort: not every filesystem allows it.
-fn sync_folder(file: &Path) {
+pub(super) fn sync_folder(file: &Path) {
     if let Some(folder) = file.parent()
         && let Ok(folder) = File::open(folder)
     {

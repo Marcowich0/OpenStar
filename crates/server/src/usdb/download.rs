@@ -47,8 +47,11 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::detail::normalise_video_link;
 use super::ytdlp_progress::{PROGRESS_TEMPLATE, parse_progress_line};
-use super::{UsdbClient, UsdbCover, parse_gettxt, rewrite_song_txt};
+use super::{
+    UsdbClient, UsdbCover, comment_links, parse_gettxt, rewrite_song_txt, video_tag_links,
+};
 use crate::AppState;
 use crate::db::Database;
 use crate::jobs::{JobContext, JobParams};
@@ -85,8 +88,10 @@ const VIDEO_FILE: &str = "video.mp4";
 #[serde(rename_all = "camelCase")]
 pub struct DownloadJob {
     pub usdb_id: u32,
-    /// The video picked in the picker, an `http(s)://` link.
-    pub video_url: String,
+    /// The video picked in the picker, an `http(s)://` link; `None`: the
+    /// first video candidate, chosen when the Download runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_url: Option<String>,
     /// The browser that started it (its Phone id).
     pub browser: PhoneId,
     /// The song's artist and title in the USDB mirror when it started,
@@ -193,16 +198,17 @@ async fn unless_cancelled<T>(
     }
 }
 
-/// The Download's percentage for yt-dlp's `percent` of the video.
-fn video_percent(percent: f32) -> u8 {
-    let span = f32::from(VIDEO_DONE - TEXT_DONE);
+/// The job's percentage for yt-dlp's `percent` of the video, which fills
+/// `span`.
+fn video_percent(percent: f32, (from, to): (u8, u8)) -> u8 {
+    let width = f32::from(to - from);
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
-        reason = "between TEXT_DONE and VIDEO_DONE"
+        reason = "between `from` and `to`"
     )]
-    let into = (percent.clamp(0.0, 100.0) / 100.0 * span).floor() as u8;
-    TEXT_DONE + into
+    let into = (percent.clamp(0.0, 100.0) / 100.0 * width).floor() as u8;
+    from + into
 }
 
 impl DownloadJob {
@@ -298,46 +304,19 @@ impl DownloadJob {
         ctx.progress.report(TEXT_DONE);
 
         // 2. The video: a cancel kills yt-dlp (and waits for it to end).
-        let ytdlp = usdb.ytdlp.program().await;
-        let mut forbidden = false;
-        let mut highest = TEXT_DONE;
-        let mut retry = 0;
-        loop {
-            let attempt = self
-                .fetch_video(ctx, &ytdlp, folder.path(), forbidden, &mut highest)
-                .await
-                .and_then(|()| check_video(folder.path()).map_err(Into::into));
-            match attempt {
-                Ok(()) => break,
-                Err(failure) => {
-                    if failure.stderr.iter().any(|line| line.contains(FORBIDDEN)) {
-                        forbidden = true;
-                    }
-                    let message = match failure.message {
-                        UserMessage::ToolFailed { .. } => UserMessage::VideoDownloadFailed,
-                        other => other,
-                    };
-                    if retry >= RETRIES || !may_pass(&message) {
-                        return Err(message);
-                    }
-                    let wait = retry_wait(retry);
-                    tracing::info!(
-                        usdb_id = id,
-                        ?wait,
-                        forbidden,
-                        "a Download's video failed: trying again"
-                    );
-                    remove_partial_video(folder.path()).await;
-                    unless_cancelled(ctx, async {
-                        client.wait(wait).await;
-                        Ok(())
-                    })
-                    .await?;
-                    retry += 1;
-                }
-            }
-        }
-        let folder = write_metadata(folder, id, self.video_url.clone()).await?;
+        let video_url = match &self.video_url {
+            Some(url) => url.clone(),
+            None => unless_cancelled(ctx, first_video(usdb, id, &text)).await?,
+        };
+        fetch_video(
+            ctx,
+            usdb,
+            folder.path(),
+            &video_url,
+            (TEXT_DONE, VIDEO_DONE),
+        )
+        .await?;
+        let folder = write_metadata(folder, id, video_url).await?;
         ctx.progress.report(VIDEO_DONE);
         Ok(Prepared {
             folder,
@@ -346,58 +325,130 @@ impl DownloadJob {
             sha256,
         })
     }
+}
 
-    /// One yt-dlp run into `folder`, reporting its progress lines.
-    async fn fetch_video(
-        &self,
-        ctx: &JobContext,
-        ytdlp: &str,
-        folder: &Path,
-        forbidden: bool,
-        highest: &mut u8,
-    ) -> Result<(), crate::jobs::ToolFailure> {
-        let mut command = ctx
-            .slot
-            .command(ytdlp)
-            .arg("--newline")
-            .arg("--progress-template")
-            .arg(PROGRESS_TEMPLATE)
-            .arg("--no-playlist")
-            .arg("-S")
-            .arg(FORMAT_SORT)
-            .arg("--merge-output-format")
-            .arg("mp4")
-            .arg("--remux-video")
-            .arg("mp4")
-            .arg("-P")
-            .arg(folder)
-            .arg("-o")
-            .arg("video.%(ext)s");
-        if forbidden {
-            for arg in FORBIDDEN_FALLBACK {
-                command = command.arg(arg);
+/// The first video candidate for USDB song `id`, as the picker would
+/// preselect it: the text's first `#VIDEO` tag, else the newest comment
+/// link, else the top yt-dlp search hit for `Artist - Title`.
+async fn first_video(
+    usdb: &crate::jobs::UsdbEnv,
+    id: u32,
+    text: &str,
+) -> Result<String, UserMessage> {
+    if let Some(url) = video_tag_links(text).into_iter().next() {
+        return Ok(normalise_video_link(&url));
+    }
+    let client = &usdb.usdb;
+    let detail = with_retries(client, "detail page", || client.detail_page(id)).await?;
+    if let Some(url) = comment_links(&detail).into_iter().next() {
+        return Ok(normalise_video_link(&url));
+    }
+    let query = super::videos::query_from_text(text).ok_or(UserMessage::NoVideoFound)?;
+    let hits = with_retries(client, "video search", || usdb.video_lookups.search(&query)).await?;
+    hits.into_iter()
+        .next()
+        .map(|hit| hit.url)
+        .ok_or(UserMessage::NoVideoFound)
+}
+
+/// Fetches `url` with yt-dlp into `folder` as `video.mp4`, reporting its
+/// progress between `span.0` and `span.1` percent. A failure that may pass
+/// is tried [`RETRIES`] more times; once yt-dlp says YouTube refused the
+/// video, later attempts ask as other player clients. Every file but
+/// `song.txt` and `cover.jpg` is removed between attempts.
+pub(crate) async fn fetch_video(
+    ctx: &JobContext,
+    usdb: &crate::jobs::UsdbEnv,
+    folder: &Path,
+    url: &str,
+    span: (u8, u8),
+) -> Result<(), UserMessage> {
+    let ytdlp = usdb.ytdlp.program().await;
+    let mut forbidden = false;
+    let mut highest = span.0;
+    let mut retry = 0;
+    loop {
+        let attempt = fetch_video_once(ctx, &ytdlp, folder, url, forbidden, span, &mut highest)
+            .await
+            .and_then(|()| check_video(folder).map_err(Into::into));
+        match attempt {
+            Ok(()) => return Ok(()),
+            Err(failure) => {
+                if failure.stderr.iter().any(|line| line.contains(FORBIDDEN)) {
+                    forbidden = true;
+                }
+                let message = match failure.message {
+                    UserMessage::ToolFailed { .. } => UserMessage::VideoDownloadFailed,
+                    other => other,
+                };
+                if retry >= RETRIES || !may_pass(&message) {
+                    return Err(message);
+                }
+                let wait = retry_wait(retry);
+                tracing::info!(?wait, forbidden, "a video fetch failed: trying again");
+                remove_partial_video(folder).await;
+                unless_cancelled(ctx, async {
+                    usdb.usdb.wait(wait).await;
+                    Ok(())
+                })
+                .await?;
+                retry += 1;
             }
         }
-        command
-            .arg("--")
-            .arg(&self.video_url)
-            .run_lines_with_stderr(|line| {
-                let Some(progress) = parse_progress_line(line) else {
-                    return;
-                };
-                // A video with separate audio is fetched as two files: the
-                // percentage never goes back for the second one.
-                *highest = (*highest).max(video_percent(progress.percent));
-                ctx.progress.report_rate(
-                    *highest,
-                    DownloadRate {
-                        bytes_per_second: progress.bytes_per_second,
-                        eta_seconds: progress.eta_seconds,
-                    },
-                );
-            })
-            .await
     }
+}
+
+/// One yt-dlp run into `folder`, reporting its progress lines.
+async fn fetch_video_once(
+    ctx: &JobContext,
+    ytdlp: &str,
+    folder: &Path,
+    url: &str,
+    forbidden: bool,
+    span: (u8, u8),
+    highest: &mut u8,
+) -> Result<(), crate::jobs::ToolFailure> {
+    let mut command = ctx
+        .slot
+        .command(ytdlp)
+        .arg("--newline")
+        .arg("--progress-template")
+        .arg(PROGRESS_TEMPLATE)
+        .arg("--no-playlist")
+        .arg("-S")
+        .arg(FORMAT_SORT)
+        .arg("--merge-output-format")
+        .arg("mp4")
+        .arg("--remux-video")
+        .arg("mp4")
+        .arg("-P")
+        .arg(folder)
+        .arg("-o")
+        .arg("video.%(ext)s");
+    if forbidden {
+        for arg in FORBIDDEN_FALLBACK {
+            command = command.arg(arg);
+        }
+    }
+    command
+        .arg("--")
+        .arg(url)
+        .run_lines_with_stderr(|line| {
+            let Some(progress) = parse_progress_line(line) else {
+                return;
+            };
+            // A video with separate audio is fetched as two files: the
+            // percentage never goes back for the second one.
+            *highest = (*highest).max(video_percent(progress.percent, span));
+            ctx.progress.report_rate(
+                *highest,
+                DownloadRate {
+                    bytes_per_second: progress.bytes_per_second,
+                    eta_seconds: progress.eta_seconds,
+                },
+            );
+        })
+        .await
 }
 
 /// Removes what a failed yt-dlp run left in the temporary folder, so the
@@ -548,7 +599,11 @@ pub(crate) async fn start(
     State(state): State<AppState>,
     Json(body): Json<StartDownload>,
 ) -> Response {
-    if !is_web_link(&body.video_url) {
+    if body
+        .video_url
+        .as_deref()
+        .is_some_and(|url| !is_web_link(url))
+    {
         return refused(StatusCode::BAD_REQUEST, UserMessage::InvalidMessage);
     }
     if state.config.usdb.is_none() {
@@ -622,9 +677,9 @@ async fn mirrored_name(db: &Database, usdb_id: u32) -> anyhow::Result<Option<(St
 }
 
 /// `POST /api/downloads/{id}/cancel` (not guarded: anyone may stop a
-/// Download): cancels a waiting or running Download; its yt-dlp process is
-/// stopped and its temporary folder removed. `204`, or `404` when `id` is no
-/// waiting or running Download.
+/// Download): cancels a waiting or running Download or Video change; its
+/// yt-dlp process is stopped and its temporary folder removed. `204`, or
+/// `404` when `id` is no waiting or running Download or Video change.
 pub(crate) async fn cancel(State(state): State<AppState>, UrlPath(id): UrlPath<i64>) -> StatusCode {
     let id = JobId(id);
     let Some(jobs) = state.jobs.list().await else {
@@ -632,11 +687,11 @@ pub(crate) async fn cancel(State(state): State<AppState>, UrlPath(id): UrlPath<i
     };
     let cancellable = jobs.iter().any(|job| {
         job.id == id
-            && job.kind == JobKind::Download
+            && matches!(job.kind, JobKind::Download | JobKind::VideoChange)
             && matches!(job.state, JobState::Queued | JobState::Running { .. })
     });
     if cancellable && state.jobs.cancel(id).await {
-        tracing::info!(job = id.0, "a Download is cancelled");
+        tracing::info!(job = id.0, "a Download or Video change is cancelled");
         StatusCode::NO_CONTENT
     } else {
         StatusCode::NOT_FOUND
@@ -675,7 +730,7 @@ mod tests {
     fn stored_parameters_are_camel_case() {
         let job = JobParams::Download(DownloadJob {
             usdb_id: 7,
-            video_url: "https://example.com/v".into(),
+            video_url: Some("https://example.com/v".into()),
             browser: PhoneId("p".into()),
             artist: None,
             title: None,
@@ -703,9 +758,10 @@ mod tests {
 
     #[test]
     fn the_video_fills_the_span_between_text_and_video() {
-        assert_eq!(video_percent(0.0), 10);
-        assert_eq!(video_percent(50.0), 50);
-        assert_eq!(video_percent(100.0), 90);
-        assert_eq!(video_percent(250.0), 90);
+        let span = (TEXT_DONE, VIDEO_DONE);
+        assert_eq!(video_percent(0.0, span), 10);
+        assert_eq!(video_percent(50.0, span), 50);
+        assert_eq!(video_percent(100.0, span), 90);
+        assert_eq!(video_percent(250.0, span), 90);
     }
 }

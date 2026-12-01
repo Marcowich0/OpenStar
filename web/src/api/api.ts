@@ -6,6 +6,7 @@
 import type { DownloadStarted } from "../generated/DownloadStarted";
 import type { StartDownload } from "../generated/StartDownload";
 import type { AvOffset } from "../generated/AvOffset";
+import type { ChangeVideo } from "../generated/ChangeVideo";
 import type { AvOffsetQuery } from "../generated/AvOffsetQuery";
 import type { JobList } from "../generated/JobList";
 import type { LibraryProblem } from "../generated/LibraryProblem";
@@ -24,6 +25,7 @@ import type { SongDetail } from "../generated/SongDetail";
 import type { SongHighScores } from "../generated/SongHighScores";
 import type { SongId } from "../generated/SongId";
 import type { SongList } from "../generated/SongList";
+import type { SongVideoCandidates } from "../generated/SongVideoCandidates";
 import type { SongQuery } from "../generated/SongQuery";
 import type { TrashList } from "../generated/TrashList";
 import type { RoundStored } from "../generated/RoundStored";
@@ -45,6 +47,7 @@ import type { UsdbSearchResults } from "../generated/UsdbSearchResults";
 import type { UsdbStatus } from "../generated/UsdbStatus";
 import type { UsdbVideoCandidates } from "../generated/UsdbVideoCandidates";
 import type { VideoDetails } from "../generated/VideoDetails";
+import type { VideoChangeStarted } from "../generated/VideoChangeStarted";
 import type { VideoDetailsQuery } from "../generated/VideoDetailsQuery";
 import type { UserMessage } from "../generated/UserMessage";
 
@@ -97,6 +100,12 @@ export interface Endpoints {
   };
   "POST /api/songs/{id}/timing": { body: TimingSave; response: TimingPreview };
   "POST /api/songs/{id}/restore-original": { response: TxtVersion };
+  "GET /api/songs/{id}/videos": { response: SongVideoCandidates };
+  /** Guarded, writes the Library: starts a Video change. */
+  "POST /api/songs/{id}/video": {
+    body: ChangeVideo;
+    response: VideoChangeStarted;
+  };
   /** Guarded, writes the Library: moves the Song's folder to the trash; `204`. */
   "DELETE /api/songs/{id}": { response: null };
   "GET /api/library/originals": { response: SongId[] };
@@ -124,7 +133,7 @@ export interface Endpoints {
   };
   /** Guarded, and refused on a read-only Library. */
   "POST /api/downloads": { body: StartDownload; response: DownloadStarted };
-  /** Not guarded: stops a waiting or running Download; `204`, no body. */
+  /** Not guarded: stops a waiting or running Download or Video change; `204`, no body. */
   "POST /api/downloads/{id}/cancel": { response: null };
   "GET /api/usdb/songs/{id}/version": { response: UsdbTextVersion };
 }
@@ -259,6 +268,8 @@ const REFUSAL_CODES = {
   usdbListUnreadable: true,
   usdbSongInLibrary: true,
   usdbSongDownloading: true,
+  songVideoChanging: true,
+  noVideoFound: true,
   usdbNoSongText: true,
   usdbTextRejected: true,
   videoDownloadFailed: true,

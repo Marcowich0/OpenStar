@@ -90,6 +90,7 @@ mod usdb_pages;
 mod usdb_search;
 mod usdb_song_txt;
 mod usdb_videos;
+mod video_change;
 mod walking_skeleton;
 mod ytdlp_update;
 

@@ -921,6 +921,13 @@ pub enum UserMessage {
     /// A Download of the same USDB song is already waiting or running, so a
     /// second one is not started.
     UsdbSongDownloading,
+    /// A Video change of the same Song is already waiting or running, so a
+    /// second one is not started.
+    SongVideoChanging,
+    /// None of the places a Download takes a video from (the text's
+    /// `#VIDEO` tags, the comments, the yt-dlp search) offered one, so the
+    /// Download had nothing to take its audio and video from.
+    NoVideoFound,
     /// USDB's text page for the song held no text (no such song, or a page
     /// OpenStar does not know).
     UsdbNoSongText,

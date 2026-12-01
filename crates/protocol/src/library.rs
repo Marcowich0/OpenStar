@@ -14,6 +14,20 @@
 //! - `GET /api/songs/{id}/high-scores`: the Song's High score tables, as
 //!   [`crate::scoring::SongHighScores`]; `404` for an id that is not a
 //!   playable Song.
+//! - `GET /api/songs/{id}/videos`: the videos the Song can take its audio
+//!   and video from instead, as [`SongVideoCandidates`] (not guarded).
+//!   `404` with [`crate::UserMessage::SongNotInLibrary`] for an id that is
+//!   not a playable Song.
+//! - `POST /api/songs/{id}/video` with a [`ChangeVideo`]: starts a Video
+//!   change (**guarded**, writes the Library). Answers [`VideoChangeStarted`];
+//!   `409` with [`crate::UserMessage::SongVideoChanging`] while one of the
+//!   same Song waits or runs, `404` for an id that is not a playable Song,
+//!   `400` for a link that is not `http(s)://`. It runs as a job of kind
+//!   `videoChange`: yt-dlp fetches the video into a temporary folder, then
+//!   (once the Song is not playing) it replaces the Song's one audio and
+//!   video file, or is written beside the `.txt` as a new file that `#MP3`,
+//!   `#AUDIO` and `#VIDEO` then name (keeping an Original). `#VIDEOGAP` is
+//!   set to 0, and a `metadata.json` records the new video.
 //! - `GET /api/library/problems`: every [`LibraryProblem`].
 //! - `GET /api/library/scan`: the [`ScanStatus`].
 //! - `POST /api/library/rescan`: starts a Rescan unless one is running, and
@@ -425,4 +439,46 @@ mod tests {
             ProblemReason::Rejection(TxtRejection::MissingBpm)
         );
     }
+}
+
+/// Body of `GET /api/songs/{id}/videos`: the videos a Song in the Library
+/// can take its audio and video from, in the order the picker shows them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SongVideoCandidates {
+    pub song: SongId,
+    /// The video the Song was downloaded or last changed from
+    /// (`metadata.json`'s `video`), when that is known.
+    pub current: Option<String>,
+    /// The Song's length from its text (`#END`, else the end of its last
+    /// Note), to set beside each candidate's duration.
+    pub song_length_seconds: Option<f64>,
+    /// For a Song with a USDB id, as for a Download: USDB's `#VIDEO` tags,
+    /// then comment links, then yt-dlp search hits. For any other Song, the
+    /// search hits for its artist and title. A link is offered once.
+    pub candidates: Vec<crate::usdb::VideoCandidate>,
+    /// Why USDB or the yt-dlp search could not be asked, when one failed
+    /// (the other candidates are still offered).
+    pub search_failure: Option<crate::UserMessage>,
+}
+
+/// Body of `POST /api/songs/{id}/video`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ChangeVideo {
+    /// An `http://` or `https://` link on any host yt-dlp supports.
+    pub video_url: String,
+    /// The browser that starts it (its Phone id).
+    pub browser: crate::party::PhoneId,
+}
+
+/// Answer of `POST /api/songs/{id}/video`: the Video change's job, whose
+/// progress and end reach every browser as `JobChanged`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct VideoChangeStarted {
+    pub job_id: crate::jobs::JobId,
 }

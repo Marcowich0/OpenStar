@@ -7,9 +7,11 @@ import type { PhoneId } from "./PhoneId";
 export type StartDownload = { usdbId: number, 
 /**
  * The video picked in the video picker: an `http://` or `https://` link
- * on any host yt-dlp supports.
+ * on any host yt-dlp supports. `None`: the first video candidate (the
+ * one the picker would preselect), chosen when the Download runs; it
+ * fails with [`UserMessage::NoVideoFound`] when there is none.
  */
-videoUrl: string, 
+videoUrl: string | null, 
 /**
  * The browser that starts the Download: its Phone id (every browser
  * keeps one, the Stage computer's too), so that browser alone can offer

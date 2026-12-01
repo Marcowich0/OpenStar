@@ -115,8 +115,12 @@ The online database of UltraStar text files that Downloads come from. It offers 
 _Avoid_: Song source, catalogue, store
 
 **Download**:
-Bringing one song from USDB into the Library as a new Song: its text, cover and one video chosen by the admin.
+Bringing one song from USDB into the Library as a new Song: its text, cover and one video, the first video candidate unless the admin picks another.
 _Avoid_: Import, fetch, sync
+
+**Video change**:
+Fetching another video for a Song already in the Library, which then takes its audio and video from it. The Song's timing is left as it was.
+_Avoid_: Re-download, replace media
 
 **Voice**:
 One sung part of a Song. A normal Song has one Voice; a duet has two.

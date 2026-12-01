@@ -63,6 +63,12 @@ pub enum Operation {
     SetVideoGap {
         seconds: f64,
     },
+    /// A file header (`#MP3`, `#AUDIO`, `#VIDEO`) set to `name`, a file
+    /// name beside the `.txt` in ASCII. A missing header is added.
+    SetFileHeader {
+        header: FileHeader,
+        name: String,
+    },
     /// The beat of a Line end marker.
     SetLineEnd {
         line: u32,
@@ -97,6 +103,9 @@ pub enum WriteError {
     /// A header value that is not finite, or a `#BPM` the parser would
     /// reject (a real rate below 1).
     InvalidNumber,
+    /// A file header's name that is empty, not ASCII, or holds a control
+    /// character or a path separator.
+    InvalidFileName,
 }
 
 /// The result of [`write`].
@@ -267,6 +276,24 @@ impl LineEndLine {
     }
 }
 
+/// A header naming a file, which the writer sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FileHeader {
+    Mp3,
+    Audio,
+    Video,
+}
+
+impl FileHeader {
+    fn key(self) -> &'static str {
+        match self {
+            FileHeader::Mp3 => "MP3",
+            FileHeader::Audio => "AUDIO",
+            FileHeader::Video => "VIDEO",
+        }
+    }
+}
+
 /// A numeric header the writer sets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 enum NumericHeader {
@@ -294,6 +321,8 @@ struct Draft<'a> {
     end_lines: HashSet<u32>,
     /// Header values in the file's own units, in the order first set.
     headers: Vec<(NumericHeader, f64)>,
+    /// File headers, in the order first set.
+    file_headers: Vec<(FileHeader, String)>,
     /// New lines after a line number (0 = before the first line).
     inserted: BTreeMap<u32, Vec<Vec<Piece>>>,
     /// Whole-line replacements (headers).
@@ -319,6 +348,7 @@ impl<'a> Draft<'a> {
             note_lines,
             end_lines,
             headers: Vec::new(),
+            file_headers: Vec::new(),
             inserted: BTreeMap::new(),
             replaced: HashMap::new(),
         }
@@ -402,6 +432,20 @@ impl<'a> Draft<'a> {
             }
             Operation::SetVideoGap { seconds } => {
                 self.set_header(NumericHeader::VideoGap, *seconds)?;
+            }
+            Operation::SetFileHeader { header, name } => {
+                if name.is_empty()
+                    || !name.is_ascii()
+                    || name
+                        .chars()
+                        .any(|c| c.is_ascii_control() || c == '/' || c == '\\')
+                {
+                    return Err(WriteError::InvalidFileName);
+                }
+                match self.file_headers.iter_mut().find(|(h, _)| h == header) {
+                    Some(entry) => entry.1.clone_from(name),
+                    None => self.file_headers.push((*header, name.clone())),
+                }
             }
         }
         Ok(())
@@ -504,6 +548,9 @@ impl<'a> Draft<'a> {
         for (header, value) in self.headers.clone() {
             self.write_header(header, value);
         }
+        for (header, name) in self.file_headers.clone() {
+            self.write_file_header(header, &name);
+        }
         let mut out = self.assemble(self.file.encoding);
         let mut encoding = self.file.encoding;
         if out.is_none() {
@@ -545,6 +592,24 @@ impl<'a> Draft<'a> {
                     .entry(bpm)
                     .or_default()
                     .push(vec![Piece::Raw(text.into_bytes())]);
+            }
+        }
+    }
+
+    fn write_file_header(&mut self, header: FileHeader, name: &str) {
+        let key = header.key();
+        match self.header_line(key) {
+            Some(line) => {
+                if let Some(pieces) = self.header_value(line, name) {
+                    self.replaced.insert(line, pieces);
+                }
+            }
+            None => {
+                let after = self.header_line("BPM").unwrap_or(0);
+                self.inserted
+                    .entry(after)
+                    .or_default()
+                    .push(vec![Piece::Raw(format!("#{key}:{name}").into_bytes())]);
             }
         }
     }

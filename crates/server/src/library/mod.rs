@@ -24,6 +24,7 @@ mod scan;
 mod search;
 pub(crate) mod timing;
 pub(crate) mod trash;
+pub(crate) mod video_change;
 
 pub(crate) use artwork::tile_colour;
 pub use conversion::Conversion;
@@ -36,6 +37,7 @@ pub(crate) use index::song_with_identity;
 pub use loudness::Measurement;
 pub use pitch_track::PitchTrackJob;
 pub(crate) use publish::{NewSongFolder, clear_staging};
+pub use video_change::VideoChangeJob;
 
 use std::path::PathBuf;
 use std::sync::Arc;

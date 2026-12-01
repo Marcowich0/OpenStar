@@ -41,6 +41,9 @@ pub enum JobKind {
     /// yt-dlp, written into a temporary folder and moved into the Library
     /// as a new Song.
     Download,
+    /// A Video change: another video fetched with yt-dlp for a Song already
+    /// in the Library, which then takes its audio and video from it.
+    VideoChange,
 }
 
 /// Where a job stands.
@@ -78,6 +81,23 @@ pub struct Job {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub download: Option<DownloadDetails>,
+    /// Which Song a Video change is for, and from which video. Only on
+    /// Video change jobs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub video_change: Option<VideoChangeDetails>,
+}
+
+/// A Video change job's details.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct VideoChangeDetails {
+    pub song: SongId,
+    /// The chosen video.
+    pub video_url: String,
+    /// The browser that started it.
+    pub browser: PhoneId,
 }
 
 /// A Download job's details, for the Downloads list and the browser that
@@ -91,8 +111,9 @@ pub struct DownloadDetails {
     /// Download started; `None` when the mirror did not hold the song.
     pub artist: Option<String>,
     pub title: Option<String>,
-    /// The chosen video.
-    pub video_url: String,
+    /// The chosen video; `None` when the Download takes the first video
+    /// candidate, chosen when it runs.
+    pub video_url: Option<String>,
     /// The browser that started it.
     pub browser: PhoneId,
     /// How fast yt-dlp is fetching the video, while it runs; `None` before
