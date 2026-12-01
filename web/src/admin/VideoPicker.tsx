@@ -211,7 +211,6 @@ function PickerBody({
         <Input
           inputMode="url"
           autoComplete="off"
-          placeholder="https://"
           className="h-12 rounded-full bg-surface px-4 text-lg text-ink ring-2 ring-ledge outline-none placeholder:text-mute focus-visible:ring-yellow data-invalid:ring-red"
         />
       </TextField>

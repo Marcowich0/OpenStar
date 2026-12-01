@@ -185,7 +185,11 @@ test("the video picker lists the candidates at Phone width without a PIN", async
   });
   await expect(results).toContainText("Re: Stacks");
 
-  await results.getByRole("button", { name: /Re: Stacks/ }).click();
+  await results
+    .getByRole("button", {
+      name: "Choose the video for Re: Stacks, then download",
+    })
+    .click();
   const picker = page.getByRole("dialog", {
     name: "Choose the video for Re: Stacks",
   });

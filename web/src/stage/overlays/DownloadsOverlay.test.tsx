@@ -297,7 +297,11 @@ describe("the Stage's Downloads overlay", () => {
     const dialog = await openDownloads();
     const [first] = within(dialog).getAllByRole("listitem");
     act(() => {
-      fireEvent.click(within(first as HTMLElement).getByRole("button"));
+      fireEvent.click(
+        within(first as HTMLElement).getByRole("button", {
+          name: "Choose the video for First Tune, then download",
+        }),
+      );
     });
     await settle();
     const picker = screen.getByRole("dialog", {

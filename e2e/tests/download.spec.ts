@@ -211,7 +211,11 @@ test("a Download runs against the fake USDB and the yt-dlp stub", async ({
     await expect(results).not.toContainText("In Library");
 
     // 3. Pick a video candidate: the first search hit from the stub.
-    await results.getByRole("button", { name: /Re: Stacks/ }).click();
+    await results
+      .getByRole("button", {
+        name: "Choose the video for Re: Stacks, then download",
+      })
+      .click();
     const picker = admin.getByRole("dialog", {
       name: `Choose the video for ${TITLE}`,
     });

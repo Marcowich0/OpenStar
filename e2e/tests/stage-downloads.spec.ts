@@ -75,7 +75,11 @@ test("the Stage opens Download songs from the song browser, in place", async ({
   await expect(search).not.toBeFocused();
 
   // The video picker lies above the overlay; Esc closes it first.
-  await results.getByRole("button", { name: /Stage Tune/ }).click();
+  await results
+    .getByRole("button", {
+      name: "Choose the video for Stage Tune, then download",
+    })
+    .click();
   const picker = stage.getByRole("dialog", {
     name: "Choose the video for Stage Tune",
   });
