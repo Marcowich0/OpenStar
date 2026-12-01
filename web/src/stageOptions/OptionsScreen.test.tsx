@@ -86,6 +86,7 @@ describe("Menu › Options", () => {
           "songVideo",
           "skipIntros",
           "showNextLine",
+          "showMicLag",
         ],
       ],
       [
@@ -210,6 +211,13 @@ describe("Menu › Options", () => {
       lyricSize: "xl",
       showNextLine: false,
     });
+    // Show mic lag, off by default, is under the same fold.
+    expect(
+      row("showMicLag").getByRole("switch").getAttribute("aria-checked"),
+    ).toBe("false");
+    fireEvent.click(row("showMicLag").getByRole("switch"));
+    await settle();
+    expect(s.puts.at(-1)).toMatchObject({ showMicLag: true });
   });
 
   it("steps the Lane frosting from its default onto the 10s, within 40 to 90 %", async () => {

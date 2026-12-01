@@ -9,4 +9,4 @@ import type { Theme } from "./Theme";
  * field left out keeps its kept value; each one sent is checked like the
  * whole set's.
  */
-export type StageOptionsChange = { startingDifficulty?: Difficulty, resumeCountdownSeconds?: number, lineRatings?: boolean, effects?: Effects, songVideo?: boolean, previewVolumePercent?: number, skipIntros?: boolean, lyricSize?: LyricSize, showNextLine?: boolean, laneFrostingPercent?: number, theme?: Theme, uiSoundsPercent?: number, };
+export type StageOptionsChange = { startingDifficulty?: Difficulty, resumeCountdownSeconds?: number, lineRatings?: boolean, effects?: Effects, songVideo?: boolean, previewVolumePercent?: number, skipIntros?: boolean, lyricSize?: LyricSize, showNextLine?: boolean, laneFrostingPercent?: number, theme?: Theme, uiSoundsPercent?: number, showMicLag?: boolean, };

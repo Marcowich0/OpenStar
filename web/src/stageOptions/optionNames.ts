@@ -25,6 +25,7 @@ export const OPTION_NAMES = {
   laneFrostingPercent: "options.laneFrosting",
   theme: "options.theme",
   uiSoundsPercent: "options.uiSounds",
+  showMicLag: "options.showMicLag",
 } as const satisfies Record<StageOptionKey, PlainKey>;
 
 /**

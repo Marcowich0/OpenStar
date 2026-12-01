@@ -65,7 +65,7 @@ describe("the Options list", () => {
       "lyricSize",
     ]);
     fireEvent.click(advanced("singScreen"));
-    expect(rowIds().at(-1)).toBe("showNextLine");
+    expect(rowIds().slice(-2)).toEqual(["showNextLine", "showMicLag"]);
   });
 
   it("offers the three themes under Look › Theme, Bubble Pop by default", () => {

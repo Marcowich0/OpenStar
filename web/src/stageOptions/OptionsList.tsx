@@ -214,7 +214,10 @@ export const OPTION_GROUPS: readonly OptionGroupDef[] = [
         t(`options.lyricSize.${size}`),
       ),
     ],
-    advanced: [switchRow("showNextLine", "options.showNextLine.help")],
+    advanced: [
+      switchRow("showNextLine", "options.showNextLine.help"),
+      switchRow("showMicLag", "options.showMicLag.help"),
+    ],
   },
   {
     id: "sound",
@@ -570,8 +573,8 @@ function ChoiceControl<V extends string>({
   );
 }
 
-/** On or off. */
-function SwitchControl({
+/** On or off; the Mics screen's "Show mic lag" uses it too. */
+export function SwitchControl({
   name,
   on,
   onSwitch,

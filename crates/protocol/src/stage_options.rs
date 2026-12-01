@@ -64,6 +64,8 @@ pub const LANE_FROSTING_DEFAULT_PERCENT: u8 = 66;
 pub const UI_SOUNDS_STEP_PERCENT: u8 = 10;
 /// The Stage's UI and game sounds play at 60 %, under the Song.
 pub const UI_SOUNDS_DEFAULT_PERCENT: u8 = 60;
+/// The sing screen shows no mic lag readout.
+pub const SHOW_MIC_LAG_DEFAULT: bool = false;
 
 /// How large the lyric bar's text is. `xl` is 1.5 × `m`; the bar grows
 /// upward, and the lanes move up rather than be covered.
@@ -133,6 +135,9 @@ fn theme_default() -> Theme {
 fn ui_sounds_default() -> u8 {
     UI_SOUNDS_DEFAULT_PERCENT
 }
+fn show_mic_lag_default() -> bool {
+    SHOW_MIC_LAG_DEFAULT
+}
 
 /// The Stage options: the body of `GET /api/stage-options` and of
 /// `PUT /api/stage-options`, both ways. A field left out reads as its
@@ -188,6 +193,12 @@ pub struct StageOptions {
     /// steps, on the OpenStar volume's curve; 0 is off.
     #[serde(default = "ui_sounds_default")]
     pub ui_sounds_percent: u8,
+    /// Whether the sing screen shows each seated Player's mic lag (how far
+    /// their pitch line trails the music, and how late their readings
+    /// arrive), and the Mics screen each Phone's: a check for the singer's
+    /// feedback lag, off by default.
+    #[serde(default = "show_mic_lag_default")]
+    pub show_mic_lag: bool,
 }
 
 /// How much the sing screen celebrates. Sent as `"off"`, `"calm"` or
@@ -249,6 +260,7 @@ impl Default for StageOptions {
             lane_frosting_percent: LANE_FROSTING_DEFAULT_PERCENT,
             theme: THEME_DEFAULT,
             ui_sounds_percent: UI_SOUNDS_DEFAULT_PERCENT,
+            show_mic_lag: SHOW_MIC_LAG_DEFAULT,
         }
     }
 }
@@ -296,6 +308,9 @@ pub struct StageOptionsChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub ui_sounds_percent: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub show_mic_lag: Option<bool>,
 }
 
 /// One Stage option, by its field's name as sent (`"lyricSize"`): what a
@@ -317,6 +332,7 @@ pub enum StageOptionKey {
     LaneFrostingPercent,
     Theme,
     UiSoundsPercent,
+    ShowMicLag,
 }
 
 /// `new` when it is sent and differs from `was` (noting `key` in `changed`),
@@ -355,6 +371,7 @@ impl StageOptions {
             lane_frosting_percent,
             theme,
             ui_sounds_percent,
+            show_mic_lag,
         } = change;
         let StageOptions {
             starting_difficulty: was_starting_difficulty,
@@ -369,6 +386,7 @@ impl StageOptions {
             lane_frosting_percent: was_lane_frosting_percent,
             theme: was_theme,
             ui_sounds_percent: was_ui_sounds_percent,
+            show_mic_lag: was_show_mic_lag,
         } = self;
         let mut changed = Vec::new();
         let c = &mut changed;
@@ -419,6 +437,12 @@ impl StageOptions {
                 StageOptionKey::UiSoundsPercent,
                 was_ui_sounds_percent,
                 ui_sounds_percent,
+            ),
+            show_mic_lag: pick(
+                c,
+                StageOptionKey::ShowMicLag,
+                was_show_mic_lag,
+                show_mic_lag,
             ),
         };
         (after, changed)
@@ -649,6 +673,7 @@ mod tests {
             lane_frosting_percent: 90,
             theme: Theme::BubblePopNight,
             ui_sounds_percent: 0,
+            show_mic_lag: true,
         };
         // The whole set read as a change: every field reads.
         let change: StageOptionsChange =
@@ -704,6 +729,7 @@ mod tests {
                 "laneFrostingPercent": 66,
                 "theme": "bubblePop",
                 "uiSoundsPercent": 60,
+                "showMicLag": false,
             })
         );
     }

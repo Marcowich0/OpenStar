@@ -126,12 +126,21 @@ export class JudgedPoint {
   readonly grid: BeatGrid;
   readonly range: BeatRange;
   readonly micThresholdDbfs: number;
+  /** The Mic delay that places the Player's readings, ms. */
+  readonly micDelayMs: number;
   /** The most the judged point trails Song time, seconds. */
   readonly capSeconds: number;
   /** The judged point: Song time; −∞ before the first update. */
   at = -Infinity;
   /** The display delay, seconds; 0 until a lateness is measured. */
   delay = 0;
+  /**
+   * The lateness the last update measured (Song time less the watermark,
+   * at most `capSeconds`), seconds; `null` when it had no reading from
+   * after the latest jump. The mic lag readout samples it
+   * (`stage/micLag/micLagStats.ts`).
+   */
+  lateness: number | null = null;
   /** The next Beat to commit. */
   next: number;
   /** The committed values, Beat `range.firstBeat + i` at `i`. */
@@ -150,6 +159,7 @@ export class JudgedPoint {
     this.grid = options.grid;
     this.range = { ...options.range };
     this.micThresholdDbfs = options.micThresholdDbfs;
+    this.micDelayMs = options.micDelayMs;
     this.capSeconds = judgedPointCapMs(options.micDelayMs) / 1000;
     this.next = this.range.firstBeat;
     this.lostBeats = new Uint8Array(
@@ -178,11 +188,19 @@ export class JudgedPoint {
         Math.max(songTime - watermark, 0),
         this.capSeconds,
       );
+      this.lateness = lateness;
       this.measure(songTime, lateness, Math.max(step, 0));
+    } else {
+      this.lateness = null;
     }
     const sung = fresh ? Math.min(songTime - this.delay, watermark) : -Infinity;
     this.at = Math.max(this.at, sung, songTime - this.capSeconds);
     this.commit(buffer);
+  }
+
+  /** The Song time of the latest update; `null` before the first. */
+  get updatedAt(): number | null {
+    return this.last;
   }
 
   /** The committed value of Beat `beat`; `undefined` until it is committed. */
@@ -203,6 +221,7 @@ export class JudgedPoint {
   reset(): void {
     this.at = -Infinity;
     this.delay = 0;
+    this.lateness = null;
     this.next = this.range.firstBeat;
     this.values.length = 0;
     this.lostBeats.fill(0);

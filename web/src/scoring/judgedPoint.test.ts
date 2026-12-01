@@ -189,6 +189,32 @@ describe("the judged point", () => {
   });
 });
 
+describe("what the mic lag readout reads", () => {
+  it("keeps the Mic delay, the last update's Song time and the lateness it measured", () => {
+    const j = judgedPoint(120);
+    expect(j.micDelayMs).toBe(120);
+    expect(j.updatedAt).toBeNull();
+    expect(j.lateness).toBeNull();
+    const buffer = new PitchBuffer(100);
+    // No reading yet: nothing measured.
+    j.advance(0.1, buffer);
+    expect(j.updatedAt).toBe(0.1);
+    expect(j.lateness).toBeNull();
+    push(buffer, 0.05, 60);
+    j.advance(0.2, buffer);
+    expect(j.lateness).toBeCloseTo(0.15, 9);
+    // Never more than the cap, as the display delay sees it.
+    for (let t = 0.3; t <= 2; t += 0.1) j.advance(t, buffer);
+    expect(j.lateness).toBeCloseTo(j.capSeconds, 9);
+    // A skip: the readings from before it are not measured.
+    j.advance(10, buffer);
+    expect(j.lateness).toBeNull();
+    j.reset();
+    expect(j.updatedAt).toBeNull();
+    expect(j.lateness).toBeNull();
+  });
+});
+
 describe("committed Beats", () => {
   it("commits each Beat once the point passes its end, with its readings' Beat value", () => {
     const j = judgedPoint(0, 3);
