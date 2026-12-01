@@ -42,6 +42,7 @@ fn changed_options() -> StageOptions {
         lane_frosting_percent: 40,
         theme: Theme::BubblePopNight,
         ui_sounds_percent: 0,
+        show_mic_lag: true,
     }
 }
 
@@ -115,6 +116,7 @@ async fn a_set_kept_when_effects_was_a_switch_reads_on_as_full_and_keeps_the_res
                 // Kept before themes existed: the default theme.
                 theme: Theme::BubblePop,
                 ui_sounds_percent: defaults.ui_sounds_percent,
+                show_mic_lag: defaults.show_mic_lag,
                 ..changed_options()
             }
         );
@@ -224,6 +226,13 @@ async fn each_option_is_kept_on_its_own() {
             serde_json::json!({ "uiSoundsPercent": 100 }),
             StageOptions {
                 ui_sounds_percent: 100,
+                ..defaults.clone()
+            },
+        ),
+        (
+            serde_json::json!({ "showMicLag": true }),
+            StageOptions {
+                show_mic_lag: true,
                 ..defaults.clone()
             },
         ),

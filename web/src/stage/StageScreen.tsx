@@ -9,7 +9,8 @@ import { StageMicSettingsLoader } from "../mics/StageMicSettings";
 import { StageOptionsLoader } from "../stageOptions/useStageOptions";
 import { StageFrame } from "./frame/StageFrame";
 import { useStageInput } from "./input/useStageInput";
-import { StageMicReports } from "./micDebug/StageMicReports";
+import { MicLagReadout } from "./micLag/MicLagReadout";
+import { StageMicReports } from "./micLag/StageMicReports";
 import { StageMotion } from "./StageMotion";
 import { StageOutputProvider } from "./output/StageOutput";
 import { StagePerfProvider } from "./perf/stagePerf";
@@ -25,12 +26,13 @@ import { StageTrustGate } from "./trust/StageTrustGate";
  * for the Admin PIN first. `?perf` (and `?perf&lanes=8`) is the sing screen's
  * performance check (#227). A gamepad drives it as the keyboard does
  * (`input/gamepad.ts`). The frame plays the UI sounds
- * (`sound/StageSounds.tsx`).
+ * (`sound/StageSounds.tsx`). With the Stage option "Show mic lag", the mic
+ * lag readout covers the sing scene (`micLag/MicLagReadout.tsx`).
  */
 export function StageScreen() {
   const store = liveStore();
   // Made now, so it hears the Start that switches to the sing scene.
-  useStageSong(store);
+  const song = useStageSong(store);
   // Gamepads, and the last input device for the key hints (#275).
   useStageInput();
   const { perf, lanes } = useSearch({ from: "/stage" });
@@ -52,6 +54,8 @@ export function StageScreen() {
               <StageFrame store={store} />
             </StageSoundsProvider>
           </LocalMicsProvider>
+          {/* Over the sing scene, with "Show mic lag" on. */}
+          <MicLagReadout store={store} song={song} />
         </StageOutputProvider>
       </StageTrustGate>
     </StagePerfProvider>

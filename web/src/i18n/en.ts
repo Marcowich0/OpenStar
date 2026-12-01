@@ -193,18 +193,23 @@ export const en = {
   "micDiagnostics.copyFailed":
     "Could not copy: select the text below and copy it.",
   "micDiagnostics.snapshot": "Mic diagnostics snapshot",
-  // The Stage's mirror of every Phone's mic diagnostics (`?micDebug`).
-  "micDebug.title": "Phone mics",
-  "micDebug.none": "No Phone readings yet",
-  "micDebug.phone": "Phone",
-  "micDebug.perSecond": "/s",
-  "micDebug.arrival": "to Stage ms",
-  "micDebug.gap": "gap",
-  "micDebug.late": "late",
-  "micDebug.level": "dB / line",
-  "micDebug.delay": "delay",
-  "micDebug.triple": "{a}/{b}/{c}",
-  "micDebug.pair": "{a}/{b}",
+  // The mic lag readout on the sing screen (Stage option "Show mic lag"):
+  // one row per seated Player, whatever their Mic.
+  "micLag.title": "Mic lag",
+  "micLag.player": "Player",
+  "micLag.mic": "Mic",
+  "micLag.kind.phone": "Phone",
+  "micLag.kind.localMic": "Local mic",
+  "micLag.kind.bridge": "Mic bridge",
+  "micLag.kind.none": "No mic",
+  "micLag.lineDelay": "Line behind",
+  "micLag.late": "Late p50 / p95 / max",
+  "micLag.micDelay": "Mic delay",
+  "micLag.perSecond": "Readings/s",
+  "micLag.gap": "Longest gap",
+  "micLag.ms": "{value, number} ms",
+  "micLag.triple": "{a} / {b} / {c} ms",
+  "micLag.unknown": "–",
   // The mic takeover while this Phone is a seat's Mic (#167).
   "phoneTakeover.label": "Your mic",
   "phoneTakeover.micChip": "Mic · {name}",
@@ -538,6 +543,9 @@ export const en = {
   "options.showNextLine": "Next Line",
   "options.showNextLine.help":
     "Show the next Line small under the one being sung. A duet shows both Voices' Lines instead.",
+  "options.showMicLag": "Show mic lag",
+  "options.showMicLag.help":
+    "While a Song plays, show how far each Player's pitch line runs behind the music and how late their mic's readings arrive. The Mics screen shows each phone's too.",
   "options.laneFrosting": "Lane frosting",
   "options.laneFrosting.help":
     "How white the lanes are. Less frosting shows more of the video behind them.",
@@ -598,6 +606,11 @@ export const en = {
   "mics.phone": "{name}'s phone",
   "mics.phone.micOn": "Mic on",
   "mics.phone.micOff": "Mic off",
+  "mics.showMicLag.help":
+    "Under each phone: how its readings reach the Stage. While a Song plays, the sing screen shows every Player's lag, whatever their mic.",
+  "mics.phone.lag":
+    "{perSecond, number} readings/s · to the Stage {p50} / {p95} / {max} ms · longest gap {gap} ms · {late} too late",
+  "mics.phone.lagNone": "No readings from this phone yet.",
   "mics.phonesHint":
     "To see a level, tap Check my mic on the phone's Stage tab.",
   "mics.noPhones":

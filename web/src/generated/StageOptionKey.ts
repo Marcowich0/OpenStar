@@ -5,4 +5,4 @@
  * [`crate::party::PartyEvent::StageOptionsChanged`] names, so the frontend
  * switches over them.
  */
-export type StageOptionKey = "startingDifficulty" | "resumeCountdownSeconds" | "lineRatings" | "effects" | "songVideo" | "previewVolumePercent" | "skipIntros" | "lyricSize" | "showNextLine" | "laneFrostingPercent" | "theme" | "uiSoundsPercent";
+export type StageOptionKey = "startingDifficulty" | "resumeCountdownSeconds" | "lineRatings" | "effects" | "songVideo" | "previewVolumePercent" | "skipIntros" | "lyricSize" | "showNextLine" | "laneFrostingPercent" | "theme" | "uiSoundsPercent" | "showMicLag";

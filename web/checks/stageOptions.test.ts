@@ -45,6 +45,7 @@ describe("the Stage options", () => {
         laneFrostingPercent: number("LANE_FROSTING_DEFAULT_PERCENT"),
         theme: variant("THEME_DEFAULT", "Theme"),
         uiSoundsPercent: number("UI_SOUNDS_DEFAULT_PERCENT"),
+        showMicLag: bool("SHOW_MIC_LAG_DEFAULT"),
       },
       // Seconds and percentages start at 0; the percentages end at 100.
       resumeCountdown: {

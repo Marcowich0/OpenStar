@@ -23,6 +23,12 @@
 // the Pitch readings the Phone sends while its mic is on (a seat's mic, or
 // Check my mic on its Stage tab), and "Mic on" or "Mic off" with how to
 // turn it on. A Phone has no switch: it is a Mic once seated.
+// At the top, "Show mic lag" (the Stage option of the same name, also in
+// Menu › Options): while on, each Phone's row shows how its readings reach
+// the Stage (`stage/micLag/StageMicReports.tsx`, the figures the Phone's
+// Check my mic asks for), and the sing screen shows every seated Player's
+// lag, whatever their Mic (`stage/micLag/MicLagReadout.tsx`). Only Phones
+// send readings outside a Song, so only they have figures here.
 // Switching a Local mic on offers "Calibrate this mic now" under its row
 // (#210): the normal run with that Local mic alone, past the checklist. It
 // is a suggestion; on a bridge with an interface not in Pro Audio it waits
@@ -44,6 +50,11 @@ import type { LiveState } from "../live/liveState";
 import { useLive } from "../live/useLive";
 import { memberLook } from "../phone/memberLook";
 import { Avatar } from "../ui/Avatar";
+import { stageMicReporter } from "../stage/micLag/StageMicReports";
+import { SwitchControl } from "../stageOptions/OptionsList";
+import { useStageOptions } from "../stageOptions/useStageOptions";
+import type { StageMicReport } from "../generated/StageMicReport";
+import type { LiveStore } from "../live/liveStore";
 import { AddMicBridge } from "./AddMicBridge";
 import { ForgetBridge } from "./ForgetBridge";
 import { useStageFrame, useStageKeys } from "../stage/frame/stageFrameContext";
@@ -321,9 +332,77 @@ function useSending(read: () => number | null): boolean {
   return sending;
 }
 
+/** How often a Phone's lag figures change, ms. */
+const LAG_LOOK_MS = 500;
+
+/** "Show mic lag": the Stage option, switched here too. */
+function ShowMicLag() {
+  const { options, change } = useStageOptions();
+  return (
+    <section
+      className="flex items-center justify-between gap-8 rounded-card bg-surface px-8 py-5"
+      data-testid="mics-show-mic-lag"
+    >
+      <div className="flex min-w-0 flex-col gap-1">
+        <h3 className="text-3xl font-bold">{t("options.showMicLag")}</h3>
+        <p className="text-2xl text-ink-2">{t("mics.showMicLag.help")}</p>
+      </div>
+      <SwitchControl
+        name={t("options.showMicLag")}
+        on={options.showMicLag}
+        onSwitch={(on) => {
+          change({ showMicLag: on });
+        }}
+      />
+    </section>
+  );
+}
+
+const whole = (value: number | null) =>
+  value === null ? t("micLag.unknown") : String(Math.round(value));
+
+/** A Phone's readings as the Stage receives them, in one line. */
+export function phoneLagText(report: StageMicReport | undefined): string {
+  if (!report || report.arrivalP50Ms === null) return t("mics.phone.lagNone");
+  return t("mics.phone.lag", {
+    perSecond: report.receivedPerSecond,
+    p50: whole(report.arrivalP50Ms),
+    p95: whole(report.arrivalP95Ms),
+    max: whole(report.arrivalMaxMs),
+    gap: whole(report.largestGapMs),
+    late:
+      report.lateShare === null
+        ? t("micLag.unknown")
+        : t("micDiagnostics.percent", {
+            value: Math.round(report.lateShare * 100),
+          }),
+  });
+}
+
+/** Under a Phone's row while "Show mic lag" is on, a few times a second. */
+function PhoneLag({ store, phoneId }: { store: LiveStore; phoneId: string }) {
+  const look = (s: LiveStore, id: string) =>
+    phoneLagText(stageMicReporter(s)?.reports().get(id));
+  const [text, setText] = useState(() => look(store, phoneId));
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setText(look(store, phoneId));
+    }, LAG_LOOK_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [store, phoneId]);
+  return (
+    <p className="font-mono text-xl text-ink-2" data-phone-lag={phoneId}>
+      {text}
+    </p>
+  );
+}
+
 /**
  * A joined Phone's row: its member, the live level while its mic is on and
- * the threshold line (moved like a Local mic's), and whether the mic is on.
+ * the threshold line (moved like a Local mic's), and whether the mic is on;
+ * with "Show mic lag", how its readings reach the Stage under it.
  */
 function PhoneRow({
   phoneId,
@@ -331,12 +410,15 @@ function PhoneRow({
   avatar,
   read,
   thresholds,
+  lag,
 }: {
   phoneId: string;
   name: string;
   avatar: React.ReactNode;
   read: () => number | null;
   thresholds: MicThresholds;
+  /** The Stage's store, to show the lag; none: not shown. */
+  lag: LiveStore | null;
 }) {
   const mic = { kind: "phone" as const, phoneId };
   const sending = useSending(read);
@@ -344,7 +426,7 @@ function PhoneRow({
   const source = sourceText(thresholds.source(mic));
   return (
     <li
-      className="flex items-center gap-8 rounded-card bg-surface px-8 py-5"
+      className="flex flex-wrap items-center gap-x-8 gap-y-2 rounded-card bg-surface px-8 py-5"
       data-phone={phoneId}
     >
       <span className="flex min-w-0 flex-1 items-center gap-5">
@@ -379,6 +461,11 @@ function PhoneRow({
         />
         {sending ? t("mics.phone.micOn") : t("mics.phone.micOff")}
       </span>
+      {lag && (
+        <div className="basis-full">
+          <PhoneLag store={lag} phoneId={phoneId} />
+        </div>
+      )}
     </li>
   );
 }
@@ -390,10 +477,13 @@ function PhonesGroup({
   party,
   levelDbfs,
   thresholds,
+  lag,
 }: {
   party: PartySnapshot | null;
   levelDbfs: (phoneId: string) => number | null;
   thresholds: MicThresholds;
+  /** The Stage's store while "Show mic lag" is on. */
+  lag: LiveStore | null;
 }) {
   const profiles = useQuery(profilesQuery).data;
   const phones = party?.phones ?? [];
@@ -436,6 +526,7 @@ function PhonesGroup({
                 }
                 read={() => levelDbfs(phoneId)}
                 thresholds={thresholds}
+                lag={lag}
               />
             );
           })}
@@ -799,6 +890,7 @@ export function MicsScreen() {
 
   const { store } = useStageFrame();
   const party = useLive(selectParty, store);
+  const { options } = useStageOptions();
   const thresholds = useMicThresholds(store);
   // The Local mic last switched on here is offered "Calibrate this mic now".
   const [offered, setOffered] = useState<string | null>(null);
@@ -868,10 +960,12 @@ export function MicsScreen() {
 
   return (
     <div className="flex flex-col gap-10">
+      <ShowMicLag />
       <PhonesGroup
         party={party}
         levelDbfs={phoneLevelDbfs}
         thresholds={thresholds}
+        lag={options.showMicLag ? store : null}
       />
       <section
         role="group"

@@ -13,6 +13,9 @@ import type { LiveClientOptions } from "../live/liveClient";
 import { createLiveStore } from "../live/liveStore";
 import { SCENES } from "../stage/frame/sceneComponents";
 import { StageFrame } from "../stage/frame/StageFrame";
+import { StageMicReports } from "../stage/micLag/StageMicReports";
+import { defaultStageOptions } from "../stageOptions/stageOptions";
+import type { StageOptions } from "../generated/StageOptions";
 import type { CaptureSnapshot } from "./localMicCapture";
 import { stageMicSettings } from "./stageMicSettings";
 import { LocalMicsContext, type LocalMicsApi } from "./LocalMics";
@@ -146,6 +149,7 @@ function setup({
   const view = (value: LocalMicsApi) => (
     <QueryClientProvider client={client}>
       <LocalMicsContext value={value}>
+        <StageMicReports store={store} />
         <StageFrame store={store} scenes={NO_BROWSER} />
       </LocalMicsContext>
     </QueryClientProvider>
@@ -1306,5 +1310,73 @@ describe("Calibrate this mic now", () => {
       type: "calibrateLocalMicNow",
       localMicId: channel.localMicId,
     });
+  });
+});
+
+describe("Show mic lag", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const members = [guest(1, "Bo"), guest(2, "Jonas")];
+  const phones = [
+    { phoneId: "bo-phone", memberId: 1 },
+    { phoneId: "jonas-phone", memberId: 2 },
+  ];
+
+  it("switches the Stage option of the name, and then shows how each Phone's readings reach the Stage", async () => {
+    let kept: StageOptions | null = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init?: RequestInit) => {
+        if (typeof init?.body === "string")
+          kept = JSON.parse(init.body) as StageOptions;
+        return Promise.resolve(
+          new Response(JSON.stringify(kept ?? defaultStageOptions()), {
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      }),
+    );
+    setup({ members, phones });
+    // Bo's Phone sends readings, each taken 70 ms before it arrives.
+    act(() => {
+      for (let k = 0; k < 20; k++) {
+        toStage?.onMessage({
+          type: "pitchReading",
+          mic: { kind: "phone", phoneId: "bo-phone" },
+          reading: {
+            captureMs: performance.now() - 70,
+            pitch: 60,
+            clarity: 0.9,
+            loudness: -20,
+          },
+        });
+      }
+    });
+    const settle = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    const dialog = openMicsScreen();
+    // The kept options have loaded.
+    await settle();
+    const toggle = within(dialog).getByRole("switch", { name: "Show mic lag" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(dialog.querySelector("[data-phone-lag]")).toBeNull();
+    act(() => {
+      toggle.click();
+    });
+    await settle();
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(kept).toMatchObject({ showMicLag: true });
+    expect(
+      dialog.querySelector('[data-phone-lag="bo-phone"]')?.textContent,
+    ).toMatch(
+      /^20 readings\/s · to the Stage 7\d \/ 7\d \/ 7\d ms · longest gap \d+ ms · 0 % too late$/,
+    );
+    expect(
+      dialog.querySelector('[data-phone-lag="jonas-phone"]')?.textContent,
+    ).toBe("No readings from this phone yet.");
   });
 });

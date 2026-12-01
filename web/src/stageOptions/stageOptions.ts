@@ -43,6 +43,7 @@ export const STAGE_OPTIONS = {
     laneFrostingPercent: 66,
     theme: DEFAULT_THEME,
     uiSoundsPercent: 60,
+    showMicLag: false,
   } satisfies StageOptions,
   /** 0 (plays on at once) to 5 seconds. */
   resumeCountdown: { min: 0, max: 5, step: 1 },

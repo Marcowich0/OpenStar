@@ -68,4 +68,11 @@ theme: Theme,
  * How loud the Stage's UI and game sounds play, 0 to 100 % in 10 %
  * steps, on the OpenStar volume's curve; 0 is off.
  */
-uiSoundsPercent: number, };
+uiSoundsPercent: number, 
+/**
+ * Whether the sing screen shows each seated Player's mic lag (how far
+ * their pitch line trails the music, and how late their readings
+ * arrive), and the Mics screen each Phone's: a check for the singer's
+ * feedback lag, off by default.
+ */
+showMicLag: boolean, };
