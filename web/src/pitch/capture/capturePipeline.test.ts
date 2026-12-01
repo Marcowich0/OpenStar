@@ -17,7 +17,8 @@ const STAGE_AHEAD_MS = 123_456.25;
 const STAGE_EPOCH = 1_760_000_000_000;
 /** The context's frame 0, on the Phone page's clock. */
 const CONTEXT_START_MS = 5000;
-const HALF_WINDOW_MS = (1024 / RATE) * 1000;
+/** The fake node's readings come from the short window (1024 frames). */
+const HALF_WINDOW_MS = (512 / RATE) * 1000;
 
 /**
  * A fake WebSocket between the Phone and a Stage: pings travel `oneWayMs`

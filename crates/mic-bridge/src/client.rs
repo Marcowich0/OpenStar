@@ -42,9 +42,11 @@ const RETRY: [Duration; 4] = [
     Duration::from_secs(10),
 ];
 
-/// How often open interfaces are read: often enough that every 10 ms of new
-/// samples makes a reading soon after it arrived.
-pub const CAPTURE_INTERVAL: Duration = Duration::from_millis(10);
+/// How often open interfaces are read: the Local mic hop (5 ms,
+/// `openstar_detector::LOCAL_MIC_HOP_MS`), so every hop of new samples
+/// makes a reading soon after it arrived. Waiting longer would hold each
+/// reading back by up to the interval.
+pub const CAPTURE_INTERVAL: Duration = Duration::from_millis(5);
 
 /// The name a channel shows when the Stage left it empty (the Stage builds
 /// the same one with `t()`): "<device> · Input n", n from 1, or for a

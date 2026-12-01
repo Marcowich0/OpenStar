@@ -1,12 +1,13 @@
 // The loudness of a pitch node's input while its detector is off (v1 spec
 // #51: meters run on every open device, detectors only for seated Local mics
-// during a Song). The same window, schedule and formula as the detector's
-// reading maker (crates/detector `ReadingMaker`, `loudness_dbfs`): the RMS of
-// the newest 2048 frames in dBFS, floored at −120, once the window is full
-// and then once per 10 ms hop, checked at the end of each block. Bundled into
-// the worklet file.
+// during a Song), and whether it is exact digital silence. The formula is the
+// detector's (crates/detector `loudness_dbfs`): the RMS of the newest 2048
+// frames in dBFS, floored at −120, once the window is full and then once per
+// 10 ms, checked at the end of each block. A meter needs no lower lag, so it
+// keeps the steadier 2048-frame window the detector used before it chose
+// its window per Mic (ADR 0011). Bundled into the worklet file.
 
-/** The detector's window, frames (`WINDOW_LEN`). */
+/** The meter's window, frames. */
 const WINDOW_LEN = 2048;
 /** The loudness of digital silence, and the floor (`SILENCE_DBFS`). */
 const SILENCE_DBFS = -120;

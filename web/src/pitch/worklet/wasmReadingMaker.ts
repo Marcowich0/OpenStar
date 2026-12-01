@@ -5,21 +5,26 @@
 /** The exports of crates/detector-wasm/src/lib.rs. */
 interface DetectorExports {
   memory: WebAssembly.Memory;
-  openstar_detector_start: (sampleRate: number) => number;
+  openstar_detector_start: (sampleRate: number, localMic: number) => number;
   openstar_detector_block_capacity: () => number;
   openstar_detector_push: (len: number) => number;
   openstar_detector_pitch: () => number;
   openstar_detector_clarity: () => number;
   openstar_detector_loudness: () => number;
   openstar_detector_end_frame: () => number;
+  openstar_detector_window_len: () => number;
 }
 
-/** A reading as the module reports it; `endFrame` counts frames fed to it. */
+/**
+ * A reading as the module reports it; `endFrame` counts frames fed to it,
+ * and `windowLen` is the frames in its window (1024 or 1536).
+ */
 export interface WasmReading {
   pitch: number | null;
   clarity: number;
   loudness: number;
   endFrame: number;
+  windowLen: number;
 }
 
 export interface WasmReadingMaker {
@@ -29,13 +34,18 @@ export interface WasmReadingMaker {
   push: (block: Float32Array) => WasmReading | null;
 }
 
+/**
+ * A reading maker at `sampleRate`, on a Local mic's cadence (a reading every
+ * 5 ms) when `localMic`, else a Phone's (every 10 ms).
+ */
 export function createWasmReadingMaker(
   module: WebAssembly.Module,
   sampleRate: number,
+  localMic = false,
 ): WasmReadingMaker {
   const instance = new WebAssembly.Instance(module, {});
   const detector = instance.exports as unknown as DetectorExports;
-  const input = detector.openstar_detector_start(sampleRate);
+  const input = detector.openstar_detector_start(sampleRate, localMic ? 1 : 0);
   const capacity = detector.openstar_detector_block_capacity();
   // The memory may grow (the detector allocates on its first window), which
   // detaches old views: make a new one whenever the buffer changed.
@@ -59,6 +69,7 @@ export function createWasmReadingMaker(
         clarity: detector.openstar_detector_clarity(),
         loudness: detector.openstar_detector_loudness(),
         endFrame: detector.openstar_detector_end_frame(),
+        windowLen: detector.openstar_detector_window_len(),
       };
     },
   };

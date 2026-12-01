@@ -2,7 +2,8 @@
 
 Synthetic cases that pin the live pitch detector (`crates/detector`). Each JSON
 file describes one family of signals, how to feed them and the limits every
-run must meet. The native build runs them in `cargo test`
+run must meet, at both cadences (a reading every 10 ms, a Phone's, and every
+5 ms, a Local mic's). The native build runs them in `cargo test`
 (`crates/detector/tests/fixtures.rs`); the WASM build runs the same files
 through the worklet code path in Vitest
 (`web/src/pitch/worklet/pitchProcessor.test.ts`, generator in
@@ -10,10 +11,11 @@ through the worklet code path in Vitest
 the description below, so they must follow it exactly.
 
 `native/readings.json` holds the native build's readings of the first signal
-of every file at every rate, with a digest of its samples (FNV-1a, 32-bit, over
-each sample's little-endian `f32` bytes). The Vitest run checks that it made
-the same samples and that the WASM build reads them the same: `endFrame` and
-voiced or not exactly, pitch, clarity and loudness within 1e-9 (the WASM
+of every file at every rate and both cadences (`hopMs`), each
+`[pitch, clarity, loudness, endFrame, windowLen]`, with a digest of its samples
+(FNV-1a, 32-bit, over each sample's little-endian `f32` bytes). The Vitest run
+checks that it made the same samples and that the WASM build reads them the
+same: `endFrame`, `windowLen` and voiced or not exactly, pitch, clarity and loudness within 1e-9 (the WASM
 build's maths library rounds `sin`, `cos`, `log2` and `log10` differently in
 the last bit). `cargo test` fails when the file is out of date; regenerate it
 with `OPENSTAR_UPDATE_NATIVE_READINGS=1 cargo test -p openstar-detector --test fixtures`.
@@ -54,10 +56,12 @@ All arithmetic is in 64-bit floats; each finished sample is then rounded to a
 
 ## Limits
 
-A reading's window centre is frame `c = endFrame − 1024`; `u(c) = (c − n0) / sampleRate`.
+Each reading comes from a window of its own length `w` (1024 frames, or 1536
+for a low tone; `windowLen`), and its centre is frame `c = endFrame − w / 2`;
+`u(c) = (c − n0) / sampleRate`.
 
 - **Tones** (`medianCentsMax`, `p99CentsMax`). Readings whose whole window lies
-  after the onset (`endFrame − 2048 ≥ n0`) are compared with the generated pitch
+  after the onset (`endFrame − w ≥ n0`) are compared with the generated pitch
   at their window centre: `midi + depthCents / 100 × sin(2π × rateHz × u(c))`.
   The error in cents is `100 × |pitch − expected|`; a reading with no pitch
   counts as an infinite error. Per file and sample rate, over all its signals,
@@ -65,10 +69,10 @@ A reading's window centre is frame `c = endFrame − 1024`; `u(c) = (c − n0) /
   (nearest rank) within `p99CentsMax`.
 - **Clarity** (`clarityBelow`). Every reading's clarity is below it.
 - **Loudness** (`loudnessToleranceDb`). With `p` the fraction of the reading's
-  2048-frame window at or after `n0`, the expected loudness is
+  window at or after `n0`, the expected loudness is
   `levelDbfs + 10 × log10(p)`, or −120 dBFS for silence and for `p = 0`. Every
   reading with `p = 0` or `p ≥ 0.25` must match within the tolerance; silence
-  must read exactly −120. The sawtooth files leave this limit out: a 2048-sample
-  window holds under three periods of a low sawtooth, whose squared shape is
+  must read exactly −120. The sawtooth files leave this limit out: a window holds
+  only a few periods of a low sawtooth, whose squared shape is
   far from even, so the window's own RMS strays from the tone's level by about
   half a decibel. The sine, onset and noise files pin loudness instead.

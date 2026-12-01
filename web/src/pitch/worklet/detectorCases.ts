@@ -44,9 +44,10 @@ export interface CaseReading {
   clarity: number;
   loudness: number;
   endFrame: number;
+  /** The frames in the reading's own window (1024 or 1536). */
+  windowLen: number;
 }
 
-export const WINDOW_LEN = 2048;
 export const SILENCE_DBFS = -120;
 
 const TAU = 2 * Math.PI;
@@ -159,9 +160,9 @@ export function pitchErrors(
   const midi = signal.midi;
   if (midi === undefined) throw new Error("tones need a midi note");
   return readings
-    .filter((r) => r.endFrame - WINDOW_LEN >= generated.onsetFrame)
+    .filter((r) => r.endFrame - r.windowLen >= generated.onsetFrame)
     .map((r) => {
-      const centre = r.endFrame - WINDOW_LEN / 2;
+      const centre = r.endFrame - r.windowLen / 2;
       const u = (centre - generated.onsetFrame) / sampleRate;
       const expected = midi + expectedOffsetCents(file.vibrato, u) / 100;
       return r.pitch === null ? Infinity : 100 * Math.abs(r.pitch - expected);
@@ -189,12 +190,12 @@ export function readingFailures(
       );
   }
   for (const r of readings) {
-    const start = r.endFrame - WINDOW_LEN;
+    const start = r.endFrame - r.windowLen;
     const afterOnset = Math.max(
       0,
       r.endFrame - Math.max(generated.onsetFrame, start),
     );
-    const p = afterOnset / WINDOW_LEN;
+    const p = afterOnset / r.windowLen;
     const expected =
       signal.levelDbfs !== undefined && p > 0
         ? signal.levelDbfs + 10 * Math.log10(p)

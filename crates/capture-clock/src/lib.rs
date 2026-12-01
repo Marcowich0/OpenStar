@@ -3,9 +3,10 @@
 //! device: Phones and the Stage browser through `detector-wasm`, the Mic
 //! bridge natively.
 //!
-//! - [`FrameMapping`]: a reading's `endFrame` and the moment its message was
-//!   handled on the device clock → its capture time (window centre) on the
-//!   device clock, through the lower envelope of the last 100 spreads.
+//! - [`FrameMapping`]: a reading's `endFrame`, its window length and the
+//!   moment its message was handled on the device clock → its capture time
+//!   (window centre) on the device clock, through the lower envelope of the
+//!   last 100 spreads.
 //! - [`ClockSync`]: ping samples → the device-to-Stage clock offset, from the
 //!   lowest round trip of the last 30 samples of the current epoch.
 //! - [`PingSchedule`]: when the next ping is due (every 200 ms for 5 s after
@@ -22,7 +23,7 @@ mod schedule;
 mod session;
 mod sync;
 
-pub use mapping::{FrameMapping, HALF_WINDOW_FRAMES, SPREAD_COUNT};
+pub use mapping::{FrameMapping, SPREAD_COUNT};
 pub use schedule::{FAST_PING_INTERVAL_MS, FAST_PINGS_FOR_MS, PingSchedule, SLOW_PING_INTERVAL_MS};
 pub use session::SenderSession;
 pub use sync::{ClockSync, Pong, SAMPLE_COUNT};

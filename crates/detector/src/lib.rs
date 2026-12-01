@@ -5,9 +5,11 @@
 //!   sample rate in, a frequency (or none) and a clarity out.
 //! - [`Mpm`] is the McLeod Pitch Method behind it.
 //! - [`ReadingMaker`] takes mono audio blocks of any size and makes a
-//!   [`PitchReading`] every 10 ms of new audio, from the newest
-//!   [`WINDOW_LEN`] samples. The window, the cadence, the MIDI conversion and
-//!   the loudness live here, outside the detector.
+//!   [`PitchReading`] every hop of new audio (10 ms on a Phone, 5 ms on a
+//!   Local mic), from the newest [`SHORT_WINDOW_LEN`] samples, or the newest
+//!   [`LONG_WINDOW_LEN`] for a voice too low for those. The window and its
+//!   choice, the cadence, the MIDI conversion and the loudness live here,
+//!   outside the detector.
 //! - [`TrackDetector`] is the swappable, versioned interface for a Song's
 //!   Pitch track (one frame every 10 ms of 16 kHz audio), and [`Yin`] is the
 //!   detector behind it. It is YIN, not MPM, on purpose: see [`pitch_track`].
@@ -28,5 +30,6 @@ pub use pitch_track::{
     Yin, track_lag_range,
 };
 pub use reading::{
-    PitchReading, ReadingMaker, SILENCE_DBFS, WINDOW_LEN, frequency_to_midi, hop_len, loudness_dbfs,
+    LOCAL_MIC_HOP_MS, LONG_WINDOW_LEN, PHONE_HOP_MS, PitchReading, ReadingMaker, SHORT_WINDOW_LEN,
+    SILENCE_DBFS, frequency_to_midi, hop_len, loudness_dbfs,
 };

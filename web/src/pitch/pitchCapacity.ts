@@ -11,8 +11,11 @@ import type { BeatGrid } from "../clock/beats";
 import { SCORING } from "../scoring/constants";
 import type { LaneLayout } from "../stage/sing/laneLayout";
 
-/** Pitch readings a Mic sends per second (about 92 measured; rounded up). */
-export const READINGS_PER_SECOND = 100;
+/**
+ * Pitch readings a Mic sends per second, at most: a Local mic reads every
+ * 5 ms (a Phone every 10 ms, about 92 a second measured; ADR 0011).
+ */
+export const READINGS_PER_SECOND = 200;
 /** Headroom over the computed window: bursts, a faster Mic, rounding. */
 const MARGIN = 2;
 /**

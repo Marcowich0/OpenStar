@@ -32,6 +32,7 @@ interface ClockExports {
   openstar_clock_stamp: (
     id: number,
     endFrame: number,
+    windowLen: number,
     sampleRate: number,
     handledMs: number,
   ) => number;
@@ -68,11 +69,13 @@ export interface SenderSession {
   /** Stage clock − page clock; null before an offset exists (0 for a Local mic). */
   offsetMs: () => number | null;
   /**
-   * The capture time (window centre) on the Stage's clock of a reading ending
-   * at `endFrame`, handled at `handledMs`; null when it is dropped.
+   * The capture time (window centre) on the Stage's clock of a reading from
+   * a window of `windowLen` frames ending at `endFrame`, handled at
+   * `handledMs`; null when it is dropped.
    */
   stamp: (
     endFrame: number,
+    windowLen: number,
     sampleRate: number,
     handledMs: number,
   ) => number | null;
@@ -103,11 +106,22 @@ export function createCaptureClock(module: WebAssembly.Module): CaptureClock {
   function session(local: boolean): SenderSession {
     const id = clock.openstar_clock_new(local ? 1 : 0);
     let disposed = false;
-    const stamp = (endFrame: number, sampleRate: number, handledMs: number) =>
+    const stamp = (
+      endFrame: number,
+      windowLen: number,
+      sampleRate: number,
+      handledMs: number,
+    ) =>
       disposed
         ? null
         : orNull(
-            clock.openstar_clock_stamp(id, endFrame, sampleRate, handledMs),
+            clock.openstar_clock_stamp(
+              id,
+              endFrame,
+              windowLen,
+              sampleRate,
+              handledMs,
+            ),
           );
     return {
       startCapture: (nowMs) => {
@@ -133,6 +147,7 @@ export function createCaptureClock(module: WebAssembly.Module): CaptureClock {
       stampReading: (reading, handledMs) => {
         const captureMs = stamp(
           reading.endFrame,
+          reading.windowLen,
           reading.sampleRate,
           handledMs,
         );

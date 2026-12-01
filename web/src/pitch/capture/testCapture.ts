@@ -153,10 +153,19 @@ export function fakePitchNodes() {
         port: { close: () => undefined },
       });
     },
+    /** A worklet reading; from the short window (1024 frames) unless it says. */
     emit(
-      reading: Omit<PitchWorkletReading, "type" | "zero"> & { zero?: boolean },
+      reading: Omit<PitchWorkletReading, "type" | "zero" | "windowLen"> & {
+        zero?: boolean;
+        windowLen?: number;
+      },
     ) {
-      onReading?.({ type: "reading", zero: false, ...reading });
+      onReading?.({
+        type: "reading",
+        zero: false,
+        windowLen: 1024,
+        ...reading,
+      });
     },
     get live() {
       return onReading !== null;

@@ -36,6 +36,11 @@ export type { PitchWorkletLevel, PitchWorkletReading } from "./pitchMessages";
 export interface PitchNodeOptions {
   /** Whether the detector runs from the start (default `true`). */
   detect?: boolean;
+  /**
+   * Whether the node reads a Local mic (a reading every 5 ms) rather than a
+   * Phone (every 10 ms, the default): ADR 0011.
+   */
+  localMic?: boolean;
   /** Gets the loudness the node hands over while its detector is off. */
   onLevel?: (level: PitchWorkletLevel) => void;
   /**
@@ -103,6 +108,7 @@ export async function createPitchNode(
   onReading: (reading: PitchWorkletReading, handledMs: number) => void,
   {
     detect = true,
+    localMic = false,
     onLevel,
     share = false,
     now = () => performance.now(),
@@ -113,6 +119,7 @@ export async function createPitchNode(
   const processorOptions: PitchProcessorOptions = {
     wasm,
     detect,
+    localMic,
     ...(ring ? { ring } : {}),
   };
   const node = new AudioWorkletNode(context, PITCH_PROCESSOR_NAME, {

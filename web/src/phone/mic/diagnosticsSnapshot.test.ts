@@ -16,7 +16,19 @@ const UNCALIBRATED = resolveMicSettings({
 function measured(): PhoneMicDiagnostics {
   const frames = createFrameStats(-30);
   for (let k = 0; k < 100; k++) {
-    frames.reading(10 * k, { pitch: 57, clarity: 0.9, loudness: -26 }, 8);
+    // Every fourth from the long window (768-frame half), the rest from
+    // the short one (512): the median is the short half, 10.7 ms.
+    frames.reading(
+      10 * k,
+      {
+        pitch: 57,
+        clarity: 0.9,
+        loudness: -26,
+        windowLen: k % 4 === 0 ? 1536 : 1024,
+        sampleRate: 48_000,
+      },
+      8,
+    );
     frames.sent(10 * k);
   }
   frames.pong(500, 12);
@@ -59,7 +71,7 @@ describe("the diagnostics snapshot", () => {
   it("splits the delay into its steps from what the Phone and the Stage measured", () => {
     const snapshot = diagnosticsSnapshot(measured(), UNCALIBRATED, "UA");
     expect(snapshot.latency).toEqual({
-      halfWindowMs: 21.3,
+      halfWindowMs: 10.7,
       workletWaitP50Ms: 8,
       workletWaitP95Ms: 8,
       detectorP50Ms: 0.3,
@@ -67,8 +79,8 @@ describe("the diagnostics snapshot", () => {
       captureToStageP50Ms: 64,
       captureToStageP95Ms: 125,
       captureToStageMaxMs: 246,
-      // 64 − 21.3 − 8.
-      networkAndRelayP50Ms: 34.7,
+      // 64 − 10.7 − 8.
+      networkAndRelayP50Ms: 45.3,
       bestOneWayMs: 6,
       largestGapMs: 101,
       lateShare: 0.004,

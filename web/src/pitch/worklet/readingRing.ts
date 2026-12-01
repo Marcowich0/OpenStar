@@ -28,12 +28,15 @@ import type {
   PitchWorkletReading,
 } from "./pitchMessages";
 
-/** Records a ring holds: about 10 s of readings at a 10 ms hop. A power of two. */
+/**
+ * Records a ring holds: about 10 s of readings at a Phone's 10 ms hop, 5 s at
+ * a Local mic's 5 ms. A power of two.
+ */
 export const RING_CAPACITY = 1024;
 
 /**
  * Unread records after which the writer posts a `wake` message: about
- * 0.3 s at a 10 ms hop. A drained page never gets near it.
+ * 0.16 s at a Local mic's 5 ms hop. A drained page never gets near it.
  */
 export const WAKE_AFTER = 32;
 
@@ -60,6 +63,7 @@ interface Fields {
   clarity: Float64Array;
   loudness: Float64Array;
   endFrame: Float64Array;
+  windowLen: Float64Array;
   sampleRate: Float64Array;
   /** `KIND_LEVEL` or `KIND_READING`. */
   kind: Uint8Array;
@@ -69,8 +73,8 @@ interface Fields {
 
 /** Bytes of a ring of `capacity` records. */
 function ringBytes(capacity: number): number {
-  // Five Float64 fields, then two byte fields: every view stays aligned.
-  return HEADER_BYTES + capacity * (5 * 8 + 2);
+  // Six Float64 fields, then two byte fields: every view stays aligned.
+  return HEADER_BYTES + capacity * (6 * 8 + 2);
 }
 
 function fields(buffer: SharedArrayBuffer): Fields {
@@ -100,6 +104,7 @@ function fields(buffer: SharedArrayBuffer): Fields {
     clarity: f64(),
     loudness: f64(),
     endFrame: f64(),
+    windowLen: f64(),
     sampleRate: f64(),
     kind: u8(),
     zero: u8(),
@@ -147,6 +152,7 @@ export class RingWriter {
       f.kind[slot] = KIND_READING;
       f.pitch[slot] = message.pitch ?? NaN;
       f.clarity[slot] = message.clarity;
+      f.windowLen[slot] = message.windowLen;
       f.sampleRate[slot] = message.sampleRate;
     } else {
       f.kind[slot] = KIND_LEVEL;
@@ -249,6 +255,7 @@ export class RingReader {
       loudness,
       zero,
       endFrame,
+      windowLen: f.windowLen[slot] ?? NaN,
       sampleRate: f.sampleRate[slot] ?? NaN,
     };
     return reading;

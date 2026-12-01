@@ -41,6 +41,13 @@ fn on(v: Option<f64>) -> String {
 const HOP: f64 = 512.0;
 const FIRST_END_FRAME: f64 = 2048.0;
 
+/// The window of the `i`th reading of a stream: the short one (1024 frames),
+/// except every fourth run of 40 readings, which comes from the long one
+/// (1536), as when a low voice sings; both share one mapping.
+fn window_len(i: usize) -> f64 {
+    if (i / 40) % 4 == 3 { 1536.0 } else { 1024.0 }
+}
+
 /// The spec's rules, written out the plain way.
 #[derive(Default)]
 struct Reference {
@@ -51,7 +58,13 @@ struct Reference {
 }
 
 impl Reference {
-    fn stamp_device(&mut self, end_frame: f64, sample_rate: f64, handled: f64) -> f64 {
+    fn stamp_device(
+        &mut self,
+        end_frame: f64,
+        window_len: f64,
+        sample_rate: f64,
+        handled: f64,
+    ) -> f64 {
         let f = end_frame / sample_rate * 1000.0;
         self.spreads.push(handled - f);
         let from = self.spreads.len().saturating_sub(100);
@@ -59,7 +72,7 @@ impl Reference {
             .iter()
             .copied()
             .fold(f64::INFINITY, f64::min);
-        f + k - 1024.0 / sample_rate * 1000.0
+        f + k - window_len / 2.0 / sample_rate * 1000.0
     }
     fn pong(&mut self, t0: f64, t1: f64, ts: f64, epoch: f64) -> bool {
         let new_epoch = self.samples.last().is_none_or(|s| s.0 != epoch);
@@ -103,6 +116,7 @@ enum Delay {
 
 struct Reading {
     end_frame: f64,
+    window_len: f64,
     handled: f64,
     /// True window-centre time on the device clock.
     centre: f64,
@@ -164,10 +178,12 @@ fn stream(
         // One thread handles them in order.
         handled = handled.max(last_handled + 0.01);
         last_handled = handled;
+        let window_len = window_len(out.len());
         out.push(Reading {
             end_frame,
+            window_len,
             handled: round(handled, 3),
-            centre: round(frame_real(end_frame - 1024.0), 3),
+            centre: round(frame_real(end_frame - window_len / 2.0), 3),
         });
         end_frame += HOP;
     }
@@ -223,7 +239,7 @@ fn mapping_case(
             .enumerate()
         {
             let stamp = round(
-                reference.stamp_device(r.end_frame, sample_rate, r.handled),
+                reference.stamp_device(r.end_frame, r.window_len, sample_rate, r.handled),
                 6,
             );
             let truth = if checked && i >= warmup {
@@ -232,8 +248,9 @@ fn mapping_case(
                 String::new()
             };
             steps.push(format!(
-                "[\"reading\", {}, {}, {}{}]",
+                "[\"reading\", {}, {}, {}, {}{}]",
                 n(r.end_frame),
+                n(r.window_len),
                 n(r.handled),
                 n(stamp),
                 truth
@@ -363,7 +380,7 @@ fn remote_case(c: &RemoteCase) -> File {
         }
         while next_reading < readings.len() && readings[next_reading].handled <= t {
             let r = &readings[next_reading];
-            let device = reference.stamp_device(r.end_frame, sample_rate, r.handled);
+            let device = reference.stamp_device(r.end_frame, r.window_len, sample_rate, r.handled);
             let stamp = reference.offset().map(|o| round(device + o, 6));
             // A reading stamped before the sender has heard of a new epoch
             // is on the old Stage clock: no true time on the current one.
@@ -373,8 +390,9 @@ fn remote_case(c: &RemoteCase) -> File {
                 _ => String::new(),
             };
             steps.push(format!(
-                "[\"reading\", {}, {}, {}{}]",
+                "[\"reading\", {}, {}, {}, {}{}]",
                 n(r.end_frame),
+                n(r.window_len),
                 n(r.handled),
                 on(stamp),
                 truth

@@ -3,17 +3,14 @@
 /// Spreads kept for the lower envelope: the last 100 readings, about 1 s.
 pub const SPREAD_COUNT: usize = 100;
 
-/// Half the detector window (2048 frames): a reading is stamped at its
-/// window's centre, this many frames before its `endFrame`.
-pub const HALF_WINDOW_FRAMES: f64 = 1024.0;
-
 /// Maps a reading's `endFrame` onto the device clock.
 ///
 /// For each reading, frame time *F* = `end_frame / sample_rate` (ms) and
 /// spread *k* = *A* − *F*, where *A* is when its message was handled on the
 /// device clock. *K* is the minimum of the last [`SPREAD_COUNT`] spreads (the
 /// reading that waited least defines the mapping), and the capture time is
-/// *F* + *K* − half a window.
+/// *F* + *K* − half the reading's own window. The spreads rest on `endFrame`
+/// alone, so readings from windows of different lengths share one mapping.
 ///
 /// A new `AudioContext` or capture stream restarts the frame counter: call
 /// [`reset`](Self::reset). A frame counter that goes backwards or a new sample
@@ -50,11 +47,23 @@ impl FrameMapping {
     }
 
     /// The capture time (window centre, ms on the device clock) of a reading
-    /// ending at `end_frame`, handled at `handled_ms`. `None` for an input
-    /// that is not a finite time or a positive sample rate; it is not stored.
-    pub fn stamp(&mut self, end_frame: f64, sample_rate: f64, handled_ms: f64) -> Option<f64> {
-        if !(end_frame.is_finite() && handled_ms.is_finite() && sample_rate.is_finite())
+    /// from a window of `window_len` frames ending at `end_frame`, handled at
+    /// `handled_ms`. `None` for an input that is not a finite time, a
+    /// positive sample rate or a window length of at least 0; it is not
+    /// stored.
+    pub fn stamp(
+        &mut self,
+        end_frame: f64,
+        window_len: f64,
+        sample_rate: f64,
+        handled_ms: f64,
+    ) -> Option<f64> {
+        if !(end_frame.is_finite()
+            && handled_ms.is_finite()
+            && sample_rate.is_finite()
+            && window_len.is_finite())
             || sample_rate <= 0.0
+            || window_len < 0.0
         {
             return None;
         }
@@ -71,6 +80,6 @@ impl FrameMapping {
             .iter()
             .copied()
             .fold(f64::INFINITY, f64::min);
-        Some(frame_ms + envelope - HALF_WINDOW_FRAMES / sample_rate * 1000.0)
+        Some(frame_ms + envelope - window_len / 2.0 / sample_rate * 1000.0)
     }
 }

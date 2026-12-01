@@ -357,8 +357,8 @@ describe("the Phone's mic lifecycle", () => {
     nodes.emit(reading(48000));
     const last = sentReadings(store.sent).at(-1);
     if (!last) throw new Error("no reading after Sing again");
-    // The Stage runs 1000 ms ahead; half a window is about 21 ms.
-    expect(last.captureMs).toBeCloseTo(31200 + 1000 - 1024 / 48, 0);
+    // The Stage runs 1000 ms ahead; half the short window is about 11 ms.
+    expect(last.captureMs).toBeCloseTo(31200 + 1000 - 512 / 48, 0);
     mic.turnOff();
   });
 

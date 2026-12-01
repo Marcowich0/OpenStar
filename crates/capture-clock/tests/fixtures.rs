@@ -74,9 +74,9 @@ fn run(name: &str) {
                 epoch: num(&step[4]),
             }),
             "reading" => {
-                let got = session.stamp(num(&step[1]), sample_rate, num(&step[2]));
-                assert_opt(&at, got, opt(&step[3]));
-                if let (Some(stamp), Some(truth)) = (got, step.get(4).and_then(opt)) {
+                let got = session.stamp(num(&step[1]), num(&step[2]), sample_rate, num(&step[3]));
+                assert_opt(&at, got, opt(&step[4]));
+                if let (Some(stamp), Some(truth)) = (got, step.get(5).and_then(opt)) {
                     true_errors.push(stamp - truth);
                 }
             }

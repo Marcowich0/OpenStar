@@ -10,7 +10,9 @@
 //    input latency); it sits inside the Mic delay, which Calibration measures
 //    from the Stage's own tones.
 // 2. half the detector window: a reading is stamped at its window's centre,
-//    but exists only once the window is full (1024 frames).
+//    but exists only once the window is full (512 or 768 frames: the window
+//    is 1024 frames, or 1536 for a low voice; ADR 0011). The median over the
+//    readings of the window.
 // 3. the audio callback and the worklet's queue: how much longer than the
 //    quickest reading each waited for the main thread.
 // 4. the detector's own cost per window (inside 3, shown on its own).
@@ -35,9 +37,6 @@ import type {
 import { SCORING } from "../../scoring/constants";
 import { judgedPointCapMs } from "../../scoring/judgedPoint";
 import type { PhoneMicDiagnostics } from "./phoneMic";
-
-/** Half the detector's 2048-frame window. */
-const HALF_WINDOW_FRAMES = 1024;
 
 /** Rounds to a tenth (ms, dB) so the copied JSON stays short. */
 function tenth(value: number | null | undefined): number | null {
@@ -222,9 +221,7 @@ function latencySplit(
   stage: StageMicReport | null,
   settings: MicSettings,
 ): LatencySplit {
-  const halfWindowMs = capture
-    ? (HALF_WINDOW_FRAMES / capture.sampleRate) * 1000
-    : null;
+  const halfWindowMs = capture ? frames.halfWindowMs.p50 : null;
   const waitP50 = frames.workletWaitMs.p50;
   const arrivalP50 = stage?.arrivalP50Ms ?? null;
   const network =

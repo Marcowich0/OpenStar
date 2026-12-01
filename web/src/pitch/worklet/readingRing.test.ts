@@ -10,7 +10,11 @@ import {
   createReadingRing,
 } from "./readingRing";
 
-const reading = (endFrame: number, pitch: number | null = 60.25) =>
+const reading = (
+  endFrame: number,
+  pitch: number | null = 60.25,
+  windowLen = 1024,
+) =>
   ({
     type: "reading",
     pitch,
@@ -18,6 +22,7 @@ const reading = (endFrame: number, pitch: number | null = 60.25) =>
     loudness: -23.5,
     zero: false,
     endFrame,
+    windowLen,
     sampleRate: 48_000,
   }) satisfies PitchWorkletReading;
 
@@ -44,7 +49,7 @@ describe("a reading ring", () => {
       level(2048),
       level(2560, true),
       reading(3072),
-      reading(3584, null),
+      reading(3584, null, 1536),
       // Values a Float32 field would round: the ring keeps full doubles.
       { ...reading(4096), pitch: 69.123456789012, clarity: 1 / 3 },
       { ...reading(4608), zero: true, loudness: -120 },

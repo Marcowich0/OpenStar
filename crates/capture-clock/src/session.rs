@@ -97,11 +97,20 @@ impl SenderSession {
         }
     }
 
-    /// The capture time on the Stage's clock (ms) of a reading ending at
-    /// `end_frame`, handled at `handled_ms` on the device clock; `None` when
-    /// it is dropped. The mapping learns from every reading, dropped or not.
-    pub fn stamp(&mut self, end_frame: f64, sample_rate: f64, handled_ms: f64) -> Option<f64> {
-        let device = self.mapping.stamp(end_frame, sample_rate, handled_ms)?;
+    /// The capture time on the Stage's clock (ms) of a reading from a window
+    /// of `window_len` frames ending at `end_frame`, handled at `handled_ms`
+    /// on the device clock; `None` when it is dropped. The mapping learns
+    /// from every reading, dropped or not.
+    pub fn stamp(
+        &mut self,
+        end_frame: f64,
+        window_len: f64,
+        sample_rate: f64,
+        handled_ms: f64,
+    ) -> Option<f64> {
+        let device = self
+            .mapping
+            .stamp(end_frame, window_len, sample_rate, handled_ms)?;
         Some(device + self.offset_ms()?)
     }
 }

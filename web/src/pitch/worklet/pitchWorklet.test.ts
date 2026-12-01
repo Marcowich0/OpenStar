@@ -99,6 +99,19 @@ describe("createPitchNode", () => {
     expect([...new Uint8Array(wasm)]).toEqual([0, 97, 115, 109]);
   });
 
+  it("reads a Phone's cadence unless told it reads a Local mic", async () => {
+    const { createPitchNode } = await import("./pitchWorklet");
+    const { context } = fakeContext();
+    await createPitchNode(context, () => {});
+    await createPitchNode(context, () => {}, { localMic: true });
+    expect(nodes[0]?.options.processorOptions).toMatchObject({
+      localMic: false,
+    });
+    expect(nodes[1]?.options.processorOptions).toMatchObject({
+      localMic: true,
+    });
+  });
+
   it("hands every reading the worklet posts to the listener", async () => {
     const { createPitchNode } = await import("./pitchWorklet");
     const { context } = fakeContext();
@@ -111,6 +124,7 @@ describe("createPitchNode", () => {
       loudness: -120,
       zero: true,
       endFrame: 2048,
+      windowLen: 1024,
       sampleRate: 48_000,
     };
     nodes[0]?.port.onmessage?.(new MessageEvent("message", { data: reading }));
@@ -168,6 +182,7 @@ describe("a node that shares its readings", () => {
     loudness: -20,
     zero: false,
     endFrame,
+    windowLen: 1024,
     sampleRate: 48_000,
   });
 

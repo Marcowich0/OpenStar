@@ -45,6 +45,8 @@ const SILENCE = new Float32Array(128);
 
 class PitchProcessor extends AudioWorkletProcessor {
   private readonly module: WebAssembly.Module;
+  /** A Local mic's cadence (5 ms) rather than a Phone's (10 ms). */
+  private readonly localMic: boolean;
   /** The running detector; `null` while it is off. */
   private maker: WasmReadingMaker | null = null;
   private readonly meter: LevelMeter;
@@ -60,6 +62,7 @@ class PitchProcessor extends AudioWorkletProcessor {
     // A worklet may compile synchronously (the main thread may not, past
     // 4 KB); the module is small.
     this.module = new WebAssembly.Module(processorOptions.wasm);
+    this.localMic = processorOptions.localMic ?? false;
     this.meter = createLevelMeter(sampleRate);
     this.ring = processorOptions.ring
       ? new RingWriter(processorOptions.ring)
@@ -73,7 +76,12 @@ class PitchProcessor extends AudioWorkletProcessor {
   /** Switched on, a fresh detector starts with an empty window. */
   private detect(on: boolean) {
     if (!on) this.maker = null;
-    else this.maker ??= createWasmReadingMaker(this.module, sampleRate);
+    else
+      this.maker ??= createWasmReadingMaker(
+        this.module,
+        sampleRate,
+        this.localMic,
+      );
   }
 
   /** Hands one message to the main thread: into the ring, or posted. */
@@ -120,6 +128,7 @@ class PitchProcessor extends AudioWorkletProcessor {
         loudness: reading.loudness,
         zero: this.meter.zero(),
         endFrame: blockStart + end,
+        windowLen: reading.windowLen,
         sampleRate,
       };
       this.send(message);

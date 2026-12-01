@@ -162,7 +162,8 @@ async fn the_native_sender_sends_nothing_before_an_offset_then_readings_on_the_s
         };
         assert_eq!(from, mic);
         let end_ms = ((b + 1) * BLOCK) as f64 / RATE * 1000.0;
-        let expected = end_ms + 2.0 - 1024.0 / RATE * 1000.0 + STAGE_AHEAD_MS;
+        // An A4 is read from the short window: centred 512 frames before its end.
+        let expected = end_ms + 2.0 - 512.0 / RATE * 1000.0 + STAGE_AHEAD_MS;
         assert!(
             (reading.capture_ms - expected).abs() < 1e-6,
             "{} vs {expected}",
