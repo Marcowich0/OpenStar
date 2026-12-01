@@ -576,7 +576,9 @@ async fn session(
     clock: &MonotonicClock,
     report: &mut dyn Report,
 ) -> anyhow::Result<Session> {
-    let (mut socket, _) = tokio_tungstenite::connect_async(url)
+    // Without Nagle: each tick's readings leave at once, not held for the
+    // ACK of the last ones (40 ms behind a delayed ACK).
+    let (mut socket, _) = tokio_tungstenite::connect_async_with_config(url, None, true)
         .await
         .with_context(|| format!("connecting to {url}"))?;
     send(&mut socket, &joining.hello(host_name, config.token())).await?;
@@ -668,8 +670,12 @@ async fn session(
                     }
                 }
                 out.extend(detecting.pings(clock.now_ms()));
+                // The tick's readings and pings leave together, at once.
                 for message in &out {
-                    send(&mut socket, message).await?;
+                    socket.feed(Message::text(serde_json::to_string(message)?)).await?;
+                }
+                if !out.is_empty() {
+                    socket.flush().await?;
                 }
             }
             _ = tick.tick() => {
