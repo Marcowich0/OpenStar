@@ -3,14 +3,15 @@
 // the sing screen with one row per seated Player, whatever their Mic (a
 // Phone, a Local mic of the Stage browser, a Mic bridge's): how far their
 // pitch line runs behind the music (the judged point's display delay, ADR
-// 0009), how late their readings arrive (p50 / p95 / most over 2 s), the Mic
+// 0009), how late their readings arrive (p50 / p95 / max over 2 s), the Mic
 // delay in use, readings a second and the longest gap (`micLagStats.ts`).
 //
 // `StageScreen` mounts it, so it covers the sing scene without being part of
-// it. Its own animation frame loop samples each lane's judged point once per
-// update; the figures re-render twice a second, never per frame. The judged
-// points and buffers are the ones the sing view's lanes draw from, so the
-// readout shows what the singer sees.
+// it: top right under the time left, and under the Party's toasts
+// (`z-overlay`). Its own animation frame loop samples each lane's judged
+// point once per update; the figures re-render twice a second, never per
+// frame. The judged points and buffers are the ones the sing view's lanes
+// draw from, so the readout shows what the singer sees.
 
 import { useEffect, useMemo, useState } from "react";
 
@@ -113,12 +114,12 @@ function Readout({
     <aside
       aria-label={t("micLag.title")}
       data-testid="mic-lag-readout"
-      className="pointer-events-none fixed top-6 left-1/2 z-toast max-w-[90vw] -translate-x-1/2 rounded-card bg-ink-fill/85 px-6 py-4 font-mono text-xl text-white"
+      className="pointer-events-none fixed top-20 right-6 z-overlay max-w-[95vw] rounded-card bg-ink-fill/85 px-5 py-3 font-mono text-lg whitespace-nowrap text-white"
     >
-      <h2 className="mb-2 font-sans text-2xl font-bold">{t("micLag.title")}</h2>
+      <h2 className="mb-1 font-sans text-xl font-bold">{t("micLag.title")}</h2>
       <table className="tabular-nums">
         <thead>
-          <tr className="text-left font-sans text-lg text-white/70">
+          <tr className="text-left font-sans text-base text-white/70">
             <th className="pr-6 font-medium">{t("micLag.player")}</th>
             <th className="pr-6 font-medium">{t("micLag.mic")}</th>
             <th className="pr-6 font-medium">{t("micLag.lineDelay")}</th>

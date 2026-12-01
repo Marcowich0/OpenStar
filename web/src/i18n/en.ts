@@ -203,7 +203,7 @@ export const en = {
   "micLag.kind.bridge": "Mic bridge",
   "micLag.kind.none": "No mic",
   "micLag.lineDelay": "Line behind",
-  "micLag.late": "Readings late (median / p95 / most)",
+  "micLag.late": "Late p50 / p95 / max",
   "micLag.micDelay": "Mic delay",
   "micLag.perSecond": "Readings/s",
   "micLag.gap": "Longest gap",

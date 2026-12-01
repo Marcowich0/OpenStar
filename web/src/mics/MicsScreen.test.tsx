@@ -1329,7 +1329,8 @@ describe("Show mic lag", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((_url: string, init?: RequestInit) => {
-        if (init?.body) kept = JSON.parse(String(init.body)) as StageOptions;
+        if (typeof init?.body === "string")
+          kept = JSON.parse(init.body) as StageOptions;
         return Promise.resolve(
           new Response(JSON.stringify(kept ?? defaultStageOptions()), {
             headers: { "content-type": "application/json" },

@@ -79,7 +79,7 @@ function setup(showMicLag: boolean, view: StageSongView) {
   );
   return {
     /** One frame at Stage time `ms`. */
-    frameAt(ms: number) {
+    frameAt: (ms: number) => {
       now = ms;
       frame?.();
     },
