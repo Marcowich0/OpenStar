@@ -14,6 +14,13 @@
  *   has held for `TRACE_LEVEL_SWITCH_SECONDS` (shorter onto a hit), and the
  *   move is drawn where the new level began. A level is a hit or a miss as a
  *   whole, so the colour changes only where the level does.
+ * - **One bar per Note.** A hit belongs to the Note it hits: its bar is cut
+ *   to that Note's own Song time and ends where the next Note begins, even
+ *   on the same pitch, so a run of same-pitch Notes fills in as separate
+ *   pills, as UltraStar Deluxe draws them. Past a hit Note, while the pitch
+ *   still hits it, the line rests: nothing is drawn in the gap, but the
+ *   level and the head ball hold, so the gap shows between the filled
+ *   pills and the next Note's hit carries on from the same level.
  * - **Octaves.** A miss is drawn in the octave nearest the level before it,
  *   as long as that stays within `TRACE_OCTAVE_REACH` semitones of the Note
  *   it is folded to (the one under it, else the nearest in time); otherwise
@@ -36,7 +43,7 @@
  * never re-entered).
  */
 
-import { beatAt, type BeatGrid } from "../../clock/beats";
+import { beatAt, beatStart, type BeatGrid } from "../../clock/beats";
 import type { Difficulty } from "../../generated/Difficulty";
 import type { Note } from "../../generated/Note";
 import type { PitchBuffer, PitchReadingVisitor } from "../../pitch/pitchBuffer";
@@ -331,6 +338,10 @@ let barOpen = false;
 let barStart = 0;
 let levelPitch = 0;
 let levelHit = false;
+/** The Note a hit level hits (index into `notes`), −1 for any other level. */
+let levelNote = -1;
+/** The level rests: past its hit Note, still on its pitch, drawn as nothing. */
+let levelRest = false;
 /** The open bar's level hits a golden Note at the newest voiced reading. */
 let golden = false;
 
@@ -339,6 +350,8 @@ let pendingOpen = false;
 let pendingSince = 0;
 let pendingPitch = 0;
 let pendingHit = false;
+let pendingNote = -1;
+let pendingRest = false;
 
 // The median's window: the newest voiced pitches, octave-matched.
 const recent = new Float64Array(TRACE_MEDIAN_READINGS);
@@ -390,30 +403,38 @@ function point(
 
 /**
  * Draws the open bar from its start to `end` (Song time), and on to the
- * playhead when `toPlayhead`. Its ends are set in by half its width, except
- * at the playhead, where the head ball covers it.
+ * playhead when `toPlayhead`. A hit bar is cut to its Note's Song time. Its
+ * ends are set in by half its width, except at the playhead, where the head
+ * ball covers it. A resting level draws nothing.
  */
 function drawBar(end: number, toPlayhead: boolean) {
   const g = geometry;
-  if (!g) return;
-  const tail = toPlayhead ? g.playheadX : xOf(g, end);
+  if (!g || levelRest) return;
+  let from = barStart;
+  let to = toPlayhead ? playhead : end;
+  const hitNote = levelHit ? notes[levelNote] : undefined;
+  if (hitNote) {
+    from = Math.max(from, beatStart(grid, hitNote.start));
+    to = Math.min(to, beatStart(grid, hitNote.start + span(hitNote)));
+    if (to <= from) return;
+  }
+  const atPlayhead = toPlayhead && to === playhead;
+  const tail = atPlayhead ? g.playheadX : xOf(g, to);
   if (tail < g.notesX) return; // wholly scrolled out of view
   const inset = (levelHit ? style.hit.width : style.miss.width) / 2;
-  let first = xOf(g, barStart) + inset;
-  let last = toPlayhead ? tail : tail - inset;
+  let first = xOf(g, from) + inset;
+  let last = atPlayhead ? tail : tail - inset;
   if (last < first) {
     first = (first + last) / 2;
     last = first;
   }
-  const points = [point(g, barStart, first, false)];
-  if (toPlayhead && end > barStart) {
+  const points = [point(g, from, first, false)];
+  if (toPlayhead && end > from && end < to) {
     points.push(
       point(g, end, Math.min(Math.max(xOf(g, end), first), last), false),
     );
   }
-  points.push(
-    point(g, toPlayhead ? playhead : end, last, toPlayhead && playhead > end),
-  );
+  points.push(point(g, to, last, toPlayhead && to > end));
   out.push({ ...style, points });
 }
 
@@ -459,6 +480,8 @@ function smooth(pitch: number): number {
 // The level a reading asks for, set by `wantedLevel`.
 let wantPitch = 0;
 let wantHit = false;
+let wantNote = -1;
+let wantRest = false;
 let wantGolden = false;
 
 /** The hit level held between Notes, as a Note for the scorer's test. */
@@ -466,30 +489,34 @@ const held: Pick<Note, "kind" | "pitch"> = { kind: "normal", pitch: 0 };
 
 /** Sets `want*` to the level the smoothed `pitch` asks for in Beat `beat`. */
 function wantedLevel(pitch: number, beat: number) {
-  const under = notes[noteAt(index.under, beat, -1)];
+  const underIndex = noteAt(index.under, beat, -1);
+  const under = notes[underIndex];
   reading.pitch = pitch;
   held.pitch = levelPitch;
+  wantRest = false;
   if (under && readingHits(reading, threshold, under, difficulty)) {
     wantPitch = under.pitch;
     wantHit = true;
+    wantNote = underIndex;
     wantGolden = under.kind === "golden" || under.kind === "goldenRap";
     return;
   }
+  wantHit = false;
+  wantNote = -1;
+  wantGolden = false;
   if (
     !under &&
     barOpen &&
-    levelHit &&
+    (levelHit || levelRest) &&
     readingHits(reading, threshold, held, difficulty)
   ) {
-    // Between Notes, still on the hit Note's pitch: the hit carries on, so
-    // a held Note does not flash to a miss in the gap before the next one.
+    // Between Notes, still on the hit Note's pitch: the line rests on that
+    // level, drawn as nothing, so a held Note neither flashes to a miss nor
+    // runs on into the gap before the next one.
     wantPitch = levelPitch;
-    wantHit = true;
-    wantGolden = false;
+    wantRest = true;
     return;
   }
-  wantHit = false;
-  wantGolden = false;
   const semitone = Math.round(pitch);
   const foldTo = notes[noteAt(index.fold, beat, 0)];
   if (!foldTo) {
@@ -534,13 +561,20 @@ const visit: PitchReadingVisitor = (songTime, pitch, clarity, loudness) => {
     barStart = songTime;
     levelPitch = wantPitch;
     levelHit = wantHit;
+    levelNote = wantNote;
+    levelRest = wantRest;
     pendingOpen = false;
-  } else if (wantPitch === levelPitch && wantHit === levelHit) {
+  } else if (
+    wantPitch === levelPitch &&
+    wantNote === levelNote &&
+    wantRest === levelRest
+  ) {
     pendingOpen = false;
   } else if (
     pendingOpen &&
     wantPitch === pendingPitch &&
-    wantHit === pendingHit
+    wantNote === pendingNote &&
+    wantRest === pendingRest
   ) {
     const wait = pendingHit
       ? TRACE_LEVEL_SWITCH_SECONDS.hit
@@ -551,6 +585,8 @@ const visit: PitchReadingVisitor = (songTime, pitch, clarity, loudness) => {
       barStart = pendingSince;
       levelPitch = pendingPitch;
       levelHit = pendingHit;
+      levelNote = pendingNote;
+      levelRest = pendingRest;
       pendingOpen = false;
     }
   } else {
@@ -558,8 +594,10 @@ const visit: PitchReadingVisitor = (songTime, pitch, clarity, loudness) => {
     pendingSince = songTime;
     pendingPitch = wantPitch;
     pendingHit = wantHit;
+    pendingNote = wantNote;
+    pendingRest = wantRest;
   }
-  golden = levelHit && wantHit && wantPitch === levelPitch && wantGolden;
+  golden = levelHit && wantNote === levelNote && wantGolden;
 };
 
 /**

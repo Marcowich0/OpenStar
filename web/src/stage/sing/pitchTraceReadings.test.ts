@@ -3,8 +3,9 @@
  * `fixtures/readings/` (format: its README), drawn frame by frame with each
  * reading arriving 100 ms after its Song time, as over Wi-Fi. It pins how
  * steady the line looks while someone sings: the head ball stays up through
- * the detector's short dropouts, and the line seldom breaks, changes colour
- * or changes height.
+ * the detector's short dropouts, and the line seldom breaks inside a Note,
+ * changes colour or changes height. Gaps at Note boundaries are wanted: each
+ * hit Note is filled in as its own bar.
  */
 
 import { describe, expect, it } from "vitest";
@@ -103,12 +104,18 @@ function singing(run: ReadingsRun, t: number): boolean {
 interface Looks {
   /** Share of frames inside Notes that show the head ball. */
   ballShown: number;
-  /** Gaps in the settled line. */
+  /** Gaps in the settled line inside one Note (not at its boundaries). */
   breaks: number;
   /** Switches between hit and miss along the settled line. */
   colourSwitches: number;
   /** Changes of height along the settled line. */
   heightChanges: number;
+}
+
+/** The index of the Note sung at 10 ms slot `slot`, −1 between Notes. */
+function noteOf(run: ReadingsRun, slot: number): number {
+  const ms = slot * 10;
+  return run.notes.findIndex((n) => ms >= n.startMs && ms < n.endMs);
 }
 
 /**
@@ -147,8 +154,12 @@ function looks(run: ReadingsRun): Looks {
     const a = slots.get(keys[i - 1] ?? 0);
     const b = slots.get(keys[i] ?? 0);
     if (!a || !b) continue;
-    if ((keys[i] ?? 0) - (keys[i - 1] ?? 0) > 1) breaks += 1;
-    else {
+    const from = keys[i - 1] ?? 0;
+    const to = keys[i] ?? 0;
+    if (to - from > 1) {
+      const n = noteOf(run, from);
+      if (n >= 0 && noteOf(run, to) === n) breaks += 1;
+    } else {
       if (a.hit !== b.hit) colourSwitches += 1;
       if (a.y !== b.y) heightChanges += 1;
     }
@@ -160,7 +171,9 @@ describe("the pitch line on recorded Phone singing", () => {
   // Measured on the 16-Note runs before levels and dropout bridging (the line
   // drawn per reading): the ball showed on 82–98 % of frames inside Notes,
   // and the settled line had 21–61 breaks, 33–63 colour switches and 385–578
-  // height changes. With them: 98–100 %, 0–7, 19–35 and 35–58.
+  // height changes. With them: 98–100 %, 0–7, 19–35 and 35–58. With one bar
+  // per hit Note (breaks now counted inside a Note only): 98–100 %, 0–5,
+  // 16–29 and 26–53.
   it.each(runs.map((run) => [run.file, run] as const))(
     "%s: the head ball stays up, and the line is steady",
     (_, run) => {

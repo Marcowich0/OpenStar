@@ -152,7 +152,9 @@ describe("syntheticSing", () => {
     expect(points.some((p) => p.hit)).toBe(true);
     expect(points.some((p) => !p.hit)).toBe(true);
     expect(points.some((p) => p.guessed)).toBe(true);
-    expect(points.at(-1)?.x).toBe(600);
+    // Held to the playhead: the line never passes it, and the ball sits on it.
+    for (const p of points) expect(p.x).toBeLessThanOrEqual(600);
+    expect(list.find((e) => e.type === "headBall")).toMatchObject({ x: 600 });
     // An unvoiced stretch breaks the line.
     expect(list.filter((e) => e.type === "pitchLine").length).toBeGreaterThan(
       1,

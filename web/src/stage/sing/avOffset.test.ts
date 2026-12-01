@@ -101,12 +101,13 @@ describe("drawing with an A/V offset", () => {
     const after = line(shifted);
     const [playhead] = only(shifted, "playhead");
 
-    // The held part ends on the playhead, at Song time 6 − 0.12.
+    // The held part is guessed up to Song time 6 − 0.12 at most: a hit bar
+    // stops at its Note's end, and the head ball (below) holds the playhead.
     const held = after.at(-1);
     expect(held?.guessed).toBe(true);
-    expect(held?.x).toBeCloseTo(playhead?.x ?? 0, 6);
-    expect(held?.songTime).toBeCloseTo(SONG_TIME - OFFSET, 9);
-    expect(before.at(-1)?.songTime).toBeCloseTo(SONG_TIME, 9);
+    expect(held?.x).toBeLessThanOrEqual(playhead?.x ?? 0);
+    expect(held?.songTime).toBeLessThanOrEqual(SONG_TIME - OFFSET + 1e-9);
+    expect(before.at(-1)?.songTime).toBeLessThanOrEqual(SONG_TIME + 1e-9);
 
     // Where a bar starts keeps its Song time and moves right with the Notes.
     const starts = (list: DrawList) =>

@@ -475,11 +475,81 @@ describe("hit colouring", () => {
       for (const p of guessed) expect(p.hit).toBe(hit);
     }
     // Held across into a Beat with no Note under it: the guess does not
-    // re-judge, so it cannot flicker before the real readings arrive.
-    const across = points(
-      frame(state(trace(buffer(sung(4.7, 4.8, 60)))), 5.2, oneLane),
-    ).filter((p) => p.guessed);
-    expect(across.map((p) => [p.songTime, p.hit])).toEqual([[5.2, true]]);
+    // re-judge, so it cannot flicker before the real readings arrive, and the
+    // hit bar stops at its Note's end (5 s) while the head ball goes on.
+    const list = frame(state(trace(buffer(sung(4.7, 4.8, 60)))), 5.2, oneLane);
+    const across = points(list).filter((p) => p.guessed);
+    expect(across.map((p) => [p.songTime, p.hit])).toEqual([[5, true]]);
+    expect(list.find((e) => e.type === "headBall")).toMatchObject({ x: 600 });
+  });
+});
+
+describe("one bar per Note", () => {
+  // Three 1-Beat Notes at C4 with a Beat's gap between them, as for three
+  // words on one pitch: Beats 4, 6 and 8 (3–3.5 s, 4–4.5 s, 5–5.5 s).
+  const words = [
+    note("normal", 4, 1, 0),
+    note("normal", 6, 1, 0),
+    note("normal", 8, 1, 0),
+  ];
+
+  it("fills same-pitch Notes in as separate bars, each inside its own Note", () => {
+    const list = frame(
+      state(trace(buffer(sung(3, 5.6, 60))), words),
+      5.6,
+      oneLane,
+    );
+    const bars = lines(list).filter((b) => b.points[0]?.hit);
+    expect(bars).toHaveLength(3);
+    const spans = bars.map((b) => [
+      b.points[0]?.songTime,
+      last(b.points).songTime,
+    ]);
+    expect(spans).toEqual([
+      [3, 3.5],
+      [expect.closeTo(4, 2), 4.5],
+      [expect.closeTo(5, 2), 5.5],
+    ]);
+    // Nothing is drawn in the gaps while the voice still holds the pitch.
+    expect(lines(list).filter((b) => !b.points[0]?.hit)).toHaveLength(0);
+  });
+
+  it("keeps the head ball on the level through the gap between them", () => {
+    const list = frame(
+      state(trace(buffer(sung(3, 3.75, 60))), words),
+      3.75,
+      oneLane,
+    );
+    expect(list.find((e) => e.type === "headBall")).toMatchObject({
+      x: 600,
+      pitch: 0,
+    });
+    // The hit bar stops at the first Note's end.
+    expect(last(points(list)).songTime).toBe(3.5);
+  });
+
+  it("splits Notes that touch, on the same pitch, at their boundary", () => {
+    const touching = [note("normal", 4, 2, 0), note("normal", 6, 2, 0)];
+    const bars = lines(
+      frame(state(trace(buffer(sung(3, 4.9, 60))), touching), 4.9, oneLane),
+    );
+    expect(bars).toHaveLength(2);
+    expect(last(bars[0]?.points ?? []).songTime).toBe(4);
+    expect(bars[1]?.points[0]?.songTime).toBeGreaterThanOrEqual(4);
+    expect(bars[1]?.points[0]?.songTime).toBeLessThan(4.05);
+    for (const b of bars) expect(b.points.every((p) => p.hit)).toBe(true);
+  });
+
+  it("still draws a miss in a gap when the voice moves off the pitch", () => {
+    const list = frame(
+      state(
+        trace(buffer([...sung(3, 3.5, 60), ...sung(3.51, 3.9, 65)])),
+        words,
+      ),
+      3.9,
+      oneLane,
+    );
+    expect(lines(list).some((b) => b.points.every((p) => !p.hit))).toBe(true);
   });
 });
 
