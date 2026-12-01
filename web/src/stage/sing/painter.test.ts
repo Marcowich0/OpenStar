@@ -587,7 +587,6 @@ describe("the painter", () => {
       x,
       y: 800,
       hit,
-      guessed: false,
     });
     const line: PitchLineEntry = {
       type: "pitchLine",
@@ -647,9 +646,7 @@ describe("the painter", () => {
         {
           type: "pitchLine",
           lane: 0,
-          points: [
-            { songTime: 1, pitch: 0, x: 5, y: 6, hit: true, guessed: false },
-          ],
+          points: [{ songTime: 1, pitch: 0, x: 5, y: 6, hit: true }],
           hit: {
             colour: "cherry",
             width: 12,

@@ -78,22 +78,24 @@ describe("the Phone's frame stats", () => {
 describe("the Stage's arrival stats", () => {
   it("reports readings per second, capture to arrival, the longest gap and the late share", () => {
     const stats = createArrivalStats();
-    // Every 10 ms; every tenth held back by Wi-Fi to 350 ms.
+    // Every 10 ms; every tenth held back by Wi-Fi to 450 ms, too late to
+    // score (over `SCORING.maxTripMs`).
     for (let k = 0; k < 100; k++) {
       const capture = 1000 + 10 * k;
-      const latency = k % 10 === 9 ? 350 : 40;
+      const latency = k % 10 === 9 ? 450 : 40;
       stats.arrived(capture + latency, capture, -25);
     }
     const report = stats.report(2340, {
       micDelayMs: 100,
       micThresholdDbfs: -30,
     });
-    // Arrived in (1340, 2340]: from the 31st reading on, and the three held
-    // back from before it.
-    expect(report.receivedPerSecond).toBe(69);
+    // Arrived in (1340, 2340], counted back in the order they were added
+    // until the first older one.
+    expect(report.receivedPerSecond).toBe(68);
     expect(report.arrivalP50Ms).toBe(40);
-    expect(report.arrivalMaxMs).toBe(350);
-    expect(report.lateShare).toBeCloseTo(0.1);
+    expect(report.arrivalMaxMs).toBe(450);
+    // Nine late of the 99 arrived: the last held back is still on its way.
+    expect(report.lateShare).toBeCloseTo(9 / 99);
     expect(report.largestGapMs).toBeGreaterThan(0);
     expect(report.loudnessDbfs).toBe(-25);
     expect(report.micDelayMs).toBe(100);

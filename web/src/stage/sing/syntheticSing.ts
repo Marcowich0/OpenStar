@@ -2,11 +2,14 @@
 // painter screenshots (#58): a made-up Song with placeholder lyrics, every
 // Note kind, and lanes in distinct Party colours. Nothing here is a real Song.
 // The Beat grid is a realistic `#BPM:120` (8 Beats a second), so the lanes
-// scroll as a real Song's do. Each lane gets made-up Pitch readings: on pitch,
-// an octave up (drawn folded), a sharp miss, an unvoiced gap, and readings
-// ending 150 ms before the default 6 s, so the line is held to the playhead;
-// the features sit in the last half second, the past a lane shows. The four-Player case's last lane
-// has lost its Mic. Every lane has a made-up Player (one a Guest) and Score.
+// scroll as a real Song's do. Each lane gets made-up Pitch readings, one
+// feature per Beat: on pitch, an octave up (a hit, folded), a sharp miss, an
+// unvoiced Beat, and on pitch again, the readings ending 150 ms before the
+// default 6 s, so the head ball rides the judged point (ADR 0009) just
+// behind the playhead once the render loop moves it (`advanceTraces`); the
+// features sit in the last half second, the past a lane shows. The
+// four-Player case's last lane has lost its Mic. Every lane has a made-up
+// Player (one a Guest) and Score.
 // A confetti burst from the first lane header (#134) is caught in flight: a
 // seeded burst, aged a fixed time, so the screenshots stay exact (the page
 // freezes the effects' frame time). The first lane's Line rating (Perfect!)
@@ -23,6 +26,8 @@ import type { Note } from "../../generated/Note";
 import type { NoteKind } from "../../generated/NoteKind";
 import { beatAt } from "../../clock/beats";
 import { PitchBuffer } from "../../pitch/pitchBuffer";
+import { JudgedPoint } from "../../scoring/judgedPoint";
+import { wholeVoice } from "../../scoring/scorer";
 import type { AvatarKey } from "../../generated/AvatarKey";
 import { PALETTE_KEYS, type PaletteKey } from "../../theme/tokens";
 import type { SingTestCase } from "../../singTest/search";
@@ -157,9 +162,10 @@ function readings(notes: readonly Note[], cents: number): PitchBuffer {
     if (under) target = under.pitch;
     let pitch: number | null =
       60 + target + cents / 100 + 0.15 * Math.sin(t * 30);
-    if (ms >= 5450 && ms < 5550) pitch += 12; // an octave up
-    if (ms >= 5550 && ms < 5630) pitch += 2.5; // a miss
-    if (ms >= 5690 && ms < 5730) pitch = null; // a breath
+    // Beats 37 to 39 of the second pass: 5.375 s, 5.5 s, 5.625 s.
+    if (ms >= 5375 && ms < 5500) pitch += 12; // an octave up
+    if (ms >= 5500 && ms < 5625) pitch += 2.5; // a miss
+    if (ms >= 5625 && ms < 5750) pitch = null; // a breath
     buffer.push(
       {
         captureMs: ms,
@@ -226,7 +232,12 @@ export function syntheticSing(
       player: player(i),
       trace: {
         readings: readings(voices[v]?.notes ?? [], 20 * i),
-        micThresholdDbfs: -45,
+        judged: new JudgedPoint({
+          grid: GRID,
+          range: wholeVoice({ lines: v === 1 ? voice(5, 2) : voice(0, 0) }),
+          micThresholdDbfs: -45,
+          micDelayMs: 0,
+        }),
         difficulty: "medium",
         lostAt: name === "four" && i === lanes.length - 1 ? 5.6 : null,
       },

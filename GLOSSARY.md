@@ -176,6 +176,10 @@ _Avoid_: Level, mode
 A Player's points for one Voice of one Song, from 0 to 10000: Note points plus the Line bonus.
 _Avoid_: Points, result
 
+**Judged point**:
+For one Player, the Song time up to which every Pitch reading has arrived, kept a steady distance behind the music. Every Beat that ended before it is scored once and drawn exactly as scored; the pitch line is drawn up to it, and the head ball rides it.
+_Avoid_: Watermark, cursor, scoring horizon
+
 **Line bonus**:
 The part of a Score earned by how completely each Line was sung, worth up to 1000 in all.
 _Avoid_: Sentence bonus, phrase bonus

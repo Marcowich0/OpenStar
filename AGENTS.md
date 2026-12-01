@@ -57,7 +57,7 @@ Crates:
 - `api/`: the one `fetch` wrapper, typed endpoints, TanStack queries, change notices that invalidate queries.
 - `i18n/`: `t(key, params)`, the English catalogue `en.ts`, the text for server codes (`serverText.ts`).
 - `pitch/`: capture pipeline, the AudioWorklet with the WASM detector, sender clock, per-Player reading buffers.
-- `scoring/`: the scorer: Beat values, Line bonus and Line ratings, live scoring, Mic lost.
+- `scoring/`: the scorer: Beat values, the judged point (ADR 0009), Line bonus and Line ratings, live scoring, Mic lost.
 - `clock/`: the Song clock, Beats from `#GAP`/`#BPM`, placing Pitch readings on Song time.
 - `playback/`: the Stage's media element, playback plan, gain chain, output time, Song previews, Skip intro.
 - `calibration/`, `mics/`, `bridge/`: Calibration on the Stage; the Mics screen (Local mics, Mic bridges, Mic settings); the `/bridge` install page.

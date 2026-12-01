@@ -36,10 +36,11 @@ export const SCORING = {
    */
   voicedMinClarity: 0.5,
   /**
-   * A Beat's value is fixed this long (Song time) after the Beat ends plus
-   * the Player's Mic delay: how long a reading may take to reach the Stage.
+   * The longest a Pitch reading's trip to the Stage (capture to arrival) may
+   * take and still score: a Player's judged point trails Song time by at most
+   * their Mic delay plus this (ADR 0009), and a Beat behind it is final.
    */
-  gracePeriodMs: 300,
+  maxTripMs: 400,
   /** A Mic with no readings for this long (Stage time) is lost. */
   micLostAfterMs: 1000,
   /** Width of one Rank title band, in points. */

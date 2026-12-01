@@ -22,9 +22,9 @@ arrivalP50Ms: number | null, arrivalP95Ms: number | null, arrivalMaxMs: number |
  */
 largestGapMs: number | null, 
 /**
- * The share (0 to 1) of readings whose trip took longer than the scoring
- * window allows (the grace period, 300 ms): they are drawn but never
- * scored.
+ * The share (0 to 1) of readings whose trip took longer than scoring
+ * waits for (400 ms, `SCORING.maxTripMs`): their Beat may be judged
+ * before they arrive, and then they are neither drawn nor scored.
  */
 lateShare: number | null, 
 /**

@@ -18,9 +18,11 @@
 //    Stage measured it, less 2 and 3.
 // 6. the Stage's buffering: none (a reading is placed on Song time as it
 //    arrives), then the next frame draws it.
-// 7. the Mic delay: readings are placed this much earlier on Song time; a
-//    Beat is scored once its end plus the Mic delay plus the 300 ms grace
-//    period have passed, so a reading must reach the Stage within 300 ms.
+// 7. the Mic delay: readings are placed this much earlier on Song time. A
+//    Beat is scored once the Stage's judged point passes its end (ADR 0009):
+//    as soon as every reading up to it has arrived, and at most the Mic
+//    delay plus 400 ms (`SCORING.maxTripMs`) after it, so a reading that
+//    takes longer than 400 ms to reach the Stage may not score.
 
 import type { StageMicReport } from "../../generated/StageMicReport";
 import type { MicSettings } from "../../mics/micSettings";
@@ -31,6 +33,7 @@ import type {
   MicProcessing,
 } from "../../pitch/capture/micDiagnostics";
 import { SCORING } from "../../scoring/constants";
+import { judgedPointCapMs } from "../../scoring/judgedPoint";
 import type { PhoneMicDiagnostics } from "./phoneMic";
 
 /** Half the detector's 2048-frame window. */
@@ -68,15 +71,16 @@ export interface LatencySplit {
   bestOneWayMs: number | null;
   /** The longest the Stage waited between two readings, ms. */
   largestGapMs: number | null;
-  /** Share of readings that took longer than the grace period. */
+  /** Share of readings whose trip took longer than `maxTripMs`. */
   lateShare: number | null;
   /** Step 6: the next frame, at most this, ms. */
   stageFrameMs: number;
   /** Step 7. */
   micDelayMs: number;
-  gracePeriodMs: number;
-  /** From a Beat's end until it is scored. */
-  scoredAfterBeatEndMs: number;
+  /** A reading's trip to the Stage longer than this may not score. */
+  maxTripMs: number;
+  /** From a Beat's end until it is scored, at most. */
+  scoredAfterBeatEndAtMostMs: number;
 }
 
 export interface DiagnosticsSnapshot {
@@ -244,8 +248,7 @@ function latencySplit(
     lateShare: share(stage?.lateShare),
     stageFrameMs: 16.7,
     micDelayMs: tenth(micDelayMs) ?? 0,
-    gracePeriodMs: SCORING.gracePeriodMs,
-    scoredAfterBeatEndMs:
-      tenth(Math.max(0, micDelayMs) + SCORING.gracePeriodMs) ?? 0,
+    maxTripMs: SCORING.maxTripMs,
+    scoredAfterBeatEndAtMostMs: tenth(judgedPointCapMs(micDelayMs)) ?? 0,
   };
 }

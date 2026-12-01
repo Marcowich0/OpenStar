@@ -74,8 +74,8 @@ describe("the diagnostics snapshot", () => {
       lateShare: 0.004,
       stageFrameMs: 16.7,
       micDelayMs: 100,
-      gracePeriodMs: 300,
-      scoredAfterBeatEndMs: 400,
+      maxTripMs: 400,
+      scoredAfterBeatEndAtMostMs: 500,
     });
     expect(snapshot).toMatchObject({
       userAgent: "UA",

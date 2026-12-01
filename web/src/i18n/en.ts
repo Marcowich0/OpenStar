@@ -151,7 +151,7 @@ export const en = {
   "micDiagnostics.perSecond": "{count, number}/s",
   "micDiagnostics.noStageReport": "no answer from the Stage",
   "micDiagnostics.largestGap": "Longest gap at the Stage",
-  "micDiagnostics.late": "Too late to score (over 300 ms)",
+  "micDiagnostics.late": "Too late to score (over 400 ms)",
   "micDiagnostics.latency": "Delay, step by step (median / p95)",
   "micDiagnostics.input": "Mic to browser",
   "micDiagnostics.inMicDelay": "in the Mic delay",
@@ -162,7 +162,7 @@ export const en = {
   "micDiagnostics.toStage": "Capture to Stage (median / p95 / max)",
   "micDiagnostics.stageBuffer": "Stage buffering (next frame)",
   "micDiagnostics.micDelay": "Mic delay",
-  "micDiagnostics.scoredAfter": "Beat scored after its end",
+  "micDiagnostics.scoredAfter": "Beat scored after its end, at most",
   "micDiagnostics.clock": "Clock sync",
   "micDiagnostics.clockValue":
     "offset {offset} · best round trip {best} · p95 {p95}",

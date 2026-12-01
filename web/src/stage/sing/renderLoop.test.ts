@@ -8,6 +8,7 @@ import { laneLayout } from "./laneLayout";
 import { LineRatings } from "./lineRating";
 import { singLayout } from "./singLook";
 import { PitchBuffer } from "../../pitch/pitchBuffer";
+import { JudgedPoint } from "../../scoring/judgedPoint";
 import { THEMES, type SingTheme } from "../../theme/themes";
 import { SPARKLE_RATE } from "./effects";
 import { createRenderLoop } from "./renderLoop";
@@ -242,7 +243,12 @@ describe("the render loop's golden sparkle", () => {
           voice: 0,
           trace: {
             readings,
-            micThresholdDbfs: -40,
+            judged: new JudgedPoint({
+              grid,
+              range: { firstBeat: 4, lastBeat: 7 },
+              micThresholdDbfs: -40,
+              micDelayMs: 0,
+            }),
             difficulty: "medium",
             lostAt: null,
           },

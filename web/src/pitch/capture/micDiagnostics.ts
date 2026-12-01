@@ -265,7 +265,7 @@ export function createArrivalStats(
     },
     report(nowMs, settings) {
       const latencies = [...latency.within(nowMs)];
-      const late = latencies.filter((ms) => ms > SCORING.gracePeriodMs).length;
+      const late = latencies.filter((ms) => ms > SCORING.maxTripMs).length;
       const times = latency.timesWithin(nowMs);
       let gap: number | null = null;
       for (let i = 1; i < times.length; i++) {

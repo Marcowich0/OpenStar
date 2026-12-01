@@ -113,7 +113,6 @@ function bar(
     x,
     y,
     hit,
-    guessed: false,
   });
   return [point(from + width / 2), point(to - width / 2)];
 }

@@ -1,92 +1,58 @@
 /**
- * The pitch trace held to the playhead (#50): one lane's pitch line and head
- * ball, computed inside the pure `frame()` from the Player's ring buffer.
+ * The pitch trace (ADR 0009, "what you see is what you score"): one lane's
+ * pitch line and head ball, computed inside the pure `frame()` from the
+ * Player's judged point and ring buffer.
  *
- * The line is drawn as flat bars on whole-semitone levels, not as one point
- * per reading, so a held note is drawn dead straight:
+ * - **The judged point.** Everything left of the Player's judged point `J`
+ *   (`scoring/judgedPoint.ts`) is final: every reading up to it has arrived,
+ *   and every Beat that ended before it is committed. The line is drawn up to
+ *   `J`, never past the drawn playhead (`J` is on the Song clock, the
+ *   playhead at Song time minus the A/V offset), and it ends at `lostAt`
+ *   while the Mic is lost.
+ * - **One cell per Beat, equal to the Score.** A committed Beat is drawn from
+ *   its committed value, the very value the live scorer judges, hit or miss
+ *   by the scorer's own `beatHits`. The Beat containing `J` is drawn growing
+ *   from its start to `J` from its readings so far (the same `beatValue`):
+ *   only that cell can change, and only until `J` leaves it. Nothing left of
+ *   it is ever redrawn.
+ * - **Bars only inside Notes.** A hit fills its Note in at the Note's own
+ *   height and thickness in the Party colour; a miss is a thin bar at the
+ *   sung semitone, folded to within six semitones of the Note. Adjacent
+ *   Beats on the same level merge into one bar, and every Note starts a new
+ *   one, so a run of same-pitch Notes fills in as separate pills.
+ * - **The head ball rides `J`**, a steady gap behind the playhead (the
+ *   judged point's display delay less the A/V offset), at the level of the
+ *   Beat being sung; outside Notes it alone shows the sung semitone, folded
+ *   to the Note under or nearest the Beat. It shows only while that Beat is
+ *   voiced, and sparkles while it hits a golden Note.
  *
- * - **Levels.** Each voiced reading's pitch is smoothed by the median of the
- *   newest `TRACE_MEDIAN_READINGS` voiced readings, which removes the
- *   detector's single-reading spikes. When that pitch hits the Note under it
- *   (the scorer's own `readingHits`), the level is the Note's own pitch, so
- *   the bar lies exactly on the Note. Otherwise it is the nearest semitone.
- * - **Holding a level.** The line moves to a new level only once the new one
- *   has held for `TRACE_LEVEL_SWITCH_SECONDS` (shorter onto a hit), and the
- *   move is drawn where the new level began. A level is a hit or a miss as a
- *   whole, so the colour changes only where the level does.
- * - **One bar per Note.** A hit belongs to the Note it hits: its bar is cut
- *   to that Note's own Song time and ends where the next Note begins, even
- *   on the same pitch, so a run of same-pitch Notes fills in as separate
- *   pills, as UltraStar Deluxe draws them. Past a hit Note, while the pitch
- *   still hits it, the line rests: nothing is drawn in the gap, but the
- *   level and the head ball hold, so the gap shows between the filled
- *   pills and the next Note's hit carries on from the same level.
- * - **Octaves.** A miss is drawn in the octave nearest the level before it,
- *   as long as that stays within `TRACE_OCTAVE_REACH` semitones of the Note
- *   it is folded to (the one under it, else the nearest in time); otherwise
- *   in the octave nearest that Note. So a Note boundary or a gap between
- *   Notes never throws the line an octave up or down.
- * - **Short dropouts.** Unvoiced readings (the scorer's `isVoiced`) shorter
- *   than `TRACE_BRIDGE_SECONDS` do not break the line: it holds its level
- *   through them. A longer unvoiced stretch ends the line where the voice
- *   stopped, and nothing is guessed after it.
- * - **Held to the playhead.** From the newest reading the current level
- *   continues flat to the playhead, where the head ball sits; readings
- *   replace that guess as they arrive. The guess stops once the playhead is
- *   `TRACE_HOLD_SECONDS` past the newest reading, so a lost Phone's line
- *   just ends. A reading still ahead of the playhead is not drawn yet.
- *
- * Drawing never feeds scoring: nothing here writes the buffer or calls the
- * scorer's Beat judgement. Reading the buffer allocates nothing beyond the
- * draw list's own entries: the visitor is one module function and the per-lane
- * context lives in module scratch variables (the frame is single-threaded and
- * never re-entered).
+ * Drawing never feeds scoring: nothing here writes the buffer or the judged
+ * point. Committed Beats allocate nothing to draw; the growing Beat's value is
+ * one `beatValue` call per lane per frame, and the draw list's own entries are
+ * the rest. Per-lane context lives in module scratch variables (the frame is
+ * single-threaded and never re-entered).
  */
 
 import { beatAt, beatStart, type BeatGrid } from "../../clock/beats";
+import type { BeatValue } from "../../generated/BeatValue";
 import type { Difficulty } from "../../generated/Difficulty";
 import type { Note } from "../../generated/Note";
-import type { PitchBuffer, PitchReadingVisitor } from "../../pitch/pitchBuffer";
-import { isVoiced } from "../../scoring/beatValues";
-import { foldedCents, readingHits } from "../../scoring/scorer";
+import type { PitchBuffer } from "../../pitch/pitchBuffer";
+import { valueBetween, type JudgedPoint } from "../../scoring/judgedPoint";
+import { beatHits, foldedCents } from "../../scoring/scorer";
 import type { PaletteKey, TokenName } from "../../theme/tokens";
 import type { DrawList } from "./frame";
-
-/**
- * How long the line is held flat past the newest reading before it ends, in
- * seconds of Song time. The one place this number lives; tune it here.
- */
-export const TRACE_HOLD_SECONDS = 0.6;
-/**
- * The longest stretch of unvoiced readings the line holds its level through,
- * in seconds of Song time. A longer one ends the line.
- */
-export const TRACE_BRIDGE_SECONDS = 0.1;
-/** Voiced readings in the median that smooths the pitch (about 70 ms). */
-export const TRACE_MEDIAN_READINGS = 7;
-/**
- * How long a new level must hold before the line moves to it, in seconds of
- * Song time: onto a hit, and to anything else.
- */
-export const TRACE_LEVEL_SWITCH_SECONDS = { hit: 0.03, other: 0.06 } as const;
-/**
- * A miss keeps the octave of the level before it while that stays within
- * this many semitones of the Note it is folded to.
- */
-export const TRACE_OCTAVE_REACH = 9;
-/**
- * Song time read before the lane's left edge, so the smoothing and the level
- * it is on are settled by the time a reading scrolls into view, and the
- * drawn line does not change as the edge moves.
- */
-const WARM_UP_SECONDS = 0.5;
 
 /** What a lane's trace reads, besides the frame's Song time. */
 export interface LaneTrace {
   /** The Player's ring buffer, readings placed on Song time (#127). */
   readings: PitchBuffer;
-  /** The Mic's effective Mic threshold, fixed from Start (dBFS). */
-  micThresholdDbfs: number;
+  /**
+   * The Player's judged point and committed Beat values, the live scorer's
+   * own (`LiveScoring.judged`). The scoring tick and the render loop
+   * (`advanceTraces`) move it; the frame only reads it.
+   */
+  judged: JudgedPoint;
   /** The Player's Difficulty, for the hit test. */
   difficulty: Difficulty;
   /**
@@ -94,6 +60,20 @@ export interface LaneTrace {
    * whoever detects the loss (and the return) sets it in place.
    */
   lostAt: number | null;
+}
+
+/**
+ * Moves every lane's judged point to Song time `songTime` (the Song clock's,
+ * before the A/V offset): the render loop's half of keeping it current, so a
+ * frame draws up to the judged point as of that frame.
+ */
+export function advanceTraces(
+  lanes: readonly { trace?: LaneTrace }[],
+  songTime: number,
+): void {
+  for (const lane of lanes) {
+    lane.trace?.judged.advance(songTime, lane.trace.readings);
+  }
 }
 
 /** One point of a pitch line, in the reference frame. */
@@ -105,8 +85,6 @@ export interface TracePoint {
   y: number;
   /** The stretch from the previous point to this one is a hit. */
   hit: boolean;
-  /** A held point between the newest reading and the playhead. */
-  guessed: boolean;
 }
 
 /**
@@ -133,7 +111,7 @@ export interface PitchLineEntry {
   miss: { colour: TokenName; alpha: number; width: number };
 }
 
-/** The head ball: on the playhead at the current level, only while voiced. */
+/** The head ball: at the judged point, at the level being sung, only while voiced. */
 export interface HeadBallEntry {
   type: "headBall";
   lane: number;
@@ -309,15 +287,20 @@ export function pitchLineEntry(
   };
 }
 
-// Module scratch: the lane being traced. Set before each `forEachFrom`, so the
-// one visitor below needs no closure.
+/**
+ * The level sung at `pitch` (fractional MIDI) folded to `notePitch` (Note
+ * pitch units, C4 = 0): the nearest semitone, moved by whole octaves to
+ * within six semitones of the Note, as the scorer folds it.
+ */
+export function foldedLevel(pitch: number, notePitch: number): number {
+  return notePitch + Math.round(foldedCents(pitch, notePitch) / 100);
+}
+
+// Module scratch: the lane being traced, and the level `levelOf` found.
 let grid: BeatGrid = { gapSeconds: 0, beatsPerMinute: 1 };
 let notes: readonly Note[] = [];
 let index: NoteIndex = noteIndex([]);
-let geometry: TraceLane | null = null;
-let threshold = 0;
 let difficulty: Difficulty = "medium";
-let lostAt: number | null = null;
 let playhead = 0;
 let out: DrawList = [];
 /** The size and styles of this lane's bars, made once per lane per frame. */
@@ -328,40 +311,11 @@ let style: PitchLineEntry = pitchLineEntry(
   [],
 );
 
-/** The Song time of the newest reading seen, voiced or not. */
-let newestTime = -Infinity;
-/** The Song time of the newest voiced reading. */
-let voicedTime = -Infinity;
-
-// The open bar: its level, and the Song time it began.
-let barOpen = false;
-let barStart = 0;
+/** Whether the Beat `levelOf` looked at shows a level. */
+let shown = false;
 let levelPitch = 0;
 let levelHit = false;
-/** The Note a hit level hits (index into `notes`), −1 for any other level. */
-let levelNote = -1;
-/** The level rests: past its hit Note, still on its pitch, drawn as nothing. */
-let levelRest = false;
-/** The open bar's level hits a golden Note at the newest voiced reading. */
-let golden = false;
-
-// A level the line may move to, and the Song time it began.
-let pendingOpen = false;
-let pendingSince = 0;
-let pendingPitch = 0;
-let pendingHit = false;
-let pendingNote = -1;
-let pendingRest = false;
-
-// The median's window: the newest voiced pitches, octave-matched.
-const recent = new Float64Array(TRACE_MEDIAN_READINGS);
-const sorted = new Float64Array(TRACE_MEDIAN_READINGS);
-let windowSize = 0;
-let windowNext = 0;
-let smoothed = 0;
-
-/** The reading the hit test sees; reused, so testing allocates nothing. */
-const reading = { pitch: null as number | null, clarity: 0, loudness: 0 };
+let levelGolden = false;
 
 function noteAt(table: Int32Array, beat: number, outside: number): number {
   const i = beat - index.firstBeat;
@@ -370,17 +324,38 @@ function noteAt(table: Int32Array, beat: number, outside: number): number {
   return table[i] ?? -1;
 }
 
-/** `pitch` moved by whole octaves to the octave nearest `reference`. */
-function nearestOctave(pitch: number, reference: number): number {
-  return reference + foldedCents(pitch, reference) / 100;
+/**
+ * Sets the level Beat `beat` shows with value `value`: on the Note under it,
+ * a hit fills the Note, a pitch that misses is folded to it; outside Notes,
+ * a pitch is folded to the Note nearest. Anything else shows nothing.
+ */
+function levelOf(beat: number, value: BeatValue | null) {
+  shown = false;
+  levelHit = false;
+  levelGolden = false;
+  if (!value) return;
+  const under = notes[noteAt(index.under, beat, -1)];
+  if (under && beatHits(under, value, difficulty)) {
+    shown = true;
+    levelHit = true;
+    levelPitch = under.pitch;
+    levelGolden = under.kind === "golden" || under.kind === "goldenRap";
+    return;
+  }
+  if (value.kind !== "pitch") return;
+  const foldTo = under ?? notes[noteAt(index.fold, beat, 0)];
+  shown = true;
+  levelPitch = foldTo
+    ? foldedLevel(value.pitch, foldTo.pitch)
+    : Math.round(value.pitch - 60);
 }
 
-/** The x of Song time `t` in the lane. */
+/** The x of Song time `t` in lane `g`. */
 function xOf(g: TraceLane, t: number): number {
   return g.playheadX + (t - playhead) * g.pixelsPerSecond;
 }
 
-/** The y of a level in the lane. */
+/** The y of a level in lane `g`. */
 function yOf(g: TraceLane, pitch: number): number {
   return g.bottom - ((pitch - g.low) / g.range) * g.inner;
 }
@@ -389,216 +364,38 @@ function point(
   g: TraceLane,
   songTime: number,
   x: number,
-  guessed: boolean,
+  pitch: number,
+  hit: boolean,
 ): TracePoint {
-  return {
-    songTime,
-    pitch: levelPitch,
-    x,
-    y: yOf(g, levelPitch),
-    hit: levelHit,
-    guessed,
-  };
+  return { songTime, pitch, x, y: yOf(g, pitch), hit };
 }
 
 /**
- * Draws the open bar from its start to `end` (Song time), and on to the
- * playhead when `toPlayhead`. A hit bar is cut to its Note's Song time. Its
- * ends are set in by half its width, except at the playhead, where the head
- * ball covers it. A resting level draws nothing.
+ * Draws one bar from `from` to `to` (Song time) at `pitch`. Its ends are set
+ * in by half its width, except an end under the head ball (`openEnd`).
  */
-function drawBar(end: number, toPlayhead: boolean) {
-  const g = geometry;
-  if (!g || levelRest) return;
-  let from = barStart;
-  let to = toPlayhead ? playhead : end;
-  const hitNote = levelHit ? notes[levelNote] : undefined;
-  if (hitNote) {
-    from = Math.max(from, beatStart(grid, hitNote.start));
-    to = Math.min(to, beatStart(grid, hitNote.start + span(hitNote)));
-    if (to <= from) return;
-  }
-  const atPlayhead = toPlayhead && to === playhead;
-  const tail = atPlayhead ? g.playheadX : xOf(g, to);
+function bar(
+  g: TraceLane,
+  from: number,
+  to: number,
+  pitch: number,
+  hit: boolean,
+  openEnd: boolean,
+) {
+  const tail = xOf(g, to);
   if (tail < g.notesX) return; // wholly scrolled out of view
-  const inset = (levelHit ? style.hit.width : style.miss.width) / 2;
+  const inset = (hit ? style.hit.width : style.miss.width) / 2;
   let first = xOf(g, from) + inset;
-  let last = atPlayhead ? tail : tail - inset;
+  let last = openEnd ? tail : tail - inset;
   if (last < first) {
     first = (first + last) / 2;
     last = first;
   }
-  const points = [point(g, from, first, false)];
-  if (toPlayhead && end > from && end < to) {
-    points.push(
-      point(g, end, Math.min(Math.max(xOf(g, end), first), last), false),
-    );
-  }
-  points.push(point(g, to, last, toPlayhead && to > end));
-  out.push({ ...style, points });
+  out.push({
+    ...style,
+    points: [point(g, from, first, pitch, hit), point(g, to, last, pitch, hit)],
+  });
 }
-
-function closeBar(end: number) {
-  if (barOpen) drawBar(end, false);
-  barOpen = false;
-  pendingOpen = false;
-  windowSize = 0;
-  windowNext = 0;
-  golden = false;
-}
-
-function resetLane() {
-  newestTime = -Infinity;
-  voicedTime = -Infinity;
-  barOpen = false;
-  pendingOpen = false;
-  windowSize = 0;
-  windowNext = 0;
-  golden = false;
-}
-
-/** Adds `pitch` (Note pitch units) to the window; returns the lower median. */
-function smooth(pitch: number): number {
-  const matched = windowSize > 0 ? nearestOctave(pitch, smoothed) : pitch;
-  recent[windowNext] = matched;
-  windowNext = (windowNext + 1) % TRACE_MEDIAN_READINGS;
-  if (windowSize < TRACE_MEDIAN_READINGS) windowSize += 1;
-  // Insertion sort into scratch: at most seven values, no allocation.
-  for (let i = 0; i < windowSize; i++) {
-    const v = recent[i] ?? 0;
-    let j = i - 1;
-    while (j >= 0 && (sorted[j] ?? 0) > v) {
-      sorted[j + 1] = sorted[j] ?? 0;
-      j -= 1;
-    }
-    sorted[j + 1] = v;
-  }
-  smoothed = sorted[Math.floor((windowSize - 1) / 2)] ?? pitch;
-  return smoothed;
-}
-
-// The level a reading asks for, set by `wantedLevel`.
-let wantPitch = 0;
-let wantHit = false;
-let wantNote = -1;
-let wantRest = false;
-let wantGolden = false;
-
-/** The hit level held between Notes, as a Note for the scorer's test. */
-const held: Pick<Note, "kind" | "pitch"> = { kind: "normal", pitch: 0 };
-
-/** Sets `want*` to the level the smoothed `pitch` asks for in Beat `beat`. */
-function wantedLevel(pitch: number, beat: number) {
-  const underIndex = noteAt(index.under, beat, -1);
-  const under = notes[underIndex];
-  reading.pitch = pitch;
-  held.pitch = levelPitch;
-  wantRest = false;
-  if (under && readingHits(reading, threshold, under, difficulty)) {
-    wantPitch = under.pitch;
-    wantHit = true;
-    wantNote = underIndex;
-    wantGolden = under.kind === "golden" || under.kind === "goldenRap";
-    return;
-  }
-  wantHit = false;
-  wantNote = -1;
-  wantGolden = false;
-  if (
-    !under &&
-    barOpen &&
-    (levelHit || levelRest) &&
-    readingHits(reading, threshold, held, difficulty)
-  ) {
-    // Between Notes, still on the hit Note's pitch: the line rests on that
-    // level, drawn as nothing, so a held Note neither flashes to a miss nor
-    // runs on into the gap before the next one.
-    wantPitch = levelPitch;
-    wantRest = true;
-    return;
-  }
-  const semitone = Math.round(pitch);
-  const foldTo = notes[noteAt(index.fold, beat, 0)];
-  if (!foldTo) {
-    wantPitch = barOpen ? nearestOctave(semitone, levelPitch) : semitone;
-    return;
-  }
-  const byNote = nearestOctave(semitone, foldTo.pitch);
-  if (!barOpen) {
-    wantPitch = byNote;
-    return;
-  }
-  const byLevel = nearestOctave(semitone, levelPitch);
-  wantPitch =
-    Math.abs(byLevel - foldTo.pitch) <= TRACE_OCTAVE_REACH ? byLevel : byNote;
-}
-
-const visit: PitchReadingVisitor = (songTime, pitch, clarity, loudness) => {
-  if (songTime > playhead) return; // not reached by the playhead yet
-  if (lostAt !== null && songTime >= lostAt) return;
-  // No readings at all for longer than the hold: the line ended there.
-  if (barOpen && songTime > newestTime + TRACE_HOLD_SECONDS) {
-    closeBar(newestTime);
-  }
-  newestTime = songTime;
-  reading.pitch = pitch;
-  reading.clarity = clarity;
-  reading.loudness = loudness;
-  if (pitch === null || !isVoiced(reading, threshold)) {
-    // A short dropout holds the level; a longer one ends the line where the
-    // voice stopped.
-    if (barOpen && songTime - voicedTime > TRACE_BRIDGE_SECONDS) {
-      closeBar(voicedTime);
-    }
-    return;
-  }
-  const beat = beatAt(grid, songTime);
-  wantedLevel(smooth(pitch - 60), beat);
-  voicedTime = songTime;
-
-  if (!barOpen) {
-    barOpen = true;
-    barStart = songTime;
-    levelPitch = wantPitch;
-    levelHit = wantHit;
-    levelNote = wantNote;
-    levelRest = wantRest;
-    pendingOpen = false;
-  } else if (
-    wantPitch === levelPitch &&
-    wantNote === levelNote &&
-    wantRest === levelRest
-  ) {
-    pendingOpen = false;
-  } else if (
-    pendingOpen &&
-    wantPitch === pendingPitch &&
-    wantNote === pendingNote &&
-    wantRest === pendingRest
-  ) {
-    const wait = pendingHit
-      ? TRACE_LEVEL_SWITCH_SECONDS.hit
-      : TRACE_LEVEL_SWITCH_SECONDS.other;
-    if (songTime - pendingSince >= wait - 1e-9) {
-      // The new level held: the line moves to it where it began.
-      drawBar(pendingSince, false);
-      barStart = pendingSince;
-      levelPitch = pendingPitch;
-      levelHit = pendingHit;
-      levelNote = pendingNote;
-      levelRest = pendingRest;
-      pendingOpen = false;
-    }
-  } else {
-    pendingOpen = true;
-    pendingSince = songTime;
-    pendingPitch = wantPitch;
-    pendingHit = wantHit;
-    pendingNote = wantNote;
-    pendingRest = wantRest;
-  }
-  golden = levelHit && wantNote === levelNote && wantGolden;
-};
 
 /**
  * Appends lane `g`'s pitch line bars and head ball to `list`, for the drawing
@@ -613,13 +410,16 @@ export function traceLane(
   voiceIndex: NoteIndex,
   songTime: number,
 ): void {
+  const { judged, readings } = trace;
+  const lost = trace.lostAt !== null && trace.lostAt <= songTime;
+  // Drawn up to the judged point, never past the playhead, never past a loss.
+  let j = Math.min(judged.at, songTime);
+  if (trace.lostAt !== null) j = Math.min(j, trace.lostAt);
+  if (!Number.isFinite(j)) return;
   grid = songGrid;
   notes = voiceNotes;
   index = voiceIndex;
-  geometry = g;
-  threshold = trace.micThresholdDbfs;
   difficulty = trace.difficulty;
-  lostAt = trace.lostAt;
   playhead = songTime;
   out = list;
   style = pitchLineEntry(
@@ -632,45 +432,87 @@ export function traceLane(
     },
     [],
   );
-  // Reset in a function: the visitor changes these, which inline assignments
-  // here would hide from TypeScript's narrowing.
-  resetLane();
+  const threshold = judged.micThresholdDbfs;
 
-  const from =
-    Math.min(
-      songTime - (g.playheadX - g.notesX) / g.pixelsPerSecond,
-      songTime - TRACE_HOLD_SECONDS,
-    ) - WARM_UP_SECONDS;
-  trace.readings.forEachFrom(from, visit);
+  // The head ball: the level of the Beat containing J, from its readings so
+  // far; just after a Beat starts, before any has arrived, the Beat before.
+  const current = beatAt(grid, j);
+  const currentStart = beatStart(grid, current);
+  const currentValue =
+    judged.valueOf(current) ??
+    valueBetween(readings, currentStart, j, threshold);
+  const ballBeat = currentValue ? current : current - 1;
+  levelOf(
+    ballBeat,
+    currentValue ??
+      judged.valueOf(ballBeat) ??
+      valueBetween(
+        readings,
+        beatStart(grid, ballBeat),
+        currentStart,
+        threshold,
+      ),
+  );
+  const ball = !lost && shown;
+  const ballPitch = levelPitch;
+  const ballGolden = levelHit && levelGolden;
 
-  const lost = lostAt !== null && lostAt <= songTime;
-  // Compared as a sum, so a playhead exactly 600 ms on stops the guess.
-  const held = !lost && songTime < newestTime + TRACE_HOLD_SECONDS;
-  // The newest readings are a dropout still short enough to hold through.
-  const bridging = newestTime - voicedTime <= TRACE_BRIDGE_SECONDS;
-  if (barOpen) {
-    if (held && bridging) {
-      drawBar(newestTime, true);
+  // The bars: Note by Note, Beat by Beat, up to J.
+  const left = songTime - (g.playheadX - g.notesX) / g.pixelsPerSecond;
+  for (const note of notes) {
+    // Notes keep file order and are never re-sorted, so check each.
+    const noteEnd = note.start + span(note);
+    if (beatStart(grid, note.start) >= j) continue;
+    if (beatStart(grid, noteEnd) <= left) continue;
+    let open = false;
+    let from = 0;
+    let to = 0;
+    let pitch = 0;
+    let hit = false;
+    for (let b = note.start; b < noteEnd; b++) {
+      const start = beatStart(grid, b);
+      if (start >= j) break;
+      const end = Math.min(beatStart(grid, b + 1), j);
+      if (end <= left) continue;
+      levelOf(
+        b,
+        b === current
+          ? currentValue
+          : (judged.valueOf(b) ??
+              valueBetween(readings, start, end, threshold)),
+      );
+      if (open && shown && levelPitch === pitch && levelHit === hit) {
+        to = end;
+        continue;
+      }
+      if (open) bar(g, from, to, pitch, hit, false);
+      open = shown;
+      from = start;
+      to = end;
+      pitch = levelPitch;
+      hit = levelHit;
+    }
+    if (open) bar(g, from, to, pitch, hit, ball && to === j);
+  }
+
+  if (ball) {
+    const x = xOf(g, j);
+    if (x >= g.notesX) {
       const narrow = g.height < NARROW_LANE;
       list.push({
         type: "headBall",
         lane: g.lane,
-        x: g.playheadX,
-        y: yOf(g, levelPitch),
-        pitch: levelPitch,
+        x,
+        y: yOf(g, ballPitch),
+        pitch: ballPitch,
         radius: narrow ? 11 : 14,
         colour: g.colour,
         rim: "--color-white",
         rimWidth: 3,
         squash: g.bounce ? headBallSquash(songTime, g.lane) : ROUND,
-        golden,
+        golden: ballGolden,
       } satisfies HeadBallEntry);
-    } else {
-      // Ended: the line stops where the voice (or the readings) stopped.
-      drawBar(bridging ? newestTime : voicedTime, false);
     }
   }
-  barOpen = false;
   out = [];
-  geometry = null;
 }

@@ -16,7 +16,7 @@ describe("scoring constants", () => {
     });
     expect(SCORING.octaveFoldCents).toBe(600);
     expect(SCORING.voicedMinClarity).toBe(0.5);
-    expect(SCORING.gracePeriodMs).toBe(300);
+    expect(SCORING.maxTripMs).toBe(400);
     expect(SCORING.micLostAfterMs).toBe(1000);
     expect(SCORING.rankTitleBandPoints).toBe(1250);
     expect(SCORING.rankTitleBands).toBe(8);

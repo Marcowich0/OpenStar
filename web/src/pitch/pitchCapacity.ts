@@ -3,8 +3,8 @@
  * screen starts a Song.
  *
  * A buffer must hold every reading a lane can still draw and every reading the
- * scorer has not yet finalised. Both windows end at the newest reading, so the
- * longer of the two decides.
+ * judged point has not yet committed (ADR 0009). Both windows end at the
+ * newest reading, so the longer of the two decides.
  */
 
 import type { BeatGrid } from "../clock/beats";
@@ -20,8 +20,11 @@ const MARGIN = 2;
  * the lanes may need this much more Song time than their width shows.
  */
 const AV_OFFSET_ALLOWANCE_SECONDS = 1;
-/** Readings can reach the Stage this late on Wi-Fi (worst seen about 270 ms). */
-const LATE_DELIVERY_SECONDS = 0.3;
+/**
+ * The longest Mic delay the judged point waits out: Calibration measures up
+ * to about 450 ms (a Phone through a TV, soundbar or Bluetooth).
+ */
+const MAX_MIC_DELAY_SECONDS = 0.5;
 
 /** The capacity for a Song with Beat grid `grid` drawn in `lanes`. */
 export function pitchBufferCapacity(grid: BeatGrid, lanes: LaneLayout): number {
@@ -35,9 +38,12 @@ export function pitchBufferCapacity(grid: BeatGrid, lanes: LaneLayout): number {
   }
   const drawnSeconds =
     lanes.length === 0 ? 0 : pastSeconds + AV_OFFSET_ALLOWANCE_SECONDS;
-  const unfinalisedSeconds =
-    beatSeconds + SCORING.gracePeriodMs / 1000 + LATE_DELIVERY_SECONDS;
-  const seconds = Math.max(drawnSeconds, unfinalisedSeconds);
+  // A Beat is committed once the judged point passes its end, and the judged
+  // point trails the newest reading by at most its cap: the Mic delay plus
+  // the longest trip.
+  const uncommittedSeconds =
+    beatSeconds + MAX_MIC_DELAY_SECONDS + SCORING.maxTripMs / 1000;
+  const seconds = Math.max(drawnSeconds, uncommittedSeconds);
   // Less a hair, so a whole count off by floating point (0.85 × 200) stays put.
   return Math.ceil(seconds * READINGS_PER_SECOND * MARGIN - 1e-9);
 }

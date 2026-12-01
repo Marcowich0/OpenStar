@@ -90,9 +90,9 @@ pub struct StageMicReport {
     pub arrival_max_ms: Option<f64>,
     /// The longest the Stage waited between two readings.
     pub largest_gap_ms: Option<f64>,
-    /// The share (0 to 1) of readings whose trip took longer than the scoring
-    /// window allows (the grace period, 300 ms): they are drawn but never
-    /// scored.
+    /// The share (0 to 1) of readings whose trip took longer than scoring
+    /// waits for (400 ms, `SCORING.maxTripMs`): their Beat may be judged
+    /// before they arrive, and then they are neither drawn nor scored.
     pub late_share: Option<f64>,
     /// The newest reading's loudness, dBFS.
     pub loudness_dbfs: Option<f64>,

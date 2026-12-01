@@ -164,23 +164,42 @@ const P = (pitch: number): BeatValue => ({ kind: "pitch", pitch });
 const NONE: BeatValue = { kind: "noVoice" };
 
 describe("finalising a Beat", () => {
-  it("fixes a Beat's value only once Song time reaches its end plus the Mic delay plus 300 ms, readings placed with the Mic delay", () => {
-    // A Phone with a 100 ms Mic delay: captured 100 ms after it was sung.
+  it("fixes a Beat's value once the judged point passes its end: as soon as every reading up to it has arrived", () => {
+    // A Phone with a 100 ms Mic delay, its readings every 10 ms, each
+    // reaching the Stage 60 ms after capture: 160 ms behind Song time.
     const r = rig({ players: [player({ micDelayMs: 100 })] });
-    r.to(beatMs(2) + 100);
-    singBeat(r, 0, 60, 0, 100);
-    singBeat(r, 1, 60, 0, 100);
-    // Beat 1 ends at beatMs(2); it waits until beatMs(2) + 100 + 300.
-    r.at(beatMs(2) + 399);
-    expect(r.session.score(0).total).toBe(2250); // Beat 0 only: 9000 / 4
-    r.at(beatMs(2) + 400);
-    expect(r.session.score(0).total).toBe(4500 + 500);
+    const finalAt: number[] = [];
+    r.session.onChange((change) => finalAt.push(change.score.total));
+    let next = 0;
+    let beat0At: number | null = null;
+    for (let ms = 0; ms <= beatMs(3); ms += 10) {
+      // Each reading captured 100 ms after its moment, delivered 60 ms later.
+      for (; next + 100 + 60 <= ms; next += 10) r.sing(next + 100, 60);
+      r.at(ms);
+      if (beat0At === null && r.session.judged(0).next > 0) beat0At = ms;
+    }
+    // Beat 0 ends at 750 ms: final 165–175 ms later (160 ms late as a tick
+    // finds it, plus 5 ms), not 400 ms later as with a fixed grace period.
+    expect(beat0At).toBeGreaterThanOrEqual(beatMs(1) + 165);
+    expect(beat0At).toBeLessThanOrEqual(beatMs(1) + 180);
+    expect(r.session.judged(0).valueOf(0)).toEqual(P(60));
+    expect(r.session.score(0).total).toBeGreaterThanOrEqual(4500 + 500);
   });
 
-  it("still scores a Mic whose Mic delay is longer than the grace period", () => {
+  it("never waits longer than the Mic delay plus 400 ms: a silent Mic's Beats are then no voice", () => {
+    const r = rig({ players: [player({ micDelayMs: 100 })] });
+    // Nothing ever arrives. Beat 0 ends at 750 ms.
+    r.at(beatMs(1) + 499);
+    expect(r.session.judged(0).next).toBe(0);
+    r.at(beatMs(1) + 500);
+    expect(r.session.judged(0).next).toBe(1);
+    expect(r.session.judged(0).valueOf(0)).toEqual(NONE);
+  });
+
+  it("still scores a Mic whose Mic delay is long", () => {
     // A Phone heard through a TV: 400 ms Mic delay, and each reading takes
-    // another 150 ms to reach the Stage. Waiting only 300 ms after the Beat
-    // (the old rule) fixed every Beat before any of its readings arrived.
+    // another 150 ms to reach the Stage. A fixed 300 ms after the Beat (an
+    // old rule) fixed every Beat before any of its readings arrived.
     const r = rig({ players: [player({ micDelayMs: 400 })] });
     for (let b = 0; b <= 1; b++) {
       for (const offset of [25, 85, 145, 205]) {
@@ -189,12 +208,29 @@ describe("finalising a Beat", () => {
         r.sing(captured, 60);
       }
     }
-    r.run(beatMs(2) + 400 + 300);
+    // The readings stop at 955 ms of Song time: Beat 1 (to 1000 ms) is final
+    // at the cap, 400 + 400 ms after its end.
+    r.run(beatMs(2) + 400 + 400);
     expect(r.session.outcome().players[0]?.beatValues.slice(0, 2)).toEqual([
       P(60),
       P(60),
     ]);
     expect(r.session.score(0).total).toBe(4500 + 500);
+  });
+
+  it("shares the judged point with the pitch line: it holds the values judged", () => {
+    const r = rig();
+    r.to(beatMs(2));
+    singBeat(r, 0, 60);
+    singBeat(r, 1, 62);
+    r.run(beatMs(2) + 401); // just past the cap
+    const judged = r.session.judged(0);
+    expect([judged.valueOf(0), judged.valueOf(1)]).toEqual([P(60), P(62)]);
+    expect(judged.valueOf(2)).toBeUndefined();
+    expect(r.session.outcome().players[0]?.beatValues.slice(0, 2)).toEqual([
+      P(60),
+      P(62),
+    ]);
   });
 });
 
@@ -215,7 +251,7 @@ describe("Beat values with a Mic delay", () => {
     r.sing(beatMs(1) + 40, 61, { clarity: 0.3 });
     r.sing(beatMs(1) + 40 + 100, 61);
     r.sing(beatMs(1) + 40 + 200, null, { loudness: -60 });
-    r.run(beatMs(2) + 40 + 300);
+    r.run(beatMs(2) + 40 + 400);
     expect(r.session.outcome().players[0]?.beatValues.slice(0, 2)).toEqual([
       P(60),
       { kind: "voiceWithoutPitch" },
@@ -226,8 +262,8 @@ describe("Beat values with a Mic delay", () => {
 describe("which readings score", () => {
   it("does not score a reading that arrives after its Beat was finalised", () => {
     const r = rig();
-    r.to(beatMs(1) + 300);
-    r.at(beatMs(1) + 300); // Beat 0 is final: nothing had arrived
+    r.to(beatMs(1) + 401);
+    r.at(beatMs(1) + 401); // Beat 0 is final past the cap: nothing had arrived
     singBeat(r, 0, 60); // captured on time, delivered too late
     r.run(beatMs(8));
     expect(r.session.score(0).total).toBe(0);
@@ -236,7 +272,7 @@ describe("which readings score", () => {
 
   it("drops readings captured inside a pause, and a pause holds open Beats", () => {
     const r = rig();
-    // Paused at Song time 0.85 s: Beat 0 (final at 1.05 s) and Beat 1 are open.
+    // Paused at Song time 0.85 s: Beat 0 (to 0.75 s) and Beat 1 are open.
     r.to(beatMs(1) + 100);
     r.clock.pause();
     // During the pause, readings captured before it arrive late (Wi-Fi), in
@@ -252,11 +288,15 @@ describe("which readings score", () => {
       r.sing(ms, 70);
       r.at(ms);
     }
-    expect(r.session.score(0).total).toBe(0); // Song time is frozen
-    r.clock.play(); // Song time 0.85 s at Stage 4000 ms
-    r.run(4000 + 200); // Beat 0 final at 1.05 s
+    // Every reading up to 0.8 s has arrived, so Beat 0 is final even while
+    // Song time is frozen; Beat 1 waits for the rest of its readings.
     expect(r.session.score(0).total).toBe(2250);
-    r.run(4000 + 450); // Beat 1 final at 1.30 s
+    expect(r.session.judged(0).next).toBe(1);
+    r.clock.play(); // Song time 0.85 s at Stage 4000 ms
+    // None come: Beat 1 (to 1.0 s) is final past the cap, Song time 1.4 s.
+    r.run(4000 + 540);
+    expect(r.session.judged(0).next).toBe(1);
+    r.run(4000 + 551);
     const outcome = r.session.outcome().players[0];
     expect(outcome?.beatValues.slice(0, 2)).toEqual([P(60), P(60)]);
     expect(r.session.score(0).total).toBe(5000);
@@ -269,22 +309,22 @@ describe("Restart", () => {
     r.to(beatMs(2));
     singBeat(r, 0, 60);
     singBeat(r, 1, 60);
-    r.run(beatMs(3) + 100); // Beat 1 final at 1300 ms
+    r.run(beatMs(3) + 151); // Beat 1 (to 1000 ms) final past the cap, 1400 ms
     expect(r.session.score(0).total).toBe(5000);
     expect(r.session.lineResults(0)).toHaveLength(1);
 
     const totals: number[] = [];
     r.session.onChange((change) => totals.push(change.score.total));
-    r.restart(); // Song time 0 at Stage 1350 ms
+    r.restart(); // Song time 0 at Stage 1401 ms
     expect(totals).toEqual([0]); // the lane header goes back to 0 at once
     expect(r.session.score(0).total).toBe(0);
     expect(r.session.lineResults(0)).toEqual([]);
     // The restarted Song starts from 0: Beat 0 again, 1350 ms later.
-    const shift = beatMs(3) + 100;
+    const shift = beatMs(3) + 151;
     r.to(shift + beatMs(1));
     for (const offset of [25, 85, 145, 205])
       r.sing(shift + beatMs(0) + offset, 61);
-    r.run(shift + beatMs(1) + 300);
+    r.run(shift + beatMs(1) + 401);
     expect(r.session.score(0).total).toBe(2250);
     expect(r.session.outcome().players[0]?.beatValues[0]).toEqual(P(61));
   });
@@ -415,7 +455,7 @@ describe("a duet", () => {
       singBeat(r, b, 62.4, 0);
       singBeat(r, b, b < 4 ? 68 : 67, 1);
     }
-    r.run(beatMs(6) + 300);
+    r.run(beatMs(6) + 400);
     const { players } = r.session.outcome();
     expect(players.map((p) => p.score.total)).toEqual([10000, 5000]);
     expect(players[1]).toMatchObject({
@@ -438,7 +478,7 @@ describe("inputs taken at Start", () => {
     input.difficulty = "hard";
     r.to(beatMs(1));
     singBeat(r, 0, 61); // 100 cents: a Medium hit, a Hard miss; at −10 dBFS
-    r.run(beatMs(1) + 300);
+    r.run(beatMs(1) + 401);
     expect(r.session.score(0).total).toBe(2250);
     expect(r.session.players[0]).toEqual(player());
   });
@@ -460,7 +500,7 @@ describe("the outcome", () => {
           r.sing(beatMs(b) + o, null, { loudness: -90 });
       }
     }
-    r.run(beatMs(10) + 300); // played out
+    r.run(beatMs(10) + 400); // played out
     const outcome = r.session.outcome();
     expect(outcome.noteFingerprint).toBe("fp");
     const result = outcome.players[0];
@@ -499,7 +539,7 @@ describe("the outcome", () => {
   it("ended early: Finished is false and the Beats never finalised are no voice", () => {
     const r = rig({ song: song([threeLines()]) });
     singThrough(r, 0, 4);
-    r.run(beatMs(5) + 300); // Beat 4 final, Beat 5 not yet
+    r.run(beatMs(5) + 400); // Beat 4 final, Beat 5 not yet
     r.clock.pause(); // End
     const result = r.session.outcome().players[0];
     expect(result?.finished).toBe(false);
