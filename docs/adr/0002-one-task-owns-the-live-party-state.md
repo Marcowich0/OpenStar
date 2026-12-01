@@ -8,7 +8,7 @@ The live Party state (the Party, its Party members, the Line-up, the Queue and t
 
 - A new live feature is a new `Command` and a new arm in the task, not a new `Mutex` or `RwLock` around shared state.
 - After every accepted change every connection is sent the whole Party plus a change event; a refused command gets a refusal code back (`ServerMessage::Rejected` with a `UserMessage`) and changes nothing.
-- The same task is the Pitch reading relay: readings and clock pings go to the active Stage alone, unchanged. The relay never scores and never touches SQLite.
+- Pitch readings, clock pings and pongs and Mic page reports bypass the task: connection handlers relay them by routes the task publishes ([ADR 0008](0008-readings-bypass-the-party-task.md)). Readings go to the active Stage alone, unchanged. The relay never scores and never touches SQLite.
 - State is keyed by a Stage id. v1 creates one, `MAIN_STAGE`, so more than one Stage per server stays possible.
 - Database work still goes through `Database::call` on blocking threads (`crates/server/src/live/store.rs` persists the live state so it survives a restart).
 

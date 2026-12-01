@@ -59,6 +59,7 @@ mod profile_stats;
 mod profiles;
 mod queue;
 mod read_only_library;
+mod reading_relay;
 mod relay;
 mod results;
 mod routes;

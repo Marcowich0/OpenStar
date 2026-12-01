@@ -18,6 +18,7 @@ use openstar_protocol::{
 
 use super::LiveState;
 use super::hub::ConnectionId;
+use super::relay::BridgeRoute;
 use crate::mic_bridges::{self, Approved};
 
 /// The lowest level a meter shows, in dBFS: silence.
@@ -69,6 +70,32 @@ impl Bridges {
             approved,
             ..Self::default()
         }
+    }
+
+    /// What the reading relay needs of the open bridges: each one's Local
+    /// mics ([`super::relay::Routes`]).
+    pub fn routes(&self) -> HashMap<ConnectionId, BridgeRoute> {
+        self.open
+            .iter()
+            .map(|(&id, open)| {
+                let local_mics = open
+                    .local_mics()
+                    .map(|local_mic| {
+                        let local_mic_id = bridge_local_mic_id(
+                            &open.bridge_id,
+                            &local_mic.device_name,
+                            local_mic.channel,
+                        );
+                        (local_mic, local_mic_id)
+                    })
+                    .collect();
+                let route = BridgeRoute {
+                    bridge_id: open.bridge_id.clone(),
+                    local_mics,
+                };
+                (id, route)
+            })
+            .collect()
     }
 
     /// What `GET /api/mic-bridges` answers.
@@ -130,14 +157,6 @@ impl Open {
                 &local_mic.device_name,
                 local_mic.channel,
             ),
-        })
-    }
-
-    /// The hardware channel whose Local mic id is `local_mic_id`.
-    fn local_mic_of(&self, local_mic_id: &str) -> Option<BridgeLocalMic> {
-        self.local_mics().find(|local_mic| {
-            bridge_local_mic_id(&self.bridge_id, &local_mic.device_name, local_mic.channel)
-                == local_mic_id
         })
     }
 
@@ -441,8 +460,12 @@ impl LiveState {
         open.input_delays
             .retain(|local_mic, _| offered.contains(local_mic));
         let changed_inputs = before != offered;
+        if !gone.is_empty() {
+            // No reading is relayed for them after they close.
+            self.publish_routes();
+        }
         for mic in gone {
-            self.send_to_stage(&ServerMessage::MicClosed { mic });
+            self.relay.send_to_stage(&ServerMessage::MicClosed { mic });
         }
         if changed_inputs {
             self.send_bridge_channels(Some(id)).await;
@@ -596,49 +619,6 @@ impl LiveState {
         }
     }
 
-    /// The Mic that bridge socket `id` sends a reading or ping as: one of
-    /// its Local mics, if the bridge is approved and open and offers
-    /// `local_mic`. `None` drops it: an unapproved bridge's readings never
-    /// reach the Stage, and a bridge must say which Local mic it means.
-    pub(super) fn bridge_mic(
-        &self,
-        id: ConnectionId,
-        local_mic: Option<&BridgeLocalMic>,
-    ) -> Option<MicId> {
-        self.bridges.open.get(&id)?.mic(local_mic?)
-    }
-
-    /// The Stage's pong for one Local mic of a bridge: to that bridge's open
-    /// connection, naming the Local mic. Dropped when the bridge has gone.
-    pub(super) fn bridge_pong(
-        &mut self,
-        bridge_id: &BridgeId,
-        local_mic_id: &str,
-        t0: f64,
-        ts: f64,
-        epoch: f64,
-    ) {
-        let target = self.bridges.open.iter().find_map(|(&id, open)| {
-            (&open.bridge_id == bridge_id)
-                .then(|| {
-                    open.local_mic_of(local_mic_id)
-                        .map(|local_mic| (id, local_mic))
-                })
-                .flatten()
-        });
-        if let Some((id, local_mic)) = target {
-            self.hub.send_to(
-                id,
-                &ServerMessage::ClockPong {
-                    t0,
-                    ts,
-                    epoch,
-                    local_mic: Some(local_mic),
-                },
-            );
-        }
-    }
-
     /// Tells open bridges (`only` one, or every one) each of their channels:
     /// switched on or not, and its name.
     pub(super) async fn send_bridge_channels(&mut self, only: Option<ConnectionId>) {
@@ -709,8 +689,10 @@ impl LiveState {
                 .local_mics()
                 .filter_map(|local_mic| open.mic(&local_mic))
                 .collect();
+            // No reading is relayed for them after they close.
+            self.publish_routes();
             for mic in mics {
-                self.send_to_stage(&ServerMessage::MicClosed { mic });
+                self.relay.send_to_stage(&ServerMessage::MicClosed { mic });
             }
         }
         if was_waiting || was_open {

@@ -1,12 +1,19 @@
 //! The WebSocket hub: one entry per connected browser, owned by the
 //! live-state task (so it needs no lock). It sends a message to one
 //! connection or to all of them without ever waiting on a socket.
+//!
+//! Each connection also has a priority lane, which the reading relay owns
+//! ([`super::relay`]): the hub makes it with the connection and hands it
+//! over.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use axum::extract::ws::Utf8Bytes;
 use openstar_protocol::ServerMessage;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc};
+
+use super::relay::Lane;
 
 /// How many messages may wait for one connection. A connection that falls
 /// this far behind is dropped (its browser reconnects and is told the whole
@@ -21,15 +28,24 @@ pub struct Connection {
     pub id: ConnectionId,
     /// Messages to write to the socket, already encoded as JSON.
     pub outgoing: mpsc::Receiver<Utf8Bytes>,
-    /// Completes (with an error) when the hub drops the connection: the
+    /// The priority lane: Mic messages the relay queued, written before
+    /// anything waiting in `outgoing` once the greeting has gone.
+    pub urgent: mpsc::Receiver<Utf8Bytes>,
+    /// Notified when the hub or the relay drops the connection: the
     /// handler closes the socket at once, even mid-write.
-    pub dropped: oneshot::Receiver<()>,
+    pub dropped: Arc<Notify>,
 }
 
 struct Entry {
     outgoing: mpsc::Sender<Utf8Bytes>,
-    /// Dropping it completes the handler's `dropped`.
-    _drop_signal: oneshot::Sender<()>,
+    drop_signal: Arc<Notify>,
+}
+
+impl Drop for Entry {
+    /// A removed entry drops its connection.
+    fn drop(&mut self) {
+        self.drop_signal.notify_one();
+    }
 }
 
 #[derive(Default)]
@@ -39,24 +55,31 @@ pub struct Hub {
 }
 
 impl Hub {
-    /// Adds a connection.
-    pub fn add(&mut self) -> Connection {
+    /// Adds a connection, with its priority lane for the relay.
+    pub(super) fn add(&mut self) -> (Connection, Lane) {
         let id = self.next_id;
         self.next_id += 1;
         let (outgoing_tx, outgoing) = mpsc::channel(OUTGOING_CAPACITY);
-        let (drop_signal, dropped) = oneshot::channel();
+        let (urgent_tx, urgent) = mpsc::channel(OUTGOING_CAPACITY);
+        let drop_signal = Arc::new(Notify::new());
         self.connections.insert(
             id,
             Entry {
                 outgoing: outgoing_tx,
-                _drop_signal: drop_signal,
+                drop_signal: Arc::clone(&drop_signal),
             },
         );
-        Connection {
+        let lane = Lane {
+            sender: urgent_tx,
+            drop_signal: Arc::clone(&drop_signal),
+        };
+        let connection = Connection {
             id,
             outgoing,
-            dropped,
-        }
+            urgent,
+            dropped: drop_signal,
+        };
+        (connection, lane)
     }
 
     /// Forgets a connection; its handler closes the socket.
@@ -101,7 +124,7 @@ impl Hub {
     }
 }
 
-fn encode(message: &ServerMessage) -> Option<Utf8Bytes> {
+pub(super) fn encode(message: &ServerMessage) -> Option<Utf8Bytes> {
     match serde_json::to_string(message) {
         Ok(text) => Some(text.into()),
         Err(error) => {

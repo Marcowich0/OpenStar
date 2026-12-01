@@ -557,7 +557,9 @@ impl TestApp {
                 HeaderValue::from_str(cookie).expect("a Cookie header value"),
             );
         }
-        match tokio_tungstenite::connect_async(request).await {
+        // Without Nagle, like a browser's WebSocket: small messages leave
+        // at once rather than waiting for the last one's ACK.
+        match tokio_tungstenite::connect_async_with_config(request, None, true).await {
             Ok((socket, _)) => Ok(WsClient { socket }),
             Err(tokio_tungstenite::tungstenite::Error::Http(response)) => Err(WsRefusal {
                 status: reqwest::StatusCode::from_u16(response.status().as_u16())
