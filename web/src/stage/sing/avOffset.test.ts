@@ -108,13 +108,13 @@ describe("drawing with an A/V offset", () => {
     expect(held?.songTime).toBeCloseTo(SONG_TIME - OFFSET, 9);
     expect(before.at(-1)?.songTime).toBeCloseTo(SONG_TIME, 9);
 
-    // A sung point keeps its Song time and moves right with the Notes.
-    const sung = before.filter((p) => !p.guessed);
-    expect(sung.length).toBeGreaterThan(10);
+    // Where a bar starts keeps its Song time and moves right with the Notes.
+    const starts = (list: DrawList) =>
+      only(list, "pitchLine").flatMap((e) => e.points.slice(0, 1));
+    const sung = starts(still);
+    expect(sung.length).toBeGreaterThan(2);
     for (const point of sung) {
-      const same = after.find(
-        (p) => !p.guessed && p.songTime === point.songTime,
-      );
+      const same = starts(shifted).find((p) => p.songTime === point.songTime);
       expect(same?.x).toBeCloseTo(point.x + OFFSET * pixelsPerSecond, 6);
     }
 

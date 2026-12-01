@@ -96,28 +96,49 @@ export function legendNoteSamples(): LegendSample<LegendNoteKind>[] {
   ];
 }
 
-/** A gently wavering run from x 30 to 210 around `y`. */
-function run(y: number, hit: boolean): TracePoint[] {
-  const points: TracePoint[] = [];
-  for (let i = 0; i <= 12; i++) {
-    points.push({
-      songTime: i / 10,
-      pitch: 0,
-      x: 30 + i * 15,
-      y: y + 3 * Math.sin(i * 0.9),
-      hit,
-      guessed: false,
-    });
-  }
-  return points;
+/**
+ * One bar of `hit` from x `from` to `to` at `y`, its ends set in by half its
+ * `width`, as the sing screen sets in its bars.
+ */
+function bar(
+  from: number,
+  to: number,
+  y: number,
+  hit: boolean,
+  width: number,
+): TracePoint[] {
+  const point = (x: number): TracePoint => ({
+    songTime: x / PIXELS_PER_SECOND,
+    pitch: 0,
+    x,
+    y,
+    hit,
+    guessed: false,
+  });
+  return [point(from + width / 2), point(to - width / 2)];
 }
 
-/** On pitch along the Note, and off pitch above it. */
+/**
+ * On pitch, filling the first two thirds of the Note in, and off pitch
+ * above it: the sing screen's own bars, sized from the sample's pill.
+ */
 export function legendPitchSamples(): LegendSample<"hit" | "miss">[] {
-  const line = (y: number, hit: boolean) =>
-    pitchLineEntry(0, LEGEND_SAMPLE.colour, LEGEND_SAMPLE.height, run(y, hit));
+  const notePill = pill("normal", 0);
+  const [entry] = notePill;
+  if (entry?.type !== "pill") throw new Error("the legend's Note has no pill");
+  const size = {
+    laneHeight: LEGEND_SAMPLE.height,
+    noteHeight: entry.height,
+    noteOutline: entry.outlineWidth,
+  };
+  const line = (y: number, hit: boolean) => {
+    const style = pitchLineEntry(0, LEGEND_SAMPLE.colour, size, []);
+    const width = hit ? style.hit.width : style.miss.width;
+    const end = entry.x + (entry.width * 2) / 3;
+    return { ...style, points: bar(entry.x, end, y, hit, width) };
+  };
   return [
-    { kind: "hit", list: [...pill("normal", 0), line(MIDDLE, true)] },
-    { kind: "miss", list: [...pill("normal", 0), line(MIDDLE - 40, false)] },
+    { kind: "hit", list: [...notePill, line(MIDDLE, true)] },
+    { kind: "miss", list: [...notePill, line(MIDDLE - 40, false)] },
   ];
 }
