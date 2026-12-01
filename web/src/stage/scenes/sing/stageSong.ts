@@ -612,7 +612,7 @@ export function createStageSong(options: StageSongOptions): StageSong {
         },
       });
       // The lanes draw from the scoring's own judged points (ADR 0009).
-      const state = setup.state(s.buffers, scoring.judged);
+      const state = setup.state(s.buffers, (player) => scoring.judged(player));
       s.sing = state;
       // The last running total each seat's Phone was told (#167).
       const told: (number | null)[] = setup.players.map(() => null);
