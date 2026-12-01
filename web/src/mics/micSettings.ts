@@ -59,6 +59,14 @@ export const CALIBRATION = {
   onsetSilenceMs: 200,
   /** Within this many cents of A4, octave folded. */
   pitchToleranceCents: 50,
+  /**
+   * Stricter than the scorer's voiced floor (`SCORING.voicedMinClarity`, 0.5)
+   * on purpose. Calibration has no Mic threshold yet, so clarity is its only
+   * guard against noise, and it times each tone's start: a window only partly
+   * filled by the tone is less clear, so a low floor would start tones early
+   * and shorten the Mic delay. It loses nothing: a clean A4 from the speakers
+   * reads near 1, and only 5 of 8 tones must count.
+   */
   minClarity: 0.8,
   /** A Mic that heard fewer tones fails. */
   minTonesHeard: 5,

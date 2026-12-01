@@ -43,7 +43,8 @@ export function passesMicThreshold(
 
 /**
  * Whether `reading` is voiced: it passes the Mic threshold and its clarity is
- * at least 0.8. A reading without a pitch is never voiced.
+ * at least `SCORING.voicedMinClarity` (0.5). A reading without a pitch is
+ * never voiced.
  */
 export function isVoiced(
   reading: Pick<BeatReading, "pitch" | "clarity" | "loudness">,

@@ -25,8 +25,16 @@ export const SCORING = {
    * Note, to `[−fold, +fold)`: an exact tritone folds downward.
    */
   octaveFoldCents: 600,
-  /** A reading is voiced when it passes the Mic threshold and has this clarity or more. */
-  voicedMinClarity: 0.8,
+  /**
+   * A reading is voiced when it passes the Mic threshold, has a pitch and has
+   * this clarity or more. Only a noise floor: MPM puts white noise and hiss
+   * under 0.15 and pink noise under 0.5, while a voice as loud as the noise
+   * around it sits at 0.5 (and one just 6 dB above it at only 0.8). At 0.8,
+   * 4–21 % of a Phone's loud readings inside Notes were thrown away and the
+   * pitch line blinked; Calibration keeps its own stricter `minClarity`.
+   * The measurements behind it: `fixtures/readings/README.md`.
+   */
+  voicedMinClarity: 0.5,
   /**
    * A Beat's value is fixed this long (Song time) after the Beat ends plus
    * the Player's Mic delay: how long a reading may take to reach the Stage.

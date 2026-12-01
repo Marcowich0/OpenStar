@@ -57,7 +57,7 @@ a reading's Song time (seconds) is `(captureTime − micDelayMs − songStartMs)
 
 The rules (#54): Beat _b_ takes every reading in `[start of b, start of b + 1)`. A reading
 passes the Mic threshold at or above it, and is voiced when it also has a pitch and
-clarity ≥ 0.8. With _n_ readings and _h_ = ⌈_n_ / 2⌉: _n_ = 0 → no voice; ≥ _h_ voiced →
+clarity ≥ 0.5 (`SCORING.voicedMinClarity`). With _n_ readings and _h_ = ⌈_n_ / 2⌉: _n_ = 0 → no voice; ≥ _h_ voiced →
 pitch, the lower median (index ⌊(_k_ − 1) / 2⌋ of the _k_ voiced pitches sorted
 ascending); else ≥ _h_ passing the threshold → voice without pitch; else no voice.
 

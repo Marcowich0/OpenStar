@@ -4,6 +4,7 @@ import { THEMES } from "../../theme/themes";
 import type { Difficulty } from "../../generated/Difficulty";
 import * as scorer from "../../scoring/scorer";
 import { readingHits } from "../../scoring/scorer";
+import { SCORING } from "../../scoring/constants";
 import { isPaletteKey, TOKEN_NAMES } from "../../theme/tokens";
 
 import type { Note } from "../../generated/Note";
@@ -113,9 +114,9 @@ function last<T>(items: readonly T[]): T {
   return item;
 }
 
-/** Unvoiced readings (clarity 0.5) every 10 ms from `from` to `to`. */
+/** Unvoiced readings (clarity 0.3, under the voiced floor) every 10 ms from `from` to `to`. */
 function unvoiced(from: number, to: number): Reading[] {
-  return sung(from, to, 60).map((r) => ({ ...r, clarity: 0.5 }));
+  return sung(from, to, 60).map((r) => ({ ...r, clarity: 0.3 }));
 }
 
 /** The pill of the Note starting at Beat `start`. */
@@ -288,7 +289,10 @@ describe("short dropouts and when the line ends", () => {
 
   it.each([
     ["below the Mic threshold", { loudness: THRESHOLD - 1 }],
-    ["under clarity 0.8", { clarity: 0.79 }],
+    [
+      "under the voiced clarity floor",
+      { clarity: SCORING.voicedMinClarity - 0.01 },
+    ],
     ["without a pitch", { pitch: null }],
   ])(
     "guesses nothing after 100 ms of readings %s, and shows no head ball",
@@ -305,12 +309,12 @@ describe("short dropouts and when the line ends", () => {
     },
   );
 
-  it("uses exactly the scorer's voiced rule: clarity 0.8 at the threshold is voiced", () => {
+  it("uses exactly the scorer's voiced rule: the clarity floor at the threshold is voiced", () => {
     const readings = buffer([
       ...sung(3, 3.5, 60),
       ...sung(3.51, 3.65, 60).map((q) => ({
         ...q,
-        clarity: 0.8,
+        clarity: SCORING.voicedMinClarity,
         loudness: THRESHOLD,
       })),
     ]);
