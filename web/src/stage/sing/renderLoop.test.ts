@@ -303,3 +303,47 @@ describe("the render loop's golden sparkle", () => {
     expect(sung.particles?.live).toBe(0);
   });
 });
+
+describe("the render loop's pump", () => {
+  it("hands waiting readings to the Pitch router before it moves the judged points", () => {
+    const readings = new PitchBuffer(200);
+    const judged = new JudgedPoint({
+      grid,
+      range: { firstBeat: 0, lastBeat: 20 },
+      micThresholdDbfs: -40,
+      micDelayMs: 0,
+    });
+    const sung: SingState = {
+      grid,
+      voices: singVoices(song),
+      lanes: [
+        {
+          colour: "cherry",
+          voice: 0,
+          trace: { readings, judged, difficulty: "medium", lostAt: null },
+        },
+      ],
+    };
+    // The reading for Song time 3 s waits in a ring until the pump.
+    const pump = vi.fn(() => {
+      readings.push(
+        { captureMs: 3000, pitch: 60, clarity: 0.95, loudness: -20 },
+        3,
+      );
+    });
+    const loop = createRenderLoop({
+      clock: () => ({ songTime: () => 3 }),
+      avOffset: () => 0,
+      state: () => sung,
+      paint: () => {},
+      pump,
+      requestFrame: () => 0,
+      cancelFrame: vi.fn(),
+    });
+    loop.step();
+    expect(pump).toHaveBeenCalledTimes(1);
+    // The judged point saw the pumped reading: no lateness, so it stands
+    // only the margin behind Song time.
+    expect(judged.at).toBeGreaterThan(2.9);
+  });
+});

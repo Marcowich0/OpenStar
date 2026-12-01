@@ -342,6 +342,17 @@ describe("the Stage plays the head's Request", () => {
     expect(reports()).toHaveLength(2);
   });
 
+  it("pumps the Pitch router's sources (the Local mics' reading rings) at the start of every scoring frame", async () => {
+    const t = setup();
+    await t.start();
+    let pumps = 0;
+    t.pitch.addSource(() => {
+      pumps++;
+    });
+    t.frames(200);
+    expect(pumps).toBe(10);
+  });
+
   it("reports where Skip intro lands, for a Song with an Intro", async () => {
     // The first Note at 20 s: Skip intro lands 3 s before it.
     const t = setup({

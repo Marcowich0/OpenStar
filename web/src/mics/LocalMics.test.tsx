@@ -56,6 +56,7 @@ function fakeCapture(
       readingListeners.add(listener);
       return () => readingListeners.delete(listener);
     },
+    drain: vi.fn(),
     dispose: vi.fn(),
     /** Plays the capture handing on a stamped reading. */
     read: (...args: Parameters<ReadingListener>) => {
@@ -240,6 +241,19 @@ describe("the Stage browser's Local mic readings", () => {
     capture.read("dongle", 0, READING);
     expect(buffer?.size).toBe(1);
     expect(buffer?.newestPitch()).toBe(69);
+  });
+
+  it("are drained into the Pitch router whenever it pumps (each sing-screen frame), while the browser is the Stage", () => {
+    const capture = openDongle();
+    const pitch = createPitchRouter();
+    const { becomeStage } = setup({ capture, pitch });
+    becomeStage(true, seated(true));
+    capture.drain.mockClear();
+    pitch.pump();
+    expect(capture.drain).toHaveBeenCalledTimes(1);
+    becomeStage(false);
+    pitch.pump();
+    expect(capture.drain).toHaveBeenCalledTimes(1);
   });
 });
 

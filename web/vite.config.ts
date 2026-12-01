@@ -1,10 +1,32 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import type { Connect, Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
 
 // `pnpm dev` proxies the API and the WebSocket to a server on OPENSTAR_PORT
 // (default 8080), so the browser still sees one origin.
 const server = `http://localhost:${process.env.OPENSTAR_PORT ?? "8080"}`;
+
+// The Stage's documents are cross-origin isolated, as the server serves them
+// (crates/server/src/frontend.rs, docs/cross-origin-isolation.md), so `pnpm
+// dev` runs Local mics through the reading ring as the release build does.
+const stageIsolation: Connect.NextHandleFunction = (req, res, next) => {
+  const path = (req.url ?? "").split("?")[0] ?? "";
+  if (path === "/stage" || path.startsWith("/stage/")) {
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+    res.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
+  }
+  next();
+};
+const isolateStage: Plugin = {
+  name: "openstar-isolate-stage",
+  configureServer: (server) => {
+    server.middlewares.use(stageIsolation);
+  },
+  configurePreviewServer: (server) => {
+    server.middlewares.use(stageIsolation);
+  },
+};
 
 // `vite build --mode screenshots` builds only the test-only pages into
 // e2e/generated/, for `just e2e` and `just update-screenshots`: the painter
@@ -39,7 +61,7 @@ const DOM_TESTS = [
 ];
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), isolateStage],
   build: {
     // Every asset (Fredoka files, SVG icons) is a file of its own in the
     // build, served by OpenStar, never inlined as a data URL.

@@ -59,21 +59,29 @@ export function detectingChannels({
 }
 
 /**
- * Hands every reading of `capture` to `router` as its Local mic's. Returns
- * the unsubscribe.
+ * Hands every reading of `capture` to `router` as its Local mic's, and makes
+ * `capture` one of the router's sources, so the router's `pump` (each
+ * sing-screen frame) drains its reading rings. Returns the unsubscribe.
  */
 export function routeLocalMicReadings(
   capture: LocalMicCapture,
   stageBrowser: string,
-  router: Pick<PitchRouter, "receive">,
+  router: Pick<PitchRouter, "receive" | "addSource">,
 ): () => void {
-  return capture.subscribeReadings((deviceId, channel, reading) => {
-    router.receive(
-      {
-        kind: "localMic",
-        localMicId: browserLocalMicId(stageBrowser, deviceId, channel),
-      },
-      reading,
-    );
-  });
+  const unsubscribe = capture.subscribeReadings(
+    (deviceId, channel, reading) => {
+      router.receive(
+        {
+          kind: "localMic",
+          localMicId: browserLocalMicId(stageBrowser, deviceId, channel),
+        },
+        reading,
+      );
+    },
+  );
+  const removeSource = router.addSource(capture.drain);
+  return () => {
+    removeSource();
+    unsubscribe();
+  };
 }

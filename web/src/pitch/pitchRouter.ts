@@ -76,6 +76,18 @@ export interface PitchRouter {
    * unless the Mic sings in this Song.
    */
   signal: (mic: PitchMic, kind: MicSignal) => void;
+  /**
+   * Adds a source the router pulls readings from (the Stage browser's Local
+   * mics, whose readings wait in reading rings): `pump` hands what waits to
+   * `receive`. Returns the function that removes it.
+   */
+  addSource: (pump: () => void) => () => void;
+  /**
+   * Pulls every waiting reading from every source into the buffers now. The
+   * sing screen calls it at the start of every frame, before anything reads
+   * the buffers.
+   */
+  pump: () => void;
 }
 
 /**
@@ -116,6 +128,7 @@ export function createPitchRouter(): PitchRouter {
   let signal: PitchSession["signal"];
   /** Mics of this Song whose connection closed, until their next reading. */
   let closed = new Set<string>();
+  const sources = new Set<() => void>();
 
   return {
     start(session) {
@@ -173,6 +186,19 @@ export function createPitchRouter(): PitchRouter {
       if (kind === "connectionClosed") closed.add(key);
       if (kind === "connectionBack") closed.delete(key);
       signal?.(player, kind);
+    },
+    addSource(pump) {
+      // Its own wrapper, so one source added twice is removed one at a time.
+      const source = () => {
+        pump();
+      };
+      sources.add(source);
+      return () => {
+        sources.delete(source);
+      };
+    },
+    pump() {
+      for (const source of sources) source();
     },
   };
 }

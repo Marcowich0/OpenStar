@@ -12,6 +12,13 @@
 // The capture keeps an `AudioContext` of its own, apart from the Song's: the
 // envelope maps any context's frames onto the page clock, and the meters run
 // without waiting for the Song chain.
+// On a cross-origin-isolated Stage each pitch node hands its readings over
+// through a reading ring (`pitch/worklet/readingRing.ts`) rather than a
+// `postMessage` each: `drain()` takes what waits, the sing screen calls it at
+// the start of every frame (through the Pitch router's `pump`), and a fast
+// timer calls it while any device is open, so the meters, Calibration and
+// the lost-Mic rule keep getting readings off the sing screen. A reading's
+// handled time is when a drain found it.
 // Which devices to open is decided by `devicesToOpen` (`localMics.ts`); this
 // module only does what it is told. It never reads or changes an
 // interface's PipeWire profile: the browser cannot.
@@ -25,6 +32,7 @@ import {
 } from "../pitch/clock/senderSession";
 import {
   createPitchNode as createWorkletPitchNode,
+  drainPitchNode,
   setDetecting as setNodeDetecting,
   type PitchNodeOptions,
   type PitchWorkletReading,
@@ -119,6 +127,12 @@ export interface LocalMicCapture {
    * clock (`now`), as the Pitch router takes it.
    */
   subscribeReadings: (listener: ReadingListener) => () => void;
+  /**
+   * Hands every reading and level waiting in the open channels' reading
+   * rings to their listeners now (nothing waits on a page that posts them).
+   * Call it at the start of every frame that reads Pitch buffers.
+   */
+  drain: () => void;
   /** Closes everything; a later call starts again (React may remount). */
   dispose: () => void;
 }
@@ -146,9 +160,12 @@ export type ReadingListener = (
 /** Makes a pitch node: `createPitchNode` of `pitch/worklet/pitchWorklet.ts`. */
 export type CreatePitchNode = (
   context: BaseAudioContext,
-  onReading: (reading: PitchWorkletReading) => void,
+  onReading: (reading: PitchWorkletReading, handledMs?: number) => void,
   options?: PitchNodeOptions,
 ) => Promise<AudioWorkletNode>;
+
+/** How often the timer drains the reading rings while a device is open, ms. */
+export const DRAIN_INTERVAL_MS = 4;
 
 const channelKey = (deviceId: string, channel: number) =>
   `${deviceId}\n${String(channel)}`;
@@ -198,6 +215,11 @@ export function createLocalMicCapture({
   createPitchNode = createWorkletPitchNode,
   captureClock = loadCaptureClock,
   now = () => performance.now(),
+  drainNode = drainPitchNode,
+  setTimer = (run, ms) => setInterval(run, ms),
+  clearTimer = (timer) => {
+    clearInterval(timer as ReturnType<typeof setInterval>);
+  },
 }: {
   mediaDevices?: Devices | undefined;
   /** Whether the page is a secure context: tells apart why `mediaDevices` is missing. */
@@ -207,6 +229,11 @@ export function createLocalMicCapture({
   captureClock?: () => Promise<CaptureClock>;
   /** The page clock readings are stamped on, ms. */
   now?: () => number;
+  /** Drains a pitch node's reading ring: `drainPitchNode`. */
+  drainNode?: (node: AudioWorkletNode) => number;
+  /** A repeating timer (`setInterval`) for the drain. */
+  setTimer?: (run: () => void, ms: number) => unknown;
+  clearTimer?: (timer: unknown) => void;
 } = {}): LocalMicCapture {
   let snapshot: CaptureSnapshot = {
     status: mediaDevices ? "idle" : "unavailable",
@@ -226,6 +253,8 @@ export function createLocalMicCapture({
   /** `channelKey`s whose detector runs. */
   let detecting = new Set<string>();
   let listening = false;
+  /** The drain timer, while any device is open. */
+  let drainTimer: unknown = null;
   // Opens and closes run one after another.
   let queue: Promise<void> = Promise.resolve();
 
@@ -234,7 +263,18 @@ export function createLocalMicCapture({
     for (const listener of listeners) listener();
   }
 
+  function drain() {
+    for (const device of opened.values())
+      for (const node of device.nodes) drainNode(node);
+  }
+
   function publishOpen() {
+    if (opened.size > 0 && drainTimer === null) {
+      drainTimer = setTimer(drain, DRAIN_INTERVAL_MS);
+    } else if (opened.size === 0 && drainTimer !== null) {
+      clearTimer(drainTimer);
+      drainTimer = null;
+    }
     update({
       open: new Map(
         [...opened].map(([id, device]) => [id, device.nodes.length]),
@@ -321,16 +361,21 @@ export function createLocalMicCapture({
         levels.map((_, channel) =>
           createPitchNode(
             audio,
-            (reading) => {
+            (reading, handledMs) => {
               levels[channel] = reading.loudness;
               zeros[channel] = reading.zero;
-              const stamped = sessions[channel]?.stampReading(reading, now());
+              const stamped = sessions[channel]?.stampReading(
+                reading,
+                handledMs ?? now(),
+              );
               if (!stamped) return;
               for (const listener of readingListeners)
                 listener(deviceId, channel, stamped);
             },
             {
               detect: detecting.has(channelKey(deviceId, channel)),
+              share: true,
+              now,
               onLevel: (level) => {
                 levels[channel] = level.loudness;
                 zeros[channel] = level.zero;
@@ -426,6 +471,7 @@ export function createLocalMicCapture({
       readingListeners.add(listener);
       return () => readingListeners.delete(listener);
     },
+    drain,
     dispose() {
       wanted = new Set();
       if (listening) {

@@ -44,6 +44,12 @@ export interface RenderLoopOptions {
   /** Turns a draw list into pixels. */
   paint: (list: DrawList) => void;
   /**
+   * Hands the readings waiting in the Local mics' reading rings to the Pitch
+   * router (`PitchRouter.pump`), called first in every frame, so the judged
+   * points move with every reading that has arrived.
+   */
+  pump?: () => void;
+  /**
    * The real time in milliseconds that moves the effects, given the
    * animation frame's timestamp; that timestamp by default. A constant
    * freezes them (screenshots).
@@ -95,6 +101,7 @@ export function createRenderLoop(options: RenderLoopOptions): RenderLoop {
     // on the Song clock itself (the scoring tick moves them too), and the
     // drawing runs the A/V offset behind it.
     const songTime = options.clock().songTime();
+    options.pump?.();
     advanceTraces(state.lanes, songTime);
     const drawTime = songTime - options.avOffset();
     const theme = options.theme?.() ?? DEFAULT_SING_THEME;

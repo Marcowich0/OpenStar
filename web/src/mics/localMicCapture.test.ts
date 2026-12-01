@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { SILENCE_DBFS, createLocalMicCapture } from "./localMicCapture";
+import {
+  DRAIN_INTERVAL_MS,
+  SILENCE_DBFS,
+  createLocalMicCapture,
+} from "./localMicCapture";
 import type { PitchReading } from "../generated/PitchReading";
 import { realCaptureClock } from "../pitch/capture/testCapture";
 import type {
@@ -81,10 +85,34 @@ function fakeBrowser(devices: FakeDevice[], { granted = true } = {}) {
     closed: boolean;
     /** Whether its detector runs: as made, then as commanded. */
     detecting: boolean;
-    post: (reading: Partial<PitchWorkletReading>) => void;
+    /** Whether it was asked to share its readings through a ring. */
+    share: boolean;
+    /** How often it was drained. */
+    drains: number;
+    post: (reading: Partial<PitchWorkletReading>, handledMs?: number) => void;
     postLevel: (loudness: number, zero?: boolean) => void;
   }[] = [];
+  /** The drain timer: its callback and interval while one runs. */
+  const timer: { run: (() => void) | null; ms: number | null } = {
+    run: null,
+    ms: null,
+  };
   const capture = createLocalMicCapture({
+    setTimer: (run, ms) => {
+      timer.run = run;
+      timer.ms = ms;
+      return "timer";
+    },
+    clearTimer: (handle) => {
+      expect(handle).toBe("timer");
+      timer.run = null;
+      timer.ms = null;
+    },
+    drainNode: (drained) => {
+      const made = pitchNodes.find((n) => (n.node as unknown) === drained);
+      if (made) made.drains++;
+      return 0;
+    },
     mediaDevices: mediaDevices as unknown as MediaDevices,
     createContext: () => context as unknown as AudioContext,
     captureClock: realCaptureClock,
@@ -102,20 +130,25 @@ function fakeBrowser(devices: FakeDevice[], { granted = true } = {}) {
         },
         closed: false,
         detecting: options?.detect ?? true,
+        share: options?.share ?? false,
+        drains: 0,
         postLevel: (loudness: number, zero = false) => {
           options?.onLevel?.({ type: "level", loudness, zero, endFrame: 2048 });
         },
-        post: (reading: Partial<PitchWorkletReading>) => {
-          onReading({
-            type: "reading",
-            pitch: null,
-            clarity: 0,
-            loudness: -120,
-            zero: false,
-            endFrame: 2048,
-            sampleRate: 48_000,
-            ...reading,
-          });
+        post: (reading: Partial<PitchWorkletReading>, handledMs?: number) => {
+          onReading(
+            {
+              type: "reading",
+              pitch: null,
+              clarity: 0,
+              loudness: -120,
+              zero: false,
+              endFrame: 2048,
+              sampleRate: 48_000,
+              ...reading,
+            },
+            handledMs,
+          );
         },
       };
       pitchNodes.push(made);
@@ -130,6 +163,7 @@ function fakeBrowser(devices: FakeDevice[], { granted = true } = {}) {
     pitchNodes,
     splitters,
     clock,
+    timer,
   };
 }
 
@@ -410,6 +444,13 @@ describe("the readings", () => {
     expect(heard.at(-1)?.[2].captureMs).toBeCloseTo(130 - HALF_WINDOW_MS, 9);
   });
 
+  it("are stamped with the time their drain found them, when the ring hands them over", async () => {
+    const { pitchNodes, clock, heard } = await listening();
+    clock.now = 500;
+    pitchNodes[0]?.post({ endFrame: 4800 }, 101);
+    expect(heard[0]?.[2].captureMs).toBeCloseTo(101 - HALF_WINDOW_MS, 9);
+  });
+
   it("reach every subscriber with their device and channel", async () => {
     const { capture, pitchNodes } = fakeBrowser([DONGLE]);
     await capture.setOpen(new Set(["dongle"]));
@@ -421,5 +462,41 @@ describe("the readings", () => {
     unsubscribe();
     pitchNodes[0]?.post({ pitch: 60 });
     expect(heard).toEqual([["dongle", 1, 69]]);
+  });
+});
+
+describe("the reading rings", () => {
+  it("are asked for on every channel's pitch node", async () => {
+    const { capture, pitchNodes } = fakeBrowser([DONGLE]);
+    await capture.setOpen(new Set(["dongle"]));
+    expect(pitchNodes.map((n) => n.share)).toEqual([true, true]);
+  });
+
+  it("are drained on a fast timer while any device is open, and the timer stops once none is", async () => {
+    const { capture, pitchNodes, timer } = fakeBrowser([DONGLE, WEBCAM]);
+    expect(timer.run).toBeNull();
+    await capture.setOpen(new Set(["dongle", "webcam"]));
+    expect(timer.ms).toBe(DRAIN_INTERVAL_MS);
+    expect(DRAIN_INTERVAL_MS).toBeLessThanOrEqual(5);
+    timer.run?.();
+    timer.run?.();
+    expect(pitchNodes.map((n) => n.drains)).toEqual([2, 2, 2]);
+    await capture.setOpen(new Set(["webcam"]));
+    timer.run?.();
+    expect(pitchNodes.map((n) => n.drains)).toEqual([2, 2, 3]);
+    await capture.setOpen(new Set());
+    expect(timer.run).toBeNull();
+    await capture.setOpen(new Set(["webcam"]));
+    expect(timer.run).not.toBeNull();
+    capture.dispose();
+    expect(timer.run).toBeNull();
+  });
+
+  it("are drained by drain(), every open channel's", async () => {
+    const { capture, pitchNodes } = fakeBrowser([DONGLE]);
+    capture.drain();
+    await capture.setOpen(new Set(["dongle"]));
+    capture.drain();
+    expect(pitchNodes.map((n) => n.drains)).toEqual([1, 1]);
   });
 });
