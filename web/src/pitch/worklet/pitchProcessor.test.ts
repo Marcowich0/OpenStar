@@ -45,9 +45,15 @@ interface NativeRun {
   case: string;
   signal: number;
   sampleRate: number;
+  /** 10: a Phone's cadence; 5: a Local mic's. */
+  hopMs: number;
   samplesDigest: number;
-  readings: [number | null, number, number, number][];
+  /** `[pitch, clarity, loudness, endFrame, windowLen]`. */
+  readings: [number | null, number, number, number, number][];
 }
+
+/** A Phone's cadence and a Local mic's (ms), as `ReadingMaker` takes them. */
+const HOPS_MS = [10, 5];
 
 const nativeRuns = (JSON.parse(nativeReadingsText) as { runs: NativeRun[] })
   .runs;
@@ -122,12 +128,12 @@ afterEach(() => {
 function run(
   samples: Float32Array,
   sampleRate: number,
-  { blockLen = 128, firstFrame = 0, input = true } = {},
+  { blockLen = 128, firstFrame = 0, input = true, localMic = false } = {},
 ): PitchWorkletReading[] {
   scope.sampleRate = sampleRate;
   scope.currentFrame = firstFrame;
   posted = [];
-  const processor = new Processor({ processorOptions: { wasm } });
+  const processor = new Processor({ processorOptions: { wasm, localMic } });
   for (let at = 0; at < samples.length; at += blockLen) {
     const block = samples.subarray(at, Math.min(samples.length, at + blockLen));
     expect(processor.process(input ? [[block]] : [[]])).toBe(true);
@@ -139,20 +145,48 @@ function run(
 describe("the pitch worklet", () => {
   it("posts every reading as it is made, silent ones too, with endFrame and the sample rate", () => {
     const messages = run(new Float32Array(4096), 48_000);
-    // The first reading once the window has filled, then one every 512
-    // frames (10 ms at 48 kHz, checked at the end of each 128-frame block).
+    // The first reading once the long window (1536 frames) has filled, then
+    // one every 512 frames (10 ms at 48 kHz, checked at the end of each
+    // 128-frame block).
     expect(messages.map((m) => m.endFrame)).toEqual([
-      2048, 2560, 3072, 3584, 4096,
+      1536, 2048, 2560, 3072, 3584, 4096,
     ]);
-    expect(messages[0]).toEqual({
+    expect(messages[1]).toEqual({
       type: "reading",
       pitch: null,
       clarity: expect.any(Number) as number,
       loudness: -120,
       zero: true,
       endFrame: 2048,
+      windowLen: 1024,
       sampleRate: 48_000,
     });
+  });
+
+  it("reads a Local mic every 256 frames (5 ms at 48 kHz)", () => {
+    const messages = run(new Float32Array(3072), 48_000, { localMic: true });
+    expect(messages.map((m) => m.endFrame)).toEqual([
+      1536, 1792, 2048, 2304, 2560, 2816, 3072,
+    ]);
+  });
+
+  it("reads a low voice from the long window, stamped at its own centre", () => {
+    // 98 Hz, then 330 Hz: the long window takes over for the first, the
+    // short one again 50 ms into the second.
+    const tone = (hz: number, from: number, frames: number) =>
+      Float32Array.from(
+        { length: frames },
+        (_, i) => Math.sin((2 * Math.PI * hz * (from + i)) / 48_000) * 0.3,
+      );
+    const samples = new Float32Array(19_200);
+    samples.set(tone(98, 0, 9600));
+    samples.set(tone(330, 9600, 9600), 9600);
+    const messages = run(samples, 48_000);
+    const low = messages.filter((m) => m.endFrame <= 9600);
+    const high = messages.filter((m) => m.endFrame >= 9600 + 4096);
+    expect(low.every((m) => m.windowLen === 1536)).toBe(true);
+    expect(low.every((m) => Math.abs((m.pitch ?? 0) - 43.0) < 0.1)).toBe(true);
+    expect(high.every((m) => m.windowLen === 1024)).toBe(true);
   });
 
   it("posts a reading in the very process call that made it", () => {
@@ -166,24 +200,25 @@ describe("the pitch worklet", () => {
       scope.currentFrame += 128;
       counts.push(posted.length);
     }
-    // Block 16 fills the window (16 × 128 = 2048); 441 more frames are due
-    // after it, so block 20 is the next.
-    expect(counts.indexOf(1)).toBe(15);
-    expect(counts.at(-1)).toBe(2);
+    // Block 12 fills the long window (12 × 128 = 1536); 441 more frames are
+    // due after it, so block 16 is the next, and block 20 the one after.
+    expect(counts.indexOf(1)).toBe(11);
+    expect(counts.indexOf(2)).toBe(15);
+    expect(counts.at(-1)).toBe(3);
   });
 
   it("stamps endFrame on the audio frame clock: currentFrame plus the block", () => {
-    const messages = run(new Float32Array(2048), 48_000, {
+    const messages = run(new Float32Array(1536), 48_000, {
       firstFrame: 1_000_000,
     });
-    expect(messages.map((m) => m.endFrame)).toEqual([1_002_048]);
+    expect(messages.map((m) => m.endFrame)).toEqual([1_001_536]);
   });
 
   it("reads an input with no channels as silence", () => {
-    const messages = run(new Float32Array(2560), 48_000, { input: false });
+    const messages = run(new Float32Array(2048), 48_000, { input: false });
     expect(messages.map((m) => [m.endFrame, m.pitch, m.loudness])).toEqual([
+      [1536, null, -120],
       [2048, null, -120],
-      [2560, null, -120],
     ]);
   });
 
@@ -225,19 +260,22 @@ describe("a pitch node with its detector off", () => {
     return new Processor({ processorOptions: { wasm, detect: false } });
   }
 
-  it("posts only levels, on the readings' schedule, with the detector's loudness", () => {
+  it("posts only levels, every 10 ms, with the detector's loudness", () => {
     const processor = offProcessor();
     feed(processor, sine(4096));
     expect(posted.map((m) => m.type)).toEqual(Array(5).fill("level"));
     expect(posted.map((m) => m.endFrame)).toEqual([
       2048, 2560, 3072, 3584, 4096,
     ]);
-    // The same input through a detecting node gives the same loudness.
+    // The same input through a detecting node: the same loudness of a
+    // steady tone, though the meter's window is longer than the reading's.
+    const levels = [...posted];
     const detecting = run(sine(4096), 48_000);
-    posted.forEach((level, i) => {
-      expect(level.loudness).toBeCloseTo(detecting[i]?.loudness ?? NaN, 6);
-    });
-    expect(posted[0]?.loudness).toBeCloseTo(-9.03, 2);
+    for (const level of levels) {
+      const reading = detecting.find((r) => r.endFrame === level.endFrame);
+      expect(level.loudness).toBeCloseTo(reading?.loudness ?? NaN, 1);
+    }
+    expect(levels[0]?.loudness).toBeCloseTo(-9.03, 2);
   });
 
   it("gives digital silence the detector's floor", () => {
@@ -266,11 +304,12 @@ describe("a pitch node with its detector off", () => {
   });
 
   it("flags exact zeros on readings too, while the detector runs", () => {
+    // The meter's 2048 frames decide, so not on the very first reading.
     run(new Float32Array(2048), 48_000);
-    expect(posted.map((m) => m.zero)).toEqual([true]);
+    expect(posted.map((m) => m.zero)).toEqual([false, true]);
     const quiet = new Float32Array(2048).fill(1e-7);
     run(quiet, 48_000);
-    expect(posted.map((m) => m.zero)).toEqual([false]);
+    expect(posted.map((m) => m.zero)).toEqual([false, false]);
   });
 
   it("makes readings once switched on, from a fresh window, and only levels again once off", () => {
@@ -279,8 +318,9 @@ describe("a pitch node with its detector off", () => {
     processor.port.onmessage?.({ data: { type: "detect", on: true } });
     posted = [];
     feed(processor, sine(2560));
-    // A fresh detector: its first reading once 2048 new frames are in.
+    // A fresh detector: its first reading once 1536 new frames are in.
     expect(posted.map((m) => [m.type, m.endFrame])).toEqual([
+      ["reading", 3584],
       ["reading", 4096],
       ["reading", 4608],
     ]);
@@ -293,7 +333,7 @@ describe("a pitch node with its detector off", () => {
   });
 
   it("detects by default", () => {
-    const messages = run(sine(2048), 48_000);
+    const messages = run(sine(1536), 48_000);
     expect(messages.map((m) => m.type)).toEqual(["reading"]);
   });
 });
@@ -352,11 +392,14 @@ describe("a pitch node with a reading ring", () => {
     scope.currentFrame = 0;
     const processor = new Processor({ processorOptions: { wasm, ring } });
     const feedReadings = (count: number) => {
-      // 2048 frames for the first reading, then 512 per reading.
+      // 1536 frames for the first reading, then 512 per reading.
       for (let made = 0; made < count;) {
         processor.process([[input.subarray(0, 128)]]);
         scope.currentFrame += 128;
-        if (scope.currentFrame >= 2048 && scope.currentFrame % 512 === 0)
+        if (
+          scope.currentFrame >= 1536 &&
+          (scope.currentFrame - 1536) % 512 === 0
+        )
           made++;
       }
     };
@@ -376,28 +419,31 @@ describe("a pitch node with a reading ring", () => {
 describe.each(cases)("detector case $name", ({ name, file }) => {
   it.each(file.sampleRates)("meets its limits at %d Hz", (sampleRate) => {
     expect(file.blockLen).toBe(128);
-    const errors: number[] = [];
-    for (const signal of file.signals) {
-      const generated = generate(file, signal, sampleRate);
-      const readings = run(generated.samples, sampleRate, {
-        blockLen: file.blockLen,
-      });
-      expect(
-        readingFailures(file, signal, generated, readings),
-        `${name} @ ${String(sampleRate)} Hz, ${JSON.stringify(signal)}`,
-      ).toEqual([]);
-      expect(readings.every((r) => r.sampleRate === sampleRate)).toBe(true);
-      if (signal.midi !== undefined)
-        errors.push(
-          ...pitchErrors(file, signal, generated, readings, sampleRate),
-        );
-    }
-    const { medianCentsMax, p99CentsMax } = file.limits;
-    if (medianCentsMax !== undefined && p99CentsMax !== undefined) {
-      expect(errors.length).toBeGreaterThan(0);
-      errors.sort((a, b) => a - b);
-      expect(percentile(errors, 50)).toBeLessThan(medianCentsMax);
-      expect(percentile(errors, 99)).toBeLessThanOrEqual(p99CentsMax);
+    for (const localMic of [false, true]) {
+      const errors: number[] = [];
+      for (const signal of file.signals) {
+        const generated = generate(file, signal, sampleRate);
+        const readings = run(generated.samples, sampleRate, {
+          blockLen: file.blockLen,
+          localMic,
+        });
+        expect(
+          readingFailures(file, signal, generated, readings),
+          `${name} @ ${String(sampleRate)} Hz, localMic ${String(localMic)}, ${JSON.stringify(signal)}`,
+        ).toEqual([]);
+        expect(readings.every((r) => r.sampleRate === sampleRate)).toBe(true);
+        if (signal.midi !== undefined)
+          errors.push(
+            ...pitchErrors(file, signal, generated, readings, sampleRate),
+          );
+      }
+      const { medianCentsMax, p99CentsMax } = file.limits;
+      if (medianCentsMax !== undefined && p99CentsMax !== undefined) {
+        expect(errors.length).toBeGreaterThan(0);
+        errors.sort((a, b) => a - b);
+        expect(percentile(errors, 50)).toBeLessThan(medianCentsMax);
+        expect(percentile(errors, 99)).toBeLessThanOrEqual(p99CentsMax);
+      }
     }
   });
 });
@@ -409,16 +455,20 @@ describe("the WASM build against the native build", () => {
   // tolerance is a real difference.
   const TOLERANCE = 1e-9;
 
-  it("has native readings for every case file at every rate", () => {
-    expect(nativeRuns.map((r) => `${r.case}@${String(r.sampleRate)}`)).toEqual(
+  it("has native readings for every case file at every rate and cadence", () => {
+    const key = (name: string, rate: number, hop: number) =>
+      `${name}@${String(rate)}/${String(hop)}ms`;
+    expect(nativeRuns.map((r) => key(r.case, r.sampleRate, r.hopMs))).toEqual(
       cases.flatMap((c) =>
-        c.file.sampleRates.map((rate) => `${c.name}@${String(rate)}`),
+        c.file.sampleRates.flatMap((rate) =>
+          HOPS_MS.map((hop) => key(c.name, rate, hop)),
+        ),
       ),
     );
   });
 
   it.each(nativeRuns)(
-    "makes the native readings of $case at $sampleRate Hz",
+    "makes the native readings of $case at $sampleRate Hz every $hopMs ms",
     (native) => {
       const found = cases.find((c) => c.name === native.case);
       if (!found) throw new Error(`no case file ${native.case}`);
@@ -430,12 +480,15 @@ describe("the WASM build against the native build", () => {
 
       const readings = run(generated.samples, native.sampleRate, {
         blockLen: found.file.blockLen,
+        localMic: native.hopMs === 5,
       });
       expect(readings).toHaveLength(native.readings.length);
       readings.forEach((r, i) => {
-        const [pitch, clarity, loudness, endFrame] = native.readings[i] ?? [];
+        const [pitch, clarity, loudness, endFrame, windowLen] =
+          native.readings[i] ?? [];
         const at = `reading ${String(i)}`;
         expect(r.endFrame, at).toBe(endFrame);
+        expect(r.windowLen, at).toBe(windowLen);
         if (pitch === null || pitch === undefined)
           expect(r.pitch, at).toBeNull();
         else

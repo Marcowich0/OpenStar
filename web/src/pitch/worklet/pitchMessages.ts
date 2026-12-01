@@ -8,13 +8,15 @@ export const PITCH_PROCESSOR_NAME = "openstar-pitch";
 
 /**
  * `processorOptions` of a pitch node: the `detector-wasm` module's bytes,
- * whether its detector runs from the start (default: it does), and on a
- * cross-origin-isolated page the reading ring (`readingRing.ts`) it writes
- * its messages into instead of posting them.
+ * whether its detector runs from the start (default: it does), whether it
+ * reads a Local mic (a reading every 5 ms) or a Phone (every 10 ms, the
+ * default), and on a cross-origin-isolated page the reading ring
+ * (`readingRing.ts`) it writes its messages into instead of posting them.
  */
 export interface PitchProcessorOptions {
   wasm: ArrayBuffer;
   detect?: boolean;
+  localMic?: boolean;
   ring?: SharedArrayBuffer;
 }
 
@@ -35,31 +37,37 @@ export interface PitchWorkletReading {
   pitch: number | null;
   /** The detector's clarity, 0 to 1. */
   clarity: number;
-  /** RMS of the 2048-frame window in dBFS; digital silence is −120. */
+  /** RMS of the reading's window in dBFS; digital silence is −120. */
   loudness: number;
   /**
    * Whether the newest 2048 frames are exact digital silence, every sample
-   * exactly 0 (not quiet noise): the "sends no sound" warning's input.
+   * exactly 0 (not quiet noise): the "sends no sound" warning's input, from
+   * the level meter (`levelMeter.ts`).
    */
   zero: boolean;
   /**
    * The audio frame just after the newest sample in the window, on the
    * context's frame clock (`currentFrame` plus the block). The window's
-   * centre is `endFrame − 1024`.
+   * centre, where the reading is stamped, is `endFrame − windowLen / 2`.
    */
   endFrame: number;
+  /**
+   * The frames in the reading's window: 1024, or 1536 for a voice too low
+   * for that (crates/detector `ReadingMaker`, ADR 0011).
+   */
+  windowLen: number;
   /** The context's sample rate, Hz. */
   sampleRate: number;
 }
 
 /**
- * What a node whose detector is off posts instead of a reading, on the same
- * schedule: the loudness of the same 2048-frame window, as the detector would
- * report it. A meter reads it; nothing scores it.
+ * What a node whose detector is off posts instead of a reading: the level
+ * meter's loudness of the newest 2048 frames, every 10 ms. A meter reads it;
+ * nothing scores it.
  */
 export interface PitchWorkletLevel {
   type: "level";
-  /** RMS of the 2048-frame window in dBFS; digital silence is −120. */
+  /** RMS of the newest 2048 frames in dBFS; digital silence is −120. */
   loudness: number;
   /** As a reading's `zero`. */
   zero: boolean;

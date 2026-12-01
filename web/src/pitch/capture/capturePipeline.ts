@@ -112,9 +112,6 @@ export interface CapturePipeline {
   stop: () => void;
 }
 
-/** Half the detector window (2048 frames): a reading's stamp is its centre. */
-const HALF_WINDOW_FRAMES = 1024;
-
 const defaultSetTimer = (run: () => void, ms: number): unknown =>
   setTimeout(run, ms);
 const defaultClearTimer = (timer: unknown) => {
@@ -210,7 +207,7 @@ export async function startCapture(
         stamped && offset !== null
           ? handledMs -
             (stamped.captureMs - offset) -
-            (HALF_WINDOW_FRAMES / reading.sampleRate) * 1000
+            (reading.windowLen / 2 / reading.sampleRate) * 1000
           : null;
       options.onWorkletReading?.(reading, { handledMs, workletWaitMs });
       if (stamped) options.deliver(stamped);

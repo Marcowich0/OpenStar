@@ -5,7 +5,8 @@
  * values, and the pitch line draws exactly these values, so the two cannot
  * disagree.
  *
- * A Mic's readings reach the Stage in order, about 100 a second, voiced or
+ * A Mic's readings reach the Stage in order (200 a second from a Local mic
+ * or Mic bridge, 100 from a Phone; ADR 0011), voiced or
  * not, so the newest arrived reading's Song time (the watermark,
  * `PitchBuffer.newestSongTime()`) says how far every reading is in. How far
  * the watermark trails Song time (the lateness: the Mic delay plus the

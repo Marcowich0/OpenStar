@@ -144,6 +144,7 @@ function fakeBrowser(devices: FakeDevice[], { granted = true } = {}) {
               loudness: -120,
               zero: false,
               endFrame: 2048,
+              windowLen: 1024,
               sampleRate: 48_000,
               ...reading,
             },
@@ -399,7 +400,8 @@ describe("the readings", () => {
   }
 
   /** Half the detector's window at 48 kHz, ms: a window's centre. */
-  const HALF_WINDOW_MS = 1024 / 48;
+  // The fake node's readings come from the short window (1024 frames).
+  const HALF_WINDOW_MS = 512 / 48;
 
   it("are stamped on the page clock by the lower envelope of arrival − frame time, with no clock offset", async () => {
     const { pitchNodes, clock, heard } = await listening();

@@ -27,11 +27,12 @@ synthetic tones in `fixtures/detector/`.
 
 `web/src/pitch/vocadito/vocaditoAccuracy.test.ts` (Vitest, in `just check`)
 runs each excerpt through the pitch worklet's real processor and the
-`detector-wasm` module, 128 frames per block. Each voiced reference frame is
-judged by the reading whose window centre (end frame − 1024) is nearest in
-time: a hit when that reading's pitch, folded to the reference's octave, is
+`detector-wasm` module, 128 frames per block, at both cadences (a Phone's
+10 ms hop and a Local mic's 5 ms). Each voiced reference frame is judged by
+the reading whose window centre (end frame − half its own window: 512, or
+768 for a low voice) is nearest in time: a hit when that reading's pitch, folded to the reference's octave, is
 within 50 cents; an unvoiced reading is a miss. The share of hits must stay at
-or above its floor, per excerpt and overall. The voiced floor counts the same
+or above its floor, per excerpt and overall, at each cadence. The voiced floor counts the same
 way but treats a reading the scorer does not call voiced (`isVoiced`, clarity
 under `SCORING.voicedMinClarity`; no Mic threshold) as unvoiced, so a stricter
 voiced clarity floor shows up as lost singing.

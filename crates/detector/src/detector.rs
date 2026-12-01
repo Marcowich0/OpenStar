@@ -15,5 +15,10 @@ pub struct Detection {
 /// unclear. Loudness, the window length and the cadence are not its concern.
 /// `&mut self` lets an implementation keep scratch buffers between windows.
 pub trait Detector {
+    /// Readies the detector for windows of `window_len` samples, so that
+    /// detecting on them allocates nothing. A [`crate::ReadingMaker`] calls
+    /// it for each of its window lengths when it is made.
+    fn prepare(&mut self, _window_len: usize) {}
+
     fn detect(&mut self, window: &[f32], sample_rate: f64) -> Detection;
 }

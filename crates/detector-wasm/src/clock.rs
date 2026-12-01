@@ -117,17 +117,19 @@ pub extern "C" fn openstar_clock_offset(id: u32) -> f64 {
     or_nan(with_session(id, |s| s.offset_ms()))
 }
 
-/// A reading's capture time on the Stage's clock, NaN when it is dropped:
+/// A reading's capture time (the centre of its window of `window_len`
+/// frames) on the Stage's clock, NaN when it is dropped:
 /// [`SenderSession::stamp`].
 #[allow(unsafe_code, reason = "a WASM export needs an unmangled name")]
 #[unsafe(no_mangle)]
 pub extern "C" fn openstar_clock_stamp(
     id: u32,
     end_frame: f64,
+    window_len: f64,
     sample_rate: f64,
     handled_ms: f64,
 ) -> f64 {
     or_nan(with_session(id, |s| {
-        s.stamp(end_frame, sample_rate, handled_ms)
+        s.stamp(end_frame, window_len, sample_rate, handled_ms)
     }))
 }

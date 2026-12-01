@@ -1,12 +1,12 @@
 {
-  "comment": "Floors for the Vocadito accuracy test (README.md): the percentage of voiced reference frames where the detector's reading, folded to the reference's octave, is within 50 cents. Set on 2026-11-26 from the first measured run (vocadito_2 100.00, vocadito_4 98.09, vocadito_6 99.39, vocadito_26 94.44, vocadito_35 98.74, overall 98.27 %), rounded down to 0.1; they only ever rise. voicedOverallMinPct is the same overall share counting only readings the scorer calls voiced (clarity at least SCORING.voicedMinClarity, no Mic threshold), set on 2026-12-01 at the voiced clarity floor of 0.5 (98.23 %; it was 95.45 % at the old floor of 0.8).",
-  "overallMinPct": 98.2,
-  "voicedOverallMinPct": 98.2,
+  "comment": "Floors for the Vocadito accuracy test (README.md): the percentage of voiced reference frames where the detector's reading, folded to the reference's octave, is within 50 cents. Set on 2026-11-26 from the first measured run (vocadito_2 100.00, vocadito_4 98.09, vocadito_6 99.39, vocadito_26 94.44, vocadito_35 98.74, overall 98.27 %), rounded down to 0.1; they only ever rise. voicedOverallMinPct is the same overall share counting only readings the scorer calls voiced (clarity at least SCORING.voicedMinClarity, no Mic threshold), set on 2026-12-01 at the voiced clarity floor of 0.5 (98.23 %; it was 95.45 % at the old floor of 0.8). Raised on 2026-12-01 when the detector chose its window per Mic (1024 samples, 1536 for a low voice; ADR 0011), to the lower of its two cadences' runs: a Phone's 10 ms hop (vocadito_2 100.00, vocadito_4 99.15, vocadito_6 99.79, vocadito_26 95.17, vocadito_35 99.16, overall 98.78, voiced 98.78 %) and a Local mic's 5 ms hop (100.00, 99.36, 100.00, 95.65, 99.37, overall 98.99, voiced 98.95 %).",
+  "overallMinPct": 98.7,
+  "voicedOverallMinPct": 98.7,
   "excerptMinPct": {
     "vocadito_2": 100,
-    "vocadito_4": 98.0,
-    "vocadito_6": 99.3,
-    "vocadito_26": 94.4,
-    "vocadito_35": 98.7
+    "vocadito_4": 99.1,
+    "vocadito_6": 99.7,
+    "vocadito_26": 95.1,
+    "vocadito_35": 99.1
   }
 }

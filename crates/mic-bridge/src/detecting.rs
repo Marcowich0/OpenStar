@@ -6,9 +6,10 @@
 //!
 //! Captured frames go to the detectors in pieces of [`QUANTUM_FRAMES`], the
 //! size of a browser's audio render quantum, so a bridge Local mic makes a
-//! reading once at least 10 ms of new samples have arrived, on exactly a
-//! Phone's cadence, however large the capture's own blocks are. Pure: every
-//! time is an input, in ms on the bridge's monotonic clock.
+//! reading once at least 5 ms of new samples have arrived, on exactly the
+//! cadence of the Stage browser's own Local mics, however large the
+//! capture's own blocks are. Pure: every time is an input, in ms on the
+//! bridge's monotonic clock.
 
 use std::collections::HashMap;
 
@@ -239,21 +240,21 @@ mod tests {
     }
 
     #[test]
-    fn a_large_capture_block_gives_a_reading_per_512_frames_like_a_phone() {
+    fn a_large_capture_block_gives_a_reading_per_256_frames_like_a_stage_local_mic() {
         let mut detecting = Detecting::new();
         detecting.opened(DEVICE, RATE, 0.0);
         detecting.set(vec![input(0)], 0.0);
         sync(&mut detecting, 0.0);
-        // The first window fills at frame 2048, which makes the first reading.
+        // The long window fills at frame 1536, which makes the first
+        // reading; then one per 2 quanta (256 frames ≥ the 240-frame hop).
         assert_eq!(
             detected(&detecting.captured(DEVICE, &frames(0, 2048), 2, 50.0)).len(),
-            1
+            3
         );
-        // Then one per 4 quanta (512 frames ≥ the 480-frame hop): 10 in
-        // one 5120-frame block.
+        // 20 in one 5120-frame block.
         assert_eq!(
             detected(&detecting.captured(DEVICE, &frames(2048, 5120), 2, 150.0)).len(),
-            10
+            20
         );
     }
 
@@ -269,17 +270,17 @@ mod tests {
         assert_eq!(detecting.capturing().count(), 0);
         assert!(detecting.pings(10_000.0).is_empty());
         // Still named, so the interface opens again, with a fresh detector:
-        // its first reading needs a full window of the new stream.
+        // its first reading needs a full long window of the new stream.
         assert!(detecting.wants(DEVICE));
         detecting.opened(DEVICE, RATE, 20_000.0);
         sync(&mut detecting, 20_000.0);
         assert!(
             detecting
-                .captured(DEVICE, &frames(0, 2047), 2, 20_050.0)
+                .captured(DEVICE, &frames(0, 1535), 2, 20_050.0)
                 .is_empty()
         );
         assert_eq!(
-            detected(&detecting.captured(DEVICE, &frames(2047, 1), 2, 20_051.0)).len(),
+            detected(&detecting.captured(DEVICE, &frames(1535, 1), 2, 20_051.0)).len(),
             1
         );
 

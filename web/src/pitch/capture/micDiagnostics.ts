@@ -145,6 +145,11 @@ export interface FrameStatsSummary {
    * callback's buffer and the worklet's queue), ms.
    */
   workletWaitMs: Spread;
+  /**
+   * Half of each reading's window over the window, ms: how far before its
+   * window ends a reading is stamped (crates/detector `ReadingMaker`).
+   */
+  halfWindowMs: Spread;
   /** Clock ping round trips of the last 10 s, ms. */
   roundTripMs: Spread;
   /** The quickest of them: the one clock sync trusts. */
@@ -152,10 +157,19 @@ export interface FrameStatsSummary {
 }
 
 export interface FrameStats {
-  /** A reading the worklet made, handled at `atMs`. */
+  /**
+   * A reading the worklet made, handled at `atMs`; its window, when given,
+   * counts towards `halfWindowMs`.
+   */
   reading: (
     atMs: number,
-    reading: { pitch: number | null; clarity: number; loudness: number },
+    reading: {
+      pitch: number | null;
+      clarity: number;
+      loudness: number;
+      windowLen?: number;
+      sampleRate?: number;
+    },
     workletWaitMs: number | null,
   ) => void;
   /** A reading left for the Stage at `atMs`. */
@@ -177,6 +191,7 @@ export function createFrameStats(
   const loudness = new Recent(windowMs);
   const kinds = new Recent(windowMs);
   const waits = new Recent(windowMs);
+  const halves = new Recent(windowMs);
   const sends = new Recent(1000);
   const made = new Recent(1000);
   const trips = new Recent(10_000);
@@ -196,6 +211,8 @@ export function createFrameStats(
       loudness.add(atMs, reading.loudness);
       kinds.add(atMs, KIND_CODE[frameKind(reading, threshold)]);
       if (workletWaitMs !== null) waits.add(atMs, workletWaitMs);
+      if (reading.windowLen !== undefined && reading.sampleRate !== undefined)
+        halves.add(atMs, (reading.windowLen / 2 / reading.sampleRate) * 1000);
     },
     sent(atMs) {
       sends.add(atMs, 1);
@@ -229,13 +246,15 @@ export function createFrameStats(
         pitch: newest?.pitch ?? null,
         clarity: newest?.clarity ?? null,
         workletWaitMs: spreadOf([...waits.within(nowMs)]),
+        halfWindowMs: spreadOf([...halves.within(nowMs)]),
         roundTripMs: spreadOf([...trips.within(nowMs)]),
         roundTripMinMs: minOf(trips.within(nowMs)),
       };
     },
     clear() {
       newest = null;
-      for (const r of [loudness, kinds, waits, sends, made, trips]) r.clear();
+      for (const r of [loudness, kinds, waits, halves, sends, made, trips])
+        r.clear();
     },
   };
 }

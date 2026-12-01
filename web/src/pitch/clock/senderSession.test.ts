@@ -73,7 +73,7 @@ function run(name: string, file: CaseFile) {
   try {
     file.steps.forEach((step, i) => {
       const at = `${name} step ${String(i)} ${JSON.stringify(step)}`;
-      const [op, a, b, c, d] = step;
+      const [op, a, b, c, d, e] = step;
       switch (op) {
         case "start":
           session.startCapture(num(a));
@@ -101,9 +101,9 @@ function run(name: string, file: CaseFile) {
           );
           break;
         case "reading": {
-          const got = session.stamp(num(a), sampleRate, num(b));
-          expectNear(at, got, c ?? null);
-          if (got !== null && typeof d === "number") errors.push(got - d);
+          const got = session.stamp(num(a), num(b), sampleRate, num(c));
+          expectNear(at, got, d ?? null);
+          if (got !== null && typeof e === "number") errors.push(got - e);
           break;
         }
         default:
@@ -152,12 +152,13 @@ describe("sender session wrapper", () => {
           loudness: -30,
           zero: false,
           endFrame: 4800,
+          windowLen: 1536,
           sampleRate: 48_000,
         },
         101,
       ),
     ).toEqual({
-      captureMs: 101 - 1024 / 48,
+      captureMs: 101 - 768 / 48,
       pitch: 69.5,
       clarity: 0.9,
       loudness: -30,
@@ -177,6 +178,7 @@ describe("sender session wrapper", () => {
           loudness: -80,
           zero: false,
           endFrame: 4800,
+          windowLen: 1024,
           sampleRate: 48_000,
         },
         101,

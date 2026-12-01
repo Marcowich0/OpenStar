@@ -66,6 +66,7 @@ async function readingsOfA4(page: Page, workletUrl: string, wasmUrl: string) {
         pitch: number | null;
         loudness: number;
         endFrame: number;
+        windowLen: number;
         sampleRate: number;
       }[] = [];
       node.port.onmessage = (event: MessageEvent) => {
@@ -140,12 +141,15 @@ test("the one built worklet file detects a 440 Hz tone on / and on /stage", asyn
   for (const route of ["/stage", "/"]) {
     await stage.goto(route);
     const readings = await readingsOfA4(stage, workletUrl, wasmUrl);
-    // 1 s at 48 kHz: the first reading at 2048 frames, then one every 512.
+    // 1 s at 48 kHz on a Phone's cadence: the first reading once the long
+    // window (1536 frames) has filled, then one every 512.
     expect(readings.length, route).toBeGreaterThan(85);
-    expect(readings[0]?.endFrame, route).toBe(2048);
+    expect(readings[0]?.endFrame, route).toBe(1536);
     expect(readings.every((r) => r.sampleRate === 48_000)).toBe(true);
     const voiced = readings.filter((r) => r.pitch !== null);
     expect(voiced.length, route).toBe(readings.length);
     for (const r of voiced) expect(r.pitch ?? 0).toBeCloseTo(69, 1);
+    // An A4 is read from the short window.
+    expect(readings.every((r) => r.windowLen === 1024)).toBe(true);
   }
 });

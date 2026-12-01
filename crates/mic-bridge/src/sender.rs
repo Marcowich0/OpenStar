@@ -19,7 +19,7 @@
 use std::time::Instant;
 
 use openstar_capture_clock::{Pong, SenderSession};
-use openstar_detector::{Mpm, ReadingMaker};
+use openstar_detector::{LOCAL_MIC_HOP_MS, Mpm, ReadingMaker};
 use openstar_protocol::{BridgeLocalMic, ClientMessage, PitchReading};
 
 /// The bridge's own monotonic clock, in ms since it was made (never
@@ -75,7 +75,7 @@ impl Sender {
     /// mapping, and fast pings. A restart keeps the clock offset: the
     /// Stage's clock has not changed.
     pub fn start(&mut self, input: BridgeLocalMic, sample_rate: f64, now_ms: f64) {
-        let maker = ReadingMaker::new(Mpm::new(), sample_rate);
+        let maker = ReadingMaker::new(Mpm::new(), sample_rate, LOCAL_MIC_HOP_MS);
         match self.mics.iter_mut().find(|mic| mic.input == input) {
             Some(mic) => {
                 mic.maker = maker;
@@ -111,9 +111,12 @@ impl Sender {
         let mic = self.mics.iter_mut().find(|mic| &mic.input == input)?;
         let made = mic.maker.push_block(block)?;
         // The mapping learns from every reading, sent or not.
-        let capture_ms =
-            mic.session
-                .stamp(made.end_frame as f64, mic.maker.sample_rate(), handled_ms)?;
+        let capture_ms = mic.session.stamp(
+            made.end_frame as f64,
+            made.window_len as f64,
+            mic.maker.sample_rate(),
+            handled_ms,
+        )?;
         Some(ClientMessage::PitchReading {
             reading: PitchReading {
                 capture_ms,
@@ -199,8 +202,8 @@ mod tests {
     use super::*;
 
     const RATE: f64 = 48_000.0;
-    /// Frames per block: 10 ms, so every block after the first window
-    /// makes a reading.
+    /// Frames per block: 10 ms, two hops, so every block from the one that
+    /// fills the long window (1536 frames) on makes a reading.
     const BLOCK: usize = 480;
 
     fn input(channel: u32) -> BridgeLocalMic {
@@ -288,14 +291,15 @@ mod tests {
             |b| if b == 10 { 9.0 } else { 3.0 },
         );
         let sent = readings(&sent);
-        // The window fills with the fifth block (2400 frames ≥ 2048):
+        // The long window fills with the fourth block (1920 frames ≥ 1536):
         // readings from there on, one per block.
-        assert_eq!(sent.len(), 16);
-        let (last, from) = &sent[15];
+        assert_eq!(sent.len(), 17);
+        let (last, from) = &sent[16];
         assert_eq!(from, &mic);
-        // Ends at frame 9600 = 200 ms; centre 1024 frames (21.333 ms)
-        // earlier; +3 ms mapping; +10 s offset.
-        let expected = 200.0 + 3.0 - 1024.0 / 48.0 + 10_000.0;
+        // Ends at frame 9600 = 200 ms; an A4 is read from the short window,
+        // so its centre is 512 frames (10.667 ms) earlier; +3 ms mapping;
+        // +10 s offset.
+        let expected = 200.0 + 3.0 - 512.0 / 48.0 + 10_000.0;
         assert!(
             (last.capture_ms - expected).abs() < 1e-6,
             "{}",
@@ -327,7 +331,7 @@ mod tests {
         );
         sender.receive_pong(&input(2), 0.0, 502.0, 1.7e12, 4.0);
         assert!(feed(&mut sender, &input(0), 0, 10, |_| 3.0).is_empty());
-        assert_eq!(feed(&mut sender, &input(2), 0, 10, |_| 3.0).len(), 6);
+        assert_eq!(feed(&mut sender, &input(2), 0, 10, |_| 3.0).len(), 7);
         // Fast pings: the next one 200 ms later.
         assert_eq!(sender.next_ping_at(), Some(200.0));
     }
@@ -348,7 +352,7 @@ mod tests {
             sent.extend(sender.push_interleaved("alsa_card.usb-X-00", &interleaved, 2, handled));
         }
         let sent = readings(&sent);
-        assert_eq!(sent.len(), 4);
+        assert_eq!(sent.len(), 5);
         assert!(
             sent.iter()
                 .all(|(r, i)| i == &input(1) && r.pitch.is_some())
@@ -361,7 +365,7 @@ mod tests {
         let mic = input(0);
         sender.start(mic.clone(), RATE, 0.0);
         sync(&mut sender, &mic, 0.0, 50.0, 4.0);
-        assert_eq!(feed(&mut sender, &mic, 0, 10, |_| 3.0).len(), 6);
+        assert_eq!(feed(&mut sender, &mic, 0, 10, |_| 3.0).len(), 7);
         sender.restart_sync(100.0);
         assert!(feed(&mut sender, &mic, 10, 5, |_| 3.0).is_empty());
         // The next ping (fast: 200 ms after the last) brings a new offset.

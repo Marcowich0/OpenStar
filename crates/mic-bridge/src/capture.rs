@@ -9,7 +9,8 @@
 //! [`PipeWireInput`] is a [`crate::client::Input`]. While open it runs its
 //! stream on a thread of its own with its own PipeWire main loop; the
 //! stream's `process` callback appends what it captured to a [`Backlog`]
-//! that [`crate::client::Input::read`] drains every 10 ms. Closing quits
+//! that [`crate::client::Input::read`] drains every 5 ms
+//! ([`crate::client::CAPTURE_INTERVAL`]). Closing quits
 //! the loop and joins the thread. [`interfaces`] lists what to offer, from
 //! [`crate::pulse`] and [`crate::discovery`].
 

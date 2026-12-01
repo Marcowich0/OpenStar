@@ -374,6 +374,7 @@ export function createLocalMicCapture({
             },
             {
               detect: detecting.has(channelKey(deviceId, channel)),
+              localMic: true,
               share: true,
               now,
               onLevel: (level) => {
