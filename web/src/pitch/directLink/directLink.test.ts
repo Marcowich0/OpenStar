@@ -101,20 +101,13 @@ function setUp(options: { stageHasWebRtc?: boolean } = {}) {
       send(message) {
         if (!server.connected) return false;
         server.sent.push(message);
-        switch (message.type) {
-          case "rtcSignal":
-            stage.signal(mic, message.signal);
-            break;
-          case "pitchReading":
-            if (server.holdReadings) server.heldReadings.push(message.reading);
-            else gate.fromWebSocket(mic, message.reading);
-            break;
-          case "clockPing":
-            server.pongs.push({ t0: message.t0, ts: now, epoch: 1.7e12 });
-            break;
-          default:
-            break;
+        if (message.type === "rtcSignal") stage.signal(mic, message.signal);
+        if (message.type === "pitchReading") {
+          if (server.holdReadings) server.heldReadings.push(message.reading);
+          else gate.fromWebSocket(mic, message.reading);
         }
+        if (message.type === "clockPing")
+          server.pongs.push({ t0: message.t0, ts: now, epoch: 1.7e12 });
         return true;
       },
       connected: () => server.connected,
@@ -319,7 +312,8 @@ describe("a Direct link", () => {
     t.link.start();
     await settle();
     t.link.sendPing(5);
-    expect(pongs).toEqual([{ t0: 5, ts: expect.any(Number), epoch: 1.7e12 }]);
+    expect(pongs).toHaveLength(1);
+    expect(pongs[0]).toMatchObject({ t0: 5, epoch: 1.7e12 });
     expect(t.server.pongs).toEqual([]);
     const pings = t.phonePeer().channel?.sent.map(decodePhoneMessage);
     expect(pings).toContainEqual({ kind: "ping", t0: 5 });

@@ -11,13 +11,13 @@ import {
 } from "./wire";
 
 const voiced: PitchReading = {
-  captureMs: 123456.78901234567,
-  pitch: 60.123456789012345,
-  clarity: 0.30000000000000004,
+  captureMs: 1e6 / 3,
+  pitch: 60 + 1 / 7,
+  clarity: 0.1 + 0.2,
   loudness: -120,
 };
 const unvoiced: PitchReading = {
-  captureMs: 123466.78901234567,
+  captureMs: 1e6 / 3 + 10,
   pitch: null,
   clarity: 0.1,
   loudness: -43.21,
