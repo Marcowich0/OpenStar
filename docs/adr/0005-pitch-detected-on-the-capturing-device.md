@@ -21,4 +21,5 @@ Recorded reasons: Pitch readings are tiny messages every target browser can send
 
 - `crates/detector` (crate docs), `crates/detector-wasm`, `crates/capture-clock`, `crates/mic-bridge`.
 - `web/src/pitch/worklet/`, `web/src/pitch/capture/capturePipeline.ts`, `web/src/scoring/`, `web/src/clock/placement.ts`.
+- `web/src/pitch/worklet/readingRing.ts`: on the cross-origin-isolated Stage, Local mic readings reach the main thread through shared memory instead of a message each ([`docs/cross-origin-isolation.md`](../cross-origin-isolation.md)); the frame mapping is unchanged.
 - `crates/server/src/live/mod.rs` (the relay).

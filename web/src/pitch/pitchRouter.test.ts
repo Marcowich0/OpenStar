@@ -290,4 +290,34 @@ describe("placement on the Song clock", () => {
     // Sung before playback began.
     expect(place(reading(900), 0)).toBeNull();
   });
+
+  it("pulls what its sources hold into the buffers at each pump, until a source is removed", () => {
+    const router = createPitchRouter();
+    const red = { kind: "localMic", localMicId: "browser:s:dongle:0" } as const;
+    const buffers = router.start({
+      players: 1,
+      mics: [[red, 0]],
+      capacity: 8,
+      place: asSeconds,
+    });
+    const waiting: PitchReading[] = [];
+    const pump = () => {
+      for (const r of waiting.splice(0)) router.receive(red, r);
+    };
+    const remove = router.addSource(pump);
+    // The same source twice: each removal takes one away.
+    const removeAgain = router.addSource(pump);
+    waiting.push(reading(100), reading(110));
+    expect(captures(buffers[0])).toEqual([]);
+    router.pump();
+    expect(captures(buffers[0])).toEqual([100, 110]);
+    removeAgain();
+    waiting.push(reading(120));
+    router.pump();
+    expect(captures(buffers[0])).toEqual([100, 110, 120]);
+    remove();
+    waiting.push(reading(130));
+    router.pump();
+    expect(captures(buffers[0])).toEqual([100, 110, 120]);
+  });
 });

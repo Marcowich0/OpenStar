@@ -165,7 +165,8 @@ export interface StageSongOptions {
   loadSong: (id: SongId) => Promise<SongDetail>;
   /** The Profiles, for the lane headers' names and avatars. */
   profiles: () => readonly Profile[] | undefined;
-  pitch: Pick<PitchRouter, "start" | "stop">;
+  pitch: Pick<PitchRouter, "start" | "stop"> &
+    Partial<Pick<PitchRouter, "pump">>;
   createPlayback: (args: {
     element: PlaybackElement;
     /** The muted video following the audio, for a plan with `follow` (#212). */
@@ -314,6 +315,8 @@ export function createStageSong(options: StageSongOptions): StageSong {
     const onFrame = () => {
       s.frame = null;
       if (s.stopped || s.ended !== null) return;
+      // Readings waiting in the Local mics' rings first (`PitchRouter.pump`).
+      pitch.pump?.();
       scoring.tick();
       s.frame = requestFrame(onFrame);
     };

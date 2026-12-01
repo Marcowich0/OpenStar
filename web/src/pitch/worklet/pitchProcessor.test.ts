@@ -19,10 +19,12 @@ import nativeReadingsText from "../../../../fixtures/detector/native/readings.js
 import {
   PITCH_PROCESSOR_NAME,
   type PitchNodeCommand,
+  type PitchNodeMessage,
   type PitchProcessorOptions,
   type PitchWorkletMessage,
   type PitchWorkletReading,
 } from "./pitchMessages";
+import { createReadingRing, RingReader, WAKE_AFTER } from "./readingRing";
 
 /** `just wasm` builds it. */
 const WASM_FILE = `${(import.meta as ImportMeta & { dirname: string }).dirname}/../../../wasm/openstar_detector.wasm`;
@@ -63,6 +65,8 @@ let Processor: ProcessorClass;
 /** The stand-in for the worklet scope's globals while a processor runs. */
 const scope = { sampleRate: 48_000, currentFrame: 0 };
 let posted: PitchWorkletMessage[] = [];
+/** The `wake` messages a node with a reading ring posted. */
+let wakes = 0;
 
 beforeAll(async () => {
   // Read from disk: Vite has no `?inline` for WASM, and src/ has no Node
@@ -85,8 +89,9 @@ beforeAll(async () => {
     class {
       readonly port = {
         onmessage: null,
-        postMessage: (message: PitchWorkletMessage) => {
-          posted.push(message);
+        postMessage: (message: PitchNodeMessage) => {
+          if (message.type === "wake") wakes++;
+          else posted.push(message);
         },
       };
     },
@@ -110,6 +115,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   posted = [];
+  wakes = 0;
 });
 
 /** Runs `samples` through a fresh processor, `blockLen` frames per `process` call. */
@@ -289,6 +295,81 @@ describe("a pitch node with its detector off", () => {
   it("detects by default", () => {
     const messages = run(sine(2048), 48_000);
     expect(messages.map((m) => m.type)).toEqual(["reading"]);
+  });
+});
+
+describe("a pitch node with a reading ring", () => {
+  /** A 440 Hz sine that stops halfway: voiced, then unvoiced readings. */
+  const input = Float32Array.from({ length: 48_000 }, (_, i) =>
+    i < 24_000 ? 0.5 * Math.sin((2 * Math.PI * 440 * i) / 48_000) : 0,
+  );
+
+  /** Feeds `input` to `processor`, switching its detector off and on again. */
+  function play(processor: InstanceType<ProcessorClass>, take: () => void) {
+    scope.sampleRate = 48_000;
+    scope.currentFrame = 0;
+    for (let at = 0; at < input.length; at += 128) {
+      if (at === 12_800 || at === 30_720)
+        processor.port.onmessage?.({
+          data: { type: "detect", on: at !== 12_800 },
+        });
+      processor.process([[input.subarray(at, at + 128)]]);
+      scope.currentFrame += 128;
+      // The main thread drains every few blocks, as its timer would.
+      if (at % 640 === 0) take();
+    }
+    take();
+  }
+
+  it("hands over exactly the messages a posting node posts, in the same order", () => {
+    posted = [];
+    play(new Processor({ processorOptions: { wasm } }), () => {});
+    const viaPost = posted;
+    expect(viaPost.filter((m) => m.type === "reading").length).toBeGreaterThan(
+      40,
+    );
+    expect(viaPost.filter((m) => m.type === "level").length).toBeGreaterThan(
+      10,
+    );
+
+    posted = [];
+    const ring = createReadingRing();
+    const reader = new RingReader(ring);
+    const viaRing: PitchWorkletMessage[] = [];
+    play(new Processor({ processorOptions: { wasm, ring } }), () => {
+      reader.drain((message) => viaRing.push(message));
+    });
+    expect(viaRing).toStrictEqual(viaPost);
+    // Drained in time, it never posts anything.
+    expect(posted).toEqual([]);
+    expect(wakes).toBe(0);
+  });
+
+  it("posts one wake once readings pile up unread, and another only after a drain", () => {
+    posted = [];
+    const ring = createReadingRing();
+    scope.sampleRate = 48_000;
+    scope.currentFrame = 0;
+    const processor = new Processor({ processorOptions: { wasm, ring } });
+    const feedReadings = (count: number) => {
+      // 2048 frames for the first reading, then 512 per reading.
+      for (let made = 0; made < count;) {
+        processor.process([[input.subarray(0, 128)]]);
+        scope.currentFrame += 128;
+        if (scope.currentFrame >= 2048 && scope.currentFrame % 512 === 0)
+          made++;
+      }
+    };
+    feedReadings(WAKE_AFTER - 1);
+    expect(wakes).toBe(0);
+    feedReadings(1);
+    expect(wakes).toBe(1);
+    feedReadings(WAKE_AFTER);
+    expect(wakes).toBe(1);
+    expect(new RingReader(ring).drain(() => {})).toBe(2 * WAKE_AFTER);
+    feedReadings(WAKE_AFTER);
+    expect(wakes).toBe(2);
+    expect(posted).toEqual([]);
   });
 });
 

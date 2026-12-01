@@ -119,6 +119,7 @@ function setup({
       digitalZero: () => null,
       setDetecting: () => {},
       subscribeReadings: () => () => {},
+      drain: () => {},
       dispose: () => {},
     },
     snapshot,

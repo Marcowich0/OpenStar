@@ -7,12 +7,15 @@
 export const PITCH_PROCESSOR_NAME = "openstar-pitch";
 
 /**
- * `processorOptions` of a pitch node: the `detector-wasm` module's bytes, and
- * whether its detector runs from the start (default: it does).
+ * `processorOptions` of a pitch node: the `detector-wasm` module's bytes,
+ * whether its detector runs from the start (default: it does), and on a
+ * cross-origin-isolated page the reading ring (`readingRing.ts`) it writes
+ * its messages into instead of posting them.
  */
 export interface PitchProcessorOptions {
   wasm: ArrayBuffer;
   detect?: boolean;
+  ring?: SharedArrayBuffer;
 }
 
 /**
@@ -65,3 +68,15 @@ export interface PitchWorkletLevel {
 }
 
 export type PitchWorkletMessage = PitchWorkletReading | PitchWorkletLevel;
+
+/**
+ * What a node with a reading ring posts instead of its messages, and only
+ * when unread records pile up (`WAKE_AFTER`): drain the ring now. A drained
+ * page never gets one; a page whose timers are throttled does.
+ */
+export interface PitchWorkletWake {
+  type: "wake";
+}
+
+/** Everything a pitch node posts to the main thread. */
+export type PitchNodeMessage = PitchWorkletMessage | PitchWorkletWake;

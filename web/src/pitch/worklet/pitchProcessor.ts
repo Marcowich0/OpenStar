@@ -1,10 +1,12 @@
 // The pitch-detection AudioWorklet: the one shared frontend entry every route
 // loads (`pitchWorklet.ts` adds it to a context). Each node runs the
 // `detector-wasm` module on its first input channel, 128 frames at a time,
-// and posts every Pitch reading to the main thread as soon as it is made,
+// and hands every Pitch reading to the main thread as soon as it is made,
 // voiced or not (v1 spec #50, ticket #105). Its detector can be switched off
-// and on (`PitchNodeCommand`); while it is off the node posts only the
+// and on (`PitchNodeCommand`); while it is off the node hands over only the
 // window's loudness, for a meter (Stage-browser Local mics, ticket #130).
+// A node given a reading ring (a cross-origin-isolated Stage) writes each
+// message into it for the main thread to drain; any other posts it.
 //
 // This file runs in the `AudioWorkletGlobalScope`, built as a file of its own
 // (`?worker&url`): it imports nothing at run time but what is bundled into it.
@@ -15,8 +17,11 @@ import {
   type PitchNodeCommand,
   type PitchProcessorOptions,
   type PitchWorkletLevel,
+  type PitchWorkletMessage,
   type PitchWorkletReading,
+  type PitchWorkletWake,
 } from "./pitchMessages";
+import { RingWriter } from "./readingRing";
 import {
   createWasmReadingMaker,
   type WasmReadingMaker,
@@ -43,6 +48,8 @@ class PitchProcessor extends AudioWorkletProcessor {
   /** The running detector; `null` while it is off. */
   private maker: WasmReadingMaker | null = null;
   private readonly meter: LevelMeter;
+  /** The reading ring, when the page gave one; else messages are posted. */
+  private readonly ring: RingWriter | null;
 
   constructor({
     processorOptions,
@@ -54,6 +61,9 @@ class PitchProcessor extends AudioWorkletProcessor {
     // 4 KB); the module is small.
     this.module = new WebAssembly.Module(processorOptions.wasm);
     this.meter = createLevelMeter(sampleRate);
+    this.ring = processorOptions.ring
+      ? new RingWriter(processorOptions.ring)
+      : null;
     this.detect(processorOptions.detect ?? true);
     this.port.onmessage = (event: MessageEvent<PitchNodeCommand>) => {
       this.detect(event.data.on);
@@ -64,6 +74,18 @@ class PitchProcessor extends AudioWorkletProcessor {
   private detect(on: boolean) {
     if (!on) this.maker = null;
     else this.maker ??= createWasmReadingMaker(this.module, sampleRate);
+  }
+
+  /** Hands one message to the main thread: into the ring, or posted. */
+  private send(message: PitchWorkletMessage) {
+    if (!this.ring) {
+      this.port.postMessage(message);
+      return;
+    }
+    if (this.ring.write(message)) {
+      const wake: PitchWorkletWake = { type: "wake" };
+      this.port.postMessage(wake);
+    }
   }
 
   process(inputs: Float32Array[][]): boolean {
@@ -83,7 +105,7 @@ class PitchProcessor extends AudioWorkletProcessor {
           zero: this.meter.zero(),
           endFrame: blockStart + block.length,
         };
-        this.port.postMessage(message);
+        this.send(message);
       }
       return true;
     }
@@ -100,7 +122,7 @@ class PitchProcessor extends AudioWorkletProcessor {
         endFrame: blockStart + end,
         sampleRate,
       };
-      this.port.postMessage(message);
+      this.send(message);
     }
     return true;
   }

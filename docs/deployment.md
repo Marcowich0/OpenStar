@@ -83,8 +83,13 @@ the name at the server's local address, so Phones reach it inside your network.
 - **Pass the client's address** in `X-Forwarded-For`. OpenStar logs it when someone
   enters a wrong Admin PIN. Also send `X-Forwarded-Proto`, so the Mic bridge install
   line gets the right `https://` address.
+- **Keep OpenStar's response headers.** The Stage's pages come with
+  `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy`, which let the Stage
+  read its own mics with less delay ([cross-origin-isolation.md](cross-origin-isolation.md)).
+  A proxy that drops or overrides them breaks nothing, but the Stage's Local mics lose
+  that speed-up.
 
-Caddy does all three with a plain `reverse_proxy`. With nginx, add the `Upgrade` and
+Caddy does all of this with a plain `reverse_proxy`. With nginx, add the `Upgrade` and
 `Connection` headers for WebSockets yourself.
 
 ### The Caddy example
