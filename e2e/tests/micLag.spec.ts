@@ -6,7 +6,7 @@ import { expect, FIXTURE_SONGS, newParty, test } from "../fixtures";
 // plays, the sing screen shows each seated Player's lag. A Local mic of the
 // shared `--wav` Mic bridge (`scripts/e2e.sh`, the tone on channel 0) sings,
 // so the readout has real readings: the pitch line's delay, how late the
-// readings arrive, the Mic delay, about 100 readings a second and the
+// readings arrive, the Mic delay, about 200 readings a second and the
 // longest gap. The options are the server's, so the test leaves the
 // defaults behind, and channel 0 switched off.
 
@@ -141,7 +141,7 @@ test("Show mic lag, switched on from Menu › Mics, shows a Mic bridge Player's 
     const row = readout.locator('[data-lag-seat="0"]');
     await expect(row).toContainText(name);
     await expect(row).toContainText("Mic bridge");
-    // The tone's readings arrive about 100 a second.
+    // A Mic bridge reads its tone every 5 ms: about 200 readings a second.
     const perSecond = row.locator('[data-lag="perSecond"]');
     await expect
       .poll(async () => Number(await perSecond.textContent()), {
