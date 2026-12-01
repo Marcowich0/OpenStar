@@ -378,6 +378,15 @@ export function toastContent(
         (song) => tParts("partyEvent.introSkipped", { song }),
         (song) => tParts("toast.youIntroSkipped", { song }),
       );
+    case "breakSkipped":
+      return queueChange(
+        actor,
+        mine,
+        event.params,
+        (name, song) => tParts("toast.breakSkipped", { actor: name, song }),
+        (song) => tParts("partyEvent.breakSkipped", { song }),
+        (song) => tParts("toast.youBreakSkipped", { song }),
+      );
     case "songEnded":
       return queueChange(
         actor,

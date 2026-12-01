@@ -20,6 +20,10 @@
  *   the Song starts there instead of at `#START` (Restart too), and has no
  *   Intro left to skip. Every position report says where Skip intro lands,
  *   so the Remotes offer it while it applies.
+ * - **Skip break** seeks over the Break the Song is in, to a few seconds
+ *   before the next Note (`playback/breakSkip.ts`), while the Song plays
+ *   (not paused or counting down) inside it. Every position report carries
+ *   the Song's Breaks, so the Remotes offer it while it applies.
  * - **End** stops the Song. A Song that plays out or is ended reports its
  *   round once (#175): `POST /api/rounds` with each seat's Score, sent again
  *   while the answer is lost (the server stores one outcome per Request
@@ -80,6 +84,8 @@ import {
   type SongControlsState,
 } from "../../playback/songControls";
 import { introEnd } from "../../../playback/introSkip";
+import { songBreaks } from "../../../playback/breakSkip";
+import type { SongBreak } from "../../../generated/SongBreak";
 import { ApiFailure } from "../../../api/api";
 import { SCORING } from "../../../scoring/constants";
 import { createGoldenHits } from "../../sound/goldenHits";
@@ -124,6 +130,8 @@ export type StageSongView =
        * without an Intro to skip, or when the Song started past it.
        */
       introEndSeconds: number | null;
+      /** The Song's Breaks, where Skip break is offered (`playback/breakSkip.ts`). */
+      breaks: readonly SongBreak[];
       /**
        * The video shows over the background: always for a video in the audio
        * file; a separate video file (#212) once its position reached 0.
@@ -165,7 +173,7 @@ export interface StageSongOptions {
     plan: PlaybackPlan;
     clock: SongClock;
     onEnded: (how: SongEnding) => void;
-    /** Where the Song stands, on start, pause, resume, Restart, Skip intro and end only (#159). */
+    /** Where the Song stands, on start, pause, resume, Restart, Skip intro or break and end only (#159). */
     onReport: (report: PositionReport) => void;
     /** The following video shows (it reached position 0), or not any more. */
     onVideoShown: (shown: boolean) => void;
@@ -250,6 +258,8 @@ interface Session {
   controls: SongControls | null;
   /** Where Skip intro lands (`null`: no Intro left to skip). */
   introEnd: number | null;
+  /** The Song's Breaks between the Notes the Line-up sings. */
+  breaks: SongBreak[];
   /** The Party paused the Song before it could play. */
   pendingPause: boolean;
   startedAtMs: number;
@@ -350,6 +360,7 @@ export function createStageSong(options: StageSongOptions): StageSong {
           rate,
           lengthSeconds: plan.endSeconds ?? detail.lengthSeconds,
           introEndSeconds: s.introEnd,
+          breaks: s.breaks,
         });
       },
       onVideoShown: (videoShown) => {
@@ -522,6 +533,7 @@ export function createStageSong(options: StageSongOptions): StageSong {
       playback: null,
       controls: null,
       introEnd: null,
+      breaks: [],
       pendingPause: party?.playing?.paused ?? false,
       startedAtMs: now(),
       stopped: false,
@@ -560,6 +572,13 @@ export function createStageSong(options: StageSongOptions): StageSong {
       const skipped = intro !== null && skipIntros();
       const plan = skipped ? { ...fromStart, startSeconds: intro } : fromStart;
       s.introEnd = skipped ? null : intro;
+      // The Breaks, where Skip break is offered while the Song plays.
+      s.breaks = songBreaks({
+        song: detail.song,
+        voices: setup.players.map((player) => player.voice),
+        startSeconds: plan.startSeconds,
+        endSeconds: plan.endSeconds,
+      });
       const clock = createSongClock({ media: plan.clock, now: stageNow });
       // Each Player's scoring inputs, taken once for the whole Song.
       const scoring = createLiveScoring({
@@ -657,6 +676,7 @@ export function createStageSong(options: StageSongOptions): StageSong {
         playFailed: false,
         ended: null,
         introEndSeconds: s.introEnd,
+        breaks: s.breaks,
         videoShown: plan.element === "video",
       });
       begin(s);
@@ -707,6 +727,9 @@ export function createStageSong(options: StageSongOptions): StageSong {
       case "skipIntro":
         skipIntro(s);
         return;
+      case "skipBreak":
+        skipBreak(s);
+        return;
       case "pause":
       case "resume":
       case "restart":
@@ -736,6 +759,19 @@ export function createStageSong(options: StageSongOptions): StageSong {
     }
     if (s.clock.songTime() >= s.introEnd) return;
     s.playback.seek(s.introEnd);
+  }
+
+  /** Skip break: over the Break the Song is in, while it plays inside it. */
+  function skipBreak(s: Session) {
+    if (s.stopped || s.ended !== null) return;
+    if (!s.playback || !s.clock || s.controls?.state.phase !== "playing") {
+      return;
+    }
+    const now = s.clock.songTime();
+    const inside = s.breaks.find(
+      (b) => b.startSeconds <= now && now < b.endSeconds,
+    );
+    if (inside) s.playback.seek(inside.endSeconds);
   }
 
   /** A dropped Stage, or a Party that no longer plays this Song, stops it. */

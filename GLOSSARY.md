@@ -150,6 +150,10 @@ _Avoid_: Playback position, media time, timestamp
 The start of a Song before the first Note its Line-up sings, when it lasts at least 10 seconds from `#START`. Skip intro jumps over it to 3 seconds before that Note; nothing is sung there, so the Score is untouched.
 _Avoid_: Lead-in, prelude, skip (Skip ends the whole Song)
 
+**Break**:
+A stretch between two Notes its Line-up sings where nothing is sung for at least 10 seconds, such as an instrumental part. Skip break is offered from 2 seconds after the Note before it ends (once that Note is scored) and jumps to 3 seconds before the next Note; nothing is sung there, so the Score is untouched.
+_Avoid_: Gap (`#GAP` is the first Beat's time), pause (Pause freezes the Song), interlude
+
 **Queue**:
 The ordered list of Requests waiting to be sung on the Stage.
 _Avoid_: Playlist, setlist

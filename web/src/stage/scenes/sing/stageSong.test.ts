@@ -324,6 +324,7 @@ describe("the Stage plays the head's Request", () => {
         rate: 1,
         lengthSeconds: 30,
         introEndSeconds: null,
+        breaks: [],
       },
       {
         type: "reportSongPosition",
@@ -332,6 +333,7 @@ describe("the Stage plays the head's Request", () => {
         rate: 0,
         lengthSeconds: 30,
         introEndSeconds: null,
+        breaks: [],
       },
     ]);
     // Frames between reports send nothing: no position stream.
@@ -974,6 +976,65 @@ describe("Skip intro", () => {
     await t.start();
     const view = t.song.view();
     expect(view.kind === "singing" && view.plan.startSeconds).toBe(0);
+  });
+});
+
+describe("Skip break", () => {
+  /**
+   * The test Song with a Note at Beat 100 (26 s) after 21 s of nothing sung:
+   * a Break offered from 7 s, landing at 23 s.
+   */
+  const withBreak = () => {
+    const detail = testDetail();
+    detail.song.voices[0]?.lines.push({
+      notes: [
+        {
+          kind: "normal",
+          start: 100,
+          length: 4,
+          pitch: 0,
+          text: "la ",
+          line: 9,
+        },
+      ],
+      end: null,
+    });
+    return Promise.resolve(detail);
+  };
+
+  it("reports the Song's Breaks with every position report", async () => {
+    const t = setup({ loadSong: withBreak });
+    await t.start();
+    const view = t.song.view();
+    expect(view.kind === "singing" && view.breaks).toEqual([
+      { startSeconds: 7, endSeconds: 23 },
+    ]);
+    t.report({ positionSeconds: 0, rate: 1 });
+    expect(t.sent.at(-1)).toMatchObject({
+      type: "reportSongPosition",
+      breaks: [{ startSeconds: 7, endSeconds: 23 }],
+    });
+  });
+
+  it("seeks to just before the next Note while the Song plays in a Break", async () => {
+    const t = setup({ loadSong: withBreak });
+    await t.start();
+    // The fake playback never moves the Song clock: put it in the Break.
+    t.playbackArgs()?.clock.seek(12);
+    t.control("skipBreak");
+    expect(t.log).toEqual(["start", "seek 23"]);
+  });
+
+  it("does nothing outside a Break, or while paused or counting down", async () => {
+    const t = setup({ loadSong: withBreak });
+    await t.start();
+    t.control("skipBreak");
+    t.playbackArgs()?.clock.seek(12);
+    t.control("pause");
+    t.control("skipBreak");
+    t.control("resume");
+    t.control("skipBreak");
+    expect(t.log).toEqual(["start", "pause"]);
   });
 });
 

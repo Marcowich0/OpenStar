@@ -4,8 +4,8 @@
 // pause menu and the 3-2-1 countdown over the frozen frame (#217), and sends
 // Space or Esc as Pause, and the menu's choices, through the server like any
 // Remote. The menu shows whenever the Song is paused, whoever paused it; on
-// the menu Esc resumes. While the Song plays its Intro, the Skip intro button
-// shows in the top band, and Enter skips it too. The results are
+// the menu Esc resumes. While the Song plays its Intro or a Break, the Skip
+// intro or Skip break button shows in the top band, and Enter skips it too. The results are
 // #175/#182's. Each Player's running Score goes straight into their lane
 // header (#165). The pause menu's Fix the timing opens the Song's Timing
 // editor (`adminEntry.ts`).
@@ -16,12 +16,12 @@ import { useOpenAdmin } from "../../../adminEntry";
 import { t } from "../../../i18n/t";
 import type { LiveState } from "../../../live/liveState";
 import { useLive } from "../../../live/useLive";
-import { offersSkipIntro } from "../../../playback/introSkip";
+import { skipOffer } from "../../../playback/breakSkip";
 import { Button } from "../../../ui/Button";
 import { useStageFrame, useStageKeys } from "../../frame/stageFrameContext";
 import { ResumeCountdown } from "../../playback/ResumeCountdown";
 import { PauseMenu, type PauseMenuControl } from "./PauseMenu";
-import { SkipIntro } from "./SkipIntro";
+import { SkipAhead } from "./SkipAhead";
 import { SingBackdrop } from "../../sing/SingBackdrop";
 import { SingScreen } from "../../sing/SingScreen";
 import { useStageAvOffset } from "../../output/useStageAvOffset";
@@ -32,7 +32,7 @@ import { useStageSong, useStageSongView } from "./useStageSong";
 
 const selectPlaying = (live: LiveState) => live.stage?.party?.playing ?? null;
 
-/** Within this long, a second Skip intro press is the same press. */
+/** Within this long, a second Skip intro or Skip break press is the same press. */
 const SKIP_ONCE_MS = 1000;
 
 export function SingScene() {
@@ -54,18 +54,22 @@ export function SingScene() {
     });
     return true;
   };
-  // Skip intro, from the button or Enter, while it is offered. A press that
-  // reaches both (Enter on the focused button) is sent once.
+  // Skip intro or Skip break, from the button or Enter, while one is
+  // offered. A press that reaches both (Enter on the focused button) is sent
+  // once.
   const skipSentAt = useRef(Number.NEGATIVE_INFINITY);
-  // Each sent Skip intro: the button leaves at once, not at the next tick.
+  // Each sent skip: the button leaves at once, not at the next tick.
   const [skips, setSkips] = useState(0);
-  const skipIntro = () => {
+  const skipAhead = () => {
     if (!playing || playing.paused || view.kind !== "singing") return false;
     if (view.controls.phase !== "playing" || view.ended !== null) return false;
     if (view.playFailed) return false;
-    if (!offersSkipIntro(view.introEndSeconds, view.clock.songTime())) {
-      return false;
-    }
+    const offer = skipOffer(
+      view.introEndSeconds,
+      view.breaks,
+      view.clock.songTime(),
+    );
+    if (!offer) return false;
     const now = performance.now();
     if (now - skipSentAt.current < SKIP_ONCE_MS) return true;
     skipSentAt.current = now;
@@ -73,11 +77,11 @@ export function SingScene() {
     store.send({
       type: "controlSong",
       requestId: playing.requestId,
-      control: "skipIntro",
+      control: offer.kind === "intro" ? "skipIntro" : "skipBreak",
     });
     return true;
   };
-  useStageKeys({ " ": toggle, Escape: toggle, Enter: skipIntro });
+  useStageKeys({ " ": toggle, Escape: toggle, Enter: skipAhead });
 
   const control = (choice: PauseMenuControl) => {
     if (!playing) return;
@@ -107,8 +111,8 @@ export function SingScene() {
       onControl={control}
       {...(fixTiming ? { onFixTiming: fixTiming } : {})}
       skips={skips}
-      onSkipIntro={() => {
-        skipIntro();
+      onSkipAhead={() => {
+        skipAhead();
       }}
     />
   );
@@ -141,16 +145,16 @@ function Singing({
   onControl,
   onFixTiming,
   skips,
-  onSkipIntro,
+  onSkipAhead,
 }: {
   view: Extract<StageSongView, { kind: "singing" }>;
   song: StageSong;
   onControl: (control: PauseMenuControl) => void;
   /** The pause menu's Fix the timing. */
   onFixTiming?: () => void;
-  /** How many Skip intros were sent: each one sends the button away. */
+  /** How many skips were sent: each one sends the button away. */
   skips: number;
-  onSkipIntro: () => void;
+  onSkipAhead: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   // This Stage browser's A/V offset at its current output: the lanes, Notes,
@@ -216,8 +220,9 @@ function Singing({
             <track kind="captions" />
           </audio>
         )}
-        <SkipIntro
+        <SkipAhead
           introEndSeconds={view.introEndSeconds}
+          breaks={view.breaks}
           clock={view.clock}
           playing={
             view.controls.phase === "playing" &&
@@ -225,7 +230,7 @@ function Singing({
             !view.playFailed
           }
           skips={skips}
-          onSkip={onSkipIntro}
+          onSkip={onSkipAhead}
         />
         <ResumeCountdown state={view.controls} />
         {view.controls.phase === "paused" && view.ended === null && (

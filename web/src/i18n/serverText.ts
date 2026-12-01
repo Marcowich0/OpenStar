@@ -87,6 +87,7 @@ export const userMessageText = byCode<UserMessage>({
   noStage: () => t("userMessage.noStage"),
   noSongPlaying: () => t("userMessage.noSongPlaying"),
   noIntroToSkip: () => t("userMessage.noIntroToSkip"),
+  noBreakToSkip: () => t("userMessage.noBreakToSkip"),
   requestPlaying: () => t("userMessage.requestPlaying"),
   difficultyLocked: () => t("userMessage.difficultyLocked"),
   noResults: () => t("userMessage.noResults"),
@@ -205,6 +206,8 @@ export const partyEventText = byCode<PartyEvent>({
     t("partyEvent.songRestarted", { song: params.title }),
   introSkipped: ({ params }) =>
     t("partyEvent.introSkipped", { song: params.title }),
+  breakSkipped: ({ params }) =>
+    t("partyEvent.breakSkipped", { song: params.title }),
   songEnded: ({ params }) => t("partyEvent.songEnded", { song: params.title }),
   songSkipped: ({ params }) =>
     t("partyEvent.songSkipped", { song: params.title }),

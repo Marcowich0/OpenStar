@@ -27,7 +27,7 @@ pub use party::{
     Actor, ChangeEvent, Identity, JoinAs, JoinCode, JoinedPhone, LineUp, LineUpEdit, LineUpWarning,
     MemberEdit, NewGuest, PartyEvent, PartyId, PartyMember, PartyMemberId, PartySnapshot, PhoneId,
     PlayingSong, QueueMove, Request, RequestChange, RequestId, RequestKind, SEATS, Seat, SeatVoice,
-    SeatWho, SongControl, SongEnd, SongProgress, SongResults,
+    SeatWho, SongBreak, SongControl, SongEnd, SongProgress, SongResults,
 };
 pub use pitch::{BridgeLocalMic, MicId, PitchReading};
 pub use scoring::BeatValue;
@@ -403,7 +403,7 @@ pub enum ClientMessage {
     SetStageOptions {
         options: stage_options::StageOptionsChange,
     },
-    /// Start, Pause, Resume, Restart, End, Skip or Skip intro for the head's
+    /// Start, Pause, Resume, Restart, End, Skip, Skip intro or Skip break for the head's
     /// Song, `request_id` (a Remote command). Accepted ones are passed to
     /// the Stage. Start is refused with [`UserMessage::LineUpNotWaiting`]
     /// when that Request's Line-up is not waiting,
@@ -412,7 +412,9 @@ pub enum ClientMessage {
     /// [`UserMessage::NoSongPlaying`] when that Request's Song is not
     /// playing. Skip intro is also refused with
     /// [`UserMessage::NoIntroToSkip`] while the Song is paused, or when the
-    /// Stage's latest report puts it past its Intro (or it has none). Pause
+    /// Stage's latest report puts it past its Intro (or it has none), and
+    /// Skip break with [`UserMessage::NoBreakToSkip`] while the Song is
+    /// paused or the latest report puts it outside every Break. Pause
     /// on a paused Song and Resume on a running one change nothing.
     ControlSong {
         request_id: RequestId,
@@ -429,13 +431,16 @@ pub enum ClientMessage {
     /// [`UserMessage::NotTheStage`] from anyone but the active Stage, with
     /// [`UserMessage::NoSongPlaying`] when Request `request_id` is not
     /// playing, and with [`UserMessage::InvalidMessage`] for a position,
-    /// rate, length or Intro end that is negative or not finite.
+    /// rate, length, Intro end or Break time that is negative or not
+    /// finite, or a Break that does not end after it starts.
     ReportSongPosition {
         request_id: RequestId,
         position_seconds: f64,
         rate: f64,
         length_seconds: Option<f64>,
         intro_end_seconds: Option<f64>,
+        #[serde(default)]
+        breaks: Vec<SongBreak>,
     },
     /// The active Stage reports, at the end of a Line, the running total of
     /// seat `seat` (its index in the Line-up fixed at Start) of the playing
@@ -854,6 +859,8 @@ pub enum UserMessage {
     NoSongPlaying,
     /// Skip intro, but the Song is paused, past its Intro, or has none.
     NoIntroToSkip,
+    /// Skip break, but the Song is paused or not in a Break.
+    NoBreakToSkip,
     /// The Request's Song is playing, so it cannot be removed: Skip or End
     /// does that.
     RequestPlaying,

@@ -1197,6 +1197,7 @@ impl LiveState {
                 rate,
                 length_seconds,
                 intro_end_seconds,
+                breaks,
             }) => {
                 let reported = self.report_song_position(
                     id,
@@ -1207,6 +1208,7 @@ impl LiveState {
                         rate,
                         length_seconds,
                         intro_end_seconds,
+                        breaks,
                         age_ms: 0,
                     },
                 );
@@ -2534,7 +2536,7 @@ impl LiveState {
         Ok(())
     }
 
-    /// Start, Pause, Resume, Restart, End, Skip or Skip intro for Request
+    /// Start, Pause, Resume, Restart, End, Skip, Skip intro or Skip break for Request
     /// `request_id`'s Song, from connection `id` (a Remote command) at
     /// `now_ms`. Everyone hears the change, then the Stage is told to act on
     /// it.
@@ -2584,6 +2586,12 @@ impl LiveState {
                     return Err(UserMessage::NoIntroToSkip);
                 }
                 PartyEvent::IntroSkipped(change)
+            }
+            SongControl::SkipBreak => {
+                if playing.paused || !self.in_break(now_ms) {
+                    return Err(UserMessage::NoBreakToSkip);
+                }
+                PartyEvent::BreakSkipped(change)
             }
             SongControl::End => PartyEvent::SongEnded(change),
             SongControl::Skip => {
@@ -2904,6 +2912,11 @@ impl LiveState {
             || !valid(progress.rate)
             || !progress.length_seconds.is_none_or(valid)
             || !progress.intro_end_seconds.is_none_or(valid)
+            || !progress.breaks.iter().all(|song_break| {
+                valid(song_break.start_seconds)
+                    && valid(song_break.end_seconds)
+                    && song_break.start_seconds < song_break.end_seconds
+            })
         {
             return Err(UserMessage::InvalidMessage);
         }
@@ -3012,15 +3025,36 @@ impl LiveState {
     /// Whether the playing Song is in its Intro at `now_ms`, as the Stage's
     /// latest report has it: running, and before where Skip intro lands.
     fn in_intro(&self, now_ms: i64) -> bool {
-        let Some(progress) = self.current_progress(now_ms) else {
+        let Some((progress, position)) = self.running_position(now_ms) else {
             return false;
         };
-        let Some(intro_end) = progress.intro_end_seconds else {
+        progress
+            .intro_end_seconds
+            .is_some_and(|intro_end| position < intro_end)
+    }
+
+    /// Whether the playing Song is in one of its Breaks at `now_ms`, as the
+    /// Stage's latest report has it: running, and from where Skip break is
+    /// offered up to where it lands.
+    fn in_break(&self, now_ms: i64) -> bool {
+        let Some((progress, position)) = self.running_position(now_ms) else {
             return false;
         };
+        progress.breaks.iter().any(|song_break| {
+            song_break.start_seconds <= position && position < song_break.end_seconds
+        })
+    }
+
+    /// The Stage's latest report and the Song time it puts the playing Song
+    /// at, at `now_ms`; `None` without a report or while it is not running.
+    fn running_position(&self, now_ms: i64) -> Option<(SongProgress, f64)> {
+        let progress = self.current_progress(now_ms)?;
+        if progress.rate <= 0.0 {
+            return None;
+        }
         let elapsed_seconds = f64::from(progress.age_ms) / 1000.0;
-        progress.rate > 0.0
-            && progress.position_seconds + elapsed_seconds * progress.rate < intro_end
+        let position = progress.position_seconds + elapsed_seconds * progress.rate;
+        Some((progress, position))
     }
 
     /// Tells the active Stage to act on the head's Song.

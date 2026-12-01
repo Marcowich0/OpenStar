@@ -9,8 +9,8 @@ use openstar::clock::ManualClock;
 use openstar_protocol::library::{SongId, SongList};
 use openstar_protocol::profile::{Avatar, AvatarKey, PaletteKey};
 use openstar_protocol::{
-    ClientMessage, JoinAs, NewGuest, PartySnapshot, PhoneId, RequestId, ServerMessage, SongControl,
-    SongProgress, UserMessage,
+    ClientMessage, JoinAs, NewGuest, PartySnapshot, PhoneId, RequestId, ServerMessage, SongBreak,
+    SongControl, SongProgress, UserMessage,
 };
 use openstar_test_harness::{TestApp, WsClient};
 
@@ -69,6 +69,7 @@ fn report(request_id: RequestId, position_seconds: f64, rate: f64) -> ClientMess
         rate,
         length_seconds: Some(180.0),
         intro_end_seconds: None,
+        breaks: Vec::new(),
     }
 }
 
@@ -85,6 +86,29 @@ fn intro_report(
         rate,
         length_seconds: Some(180.0),
         intro_end_seconds: Some(intro_end_seconds),
+        breaks: Vec::new(),
+    }
+}
+
+/// A report of a Song with one Break, offered from `start_seconds` and
+/// landing at `end_seconds`.
+fn break_report(
+    request_id: RequestId,
+    position_seconds: f64,
+    rate: f64,
+    start_seconds: f64,
+    end_seconds: f64,
+) -> ClientMessage {
+    ClientMessage::ReportSongPosition {
+        request_id,
+        position_seconds,
+        rate,
+        length_seconds: Some(180.0),
+        intro_end_seconds: None,
+        breaks: vec![SongBreak {
+            start_seconds,
+            end_seconds,
+        }],
     }
 }
 
@@ -95,6 +119,7 @@ fn expected(request_id: RequestId, position_seconds: f64, rate: f64, age_ms: u32
         rate,
         length_seconds: Some(180.0),
         intro_end_seconds: None,
+        breaks: Vec::new(),
         age_ms,
     }
 }
@@ -293,8 +318,13 @@ async fn only_the_active_stage_reports_and_only_for_the_playing_song() {
             rate: 1.0,
             length_seconds: Some(-5.0),
             intro_end_seconds: None,
+            breaks: Vec::new(),
         },
         intro_report(request, 1.0, 1.0, -2.0),
+        break_report(request, 1.0, 1.0, -2.0, 10.0),
+        break_report(request, 1.0, 1.0, 40.0, f64::NAN),
+        // A Break must end after it starts.
+        break_report(request, 1.0, 1.0, 40.0, 40.0),
     ] {
         assert_eq!(refused(&mut stage, bad).await, UserMessage::InvalidMessage);
     }
@@ -368,6 +398,82 @@ async fn skip_intro_is_passed_on_only_while_the_latest_report_has_the_song_in_it
     assert_eq!(
         refused(&mut phone, skip.clone()).await,
         UserMessage::NoIntroToSkip
+    );
+    hears_nothing(&mut stage).await;
+}
+
+#[tokio::test]
+async fn skip_break_is_passed_on_only_while_the_latest_report_has_the_song_in_a_break() {
+    let Playing {
+        app: _app,
+        clock,
+        mut stage,
+        mut phone,
+        request,
+    } = playing().await;
+    let skip = ClientMessage::ControlSong {
+        request_id: request,
+        control: SongControl::SkipBreak,
+    };
+    async fn reported(stage: &mut WsClient, phone: &mut WsClient, message: ClientMessage) {
+        stage.send(&message).await;
+        progress(phone).await;
+        progress(stage).await;
+    }
+
+    // No report yet, and a Song without Breaks: nothing to skip.
+    assert_eq!(
+        refused(&mut phone, skip.clone()).await,
+        UserMessage::NoBreakToSkip
+    );
+    reported(&mut stage, &mut phone, report(request, 0.0, 1.0)).await;
+    assert_eq!(
+        refused(&mut phone, skip.clone()).await,
+        UserMessage::NoBreakToSkip
+    );
+
+    // A Break offered from 60 s, landing at 80 s: not yet at 50 s.
+    reported(
+        &mut stage,
+        &mut phone,
+        break_report(request, 50.0, 1.0, 60.0, 80.0),
+    )
+    .await;
+    assert_eq!(
+        refused(&mut phone, skip.clone()).await,
+        UserMessage::NoBreakToSkip
+    );
+
+    // In it 15 s later: everyone hears it, then the Stage is told to act.
+    clock.advance(Duration::from_secs(15));
+    phone.send(&skip).await;
+    party_changed(&mut phone).await;
+    party_changed(&mut stage).await;
+    assert!(matches!(
+        recv(&mut stage).await,
+        ServerMessage::ControlSong {
+            control: SongControl::SkipBreak,
+            ..
+        }
+    ));
+
+    // By the report's own reckoning the Break is over at 80 s.
+    clock.advance(Duration::from_secs(15));
+    assert_eq!(
+        refused(&mut phone, skip.clone()).await,
+        UserMessage::NoBreakToSkip
+    );
+
+    // Not while it is paused, even inside the Break.
+    reported(
+        &mut stage,
+        &mut phone,
+        break_report(request, 70.0, 0.0, 60.0, 80.0),
+    )
+    .await;
+    assert_eq!(
+        refused(&mut phone, skip.clone()).await,
+        UserMessage::NoBreakToSkip
     );
     hears_nothing(&mut stage).await;
 }

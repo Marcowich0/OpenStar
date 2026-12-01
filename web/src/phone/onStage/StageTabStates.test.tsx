@@ -140,6 +140,7 @@ describe("the Stage tab while a Song plays", () => {
         rate: 0,
         lengthSeconds: 200,
         introEndSeconds: null,
+        breaks: [],
         ageMs: 4000,
       },
     });
@@ -167,6 +168,7 @@ describe("the Stage tab while a Song plays", () => {
         rate: 1,
         lengthSeconds: 200,
         introEndSeconds: null,
+        breaks: [],
         ageMs: 2000,
       },
     });
@@ -192,6 +194,7 @@ describe("the Stage tab while a Song plays", () => {
           rate,
           lengthSeconds: 200,
           introEndSeconds,
+          breaks: [],
           ageMs: 0,
         },
       });
@@ -217,6 +220,45 @@ describe("the Stage tab while a Song plays", () => {
       vi.advanceTimersByTime(22_000);
     });
     expect(screen.queryByRole("button", { name: "Skip intro" })).toBeNull();
+  });
+
+  it("offers Skip break while the Song is in a Break, until shortly before it lands", async () => {
+    vi.useFakeTimers({
+      toFake: ["setInterval", "clearInterval", "performance"],
+    });
+    const { sent, server } = renderTab(playing());
+    await screen.findByTestId("playing-card");
+    // A Break offered from 0:40, landing at 1:00; the Song is at 0:30.
+    server({
+      type: "songProgress",
+      progress: {
+        requestId: 1,
+        positionSeconds: 30,
+        rate: 1,
+        lengthSeconds: 200,
+        introEndSeconds: null,
+        breaks: [{ startSeconds: 40, endSeconds: 60 }],
+        ageMs: 0,
+      },
+    });
+    expect(screen.queryByRole("button", { name: "Skip break" })).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(12_000);
+    });
+    // At 0:42 the next Note is 21 seconds away.
+    expect(screen.getByText("Singing in 0:21")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Skip break" }));
+    expect(sent.at(-1)).toEqual({
+      type: "controlSong",
+      requestId: 1,
+      control: "skipBreak",
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(17_500);
+    });
+    expect(screen.queryByRole("button", { name: "Skip break" })).toBeNull();
   });
 });
 

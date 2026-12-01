@@ -1,9 +1,9 @@
 // The Stage tab's card while a Song plays or is paused (v1 spec #49, "Stage
 // tab"): the cover, title and Players, the progress, Pause/Resume as a plain
-// tap, Skip intro as a plain tap while the Song plays its Intro, and Restart,
-// Skip and End as hold buttons. The progress, and whether the Intro still
-// plays, are extrapolated from the Stage's position reports (#159); the
-// Phone is never told Song time.
+// tap, Skip intro or Skip break as a plain tap while the Song plays its Intro
+// or a Break, and Restart, Skip and End as hold buttons. The progress, and
+// whether the Song is in its Intro or a Break, are extrapolated from the
+// Stage's position reports (#159); the Phone is never told Song time.
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -15,7 +15,8 @@ import type { IconName } from "../../icons/icons";
 import type { LiveState } from "../../live/liveState";
 import type { LiveStore } from "../../live/liveStore";
 import { progressAt, type ProgressAnchor } from "../../live/songProgress";
-import { offersSkipIntro, secondsToSinging } from "../../playback/introSkip";
+import { skipOffer } from "../../playback/breakSkip";
+import { secondsToSinging } from "../../playback/introSkip";
 import { useLive } from "../../live/useLive";
 import { Button } from "../../ui/Button";
 import { Cover } from "../../ui/Cover";
@@ -87,7 +88,7 @@ export function PlayingCard({
         <Icon name={paused ? "play" : "pause"} className="size-7" />
         {t(paused ? "stageTab.resume" : "stageTab.pause")}
       </Button>
-      <SkipIntroButton store={store} requestId={requestId} />
+      <SkipAheadButton store={store} requestId={requestId} />
       <div className="grid grid-cols-3 gap-2">
         {HOLDS.map(({ control, label, icon }) => (
           <HoldButton
@@ -128,24 +129,28 @@ function useTicking(running: boolean): number {
   return now;
 }
 
-/** Whether `anchor` is of Request `requestId`, running with an Intro. */
-function inIntro(
+/**
+ * Whether `anchor` is of Request `requestId`, running with an Intro or
+ * Breaks to skip.
+ */
+function canSkip(
   anchor: ProgressAnchor | null,
   requestId: RequestId,
-): anchor is ProgressAnchor & { introEndSeconds: number } {
+): anchor is ProgressAnchor {
   return (
     anchor !== null &&
     anchor.requestId === requestId &&
     anchor.rate > 0 &&
-    anchor.introEndSeconds !== null
+    (anchor.introEndSeconds !== null || anchor.breaks.length > 0)
   );
 }
 
 /**
- * Skip intro, while the Stage's latest report has the Song running before
- * where it lands, with the time until the singing starts.
+ * Skip intro or Skip break, while the Stage's latest report has the Song
+ * running in its Intro or a Break, with the time until the singing starts
+ * again.
  */
-function SkipIntroButton({
+function SkipAheadButton({
   store,
   requestId,
 }: {
@@ -153,23 +158,24 @@ function SkipIntroButton({
   requestId: RequestId;
 }) {
   const anchor = useLive(selectProgress, store);
-  const intro = inIntro(anchor, requestId);
-  const now = useTicking(intro);
-  if (!inIntro(anchor, requestId)) return null;
+  const now = useTicking(canSkip(anchor, requestId));
+  if (!canSkip(anchor, requestId)) return null;
   const position = progressAt(anchor, now).positionSeconds;
-  if (!offersSkipIntro(anchor.introEndSeconds, position)) return null;
-  const time = songLength(secondsToSinging(anchor.introEndSeconds, position));
+  const offer = skipOffer(anchor.introEndSeconds, anchor.breaks, position);
+  if (!offer) return null;
+  const time = songLength(secondsToSinging(offer.landsAt, position));
+  const intro = offer.kind === "intro";
   return (
-    <div className="flex flex-col gap-1" data-testid="skip-intro">
+    <div className="flex flex-col gap-1" data-testid="skip-ahead">
       <Button
         fill="green"
         className="w-full"
         onPress={() => {
-          controlSong(store, requestId, "skipIntro");
+          controlSong(store, requestId, intro ? "skipIntro" : "skipBreak");
         }}
       >
         <Icon name="fast-forward" className="size-7" />
-        {t("stageTab.skipIntro")}
+        {t(intro ? "stageTab.skipIntro" : "stageTab.skipBreak")}
       </Button>
       <p className="text-center text-sm text-white/70 tabular-nums">
         {t("skipIntro.singingIn", { time })}

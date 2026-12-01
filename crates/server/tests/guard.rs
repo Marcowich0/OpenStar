@@ -465,6 +465,7 @@ fn every_client_message() -> Vec<ClientMessage> {
             rate: 1.0,
             length_seconds: None,
             intro_end_seconds: None,
+            breaks: Vec::new(),
         },
         ClientMessage::ReportLineScore {
             request_id: openstar_protocol::RequestId(1),

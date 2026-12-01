@@ -13,6 +13,7 @@ function report(overrides: Partial<SongProgress> = {}): SongProgress {
     rate: 1,
     lengthSeconds: 180,
     introEndSeconds: null,
+    breaks: [],
     ageMs: 0,
     ...overrides,
   };

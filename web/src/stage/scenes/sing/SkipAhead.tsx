@@ -1,21 +1,23 @@
-// Skip intro on the sing screen, while the Song plays an Intro
-// (`playback/introSkip.ts`): a white button with its key cap at the right of
-// the top band, under the time left, with an ink pill under it counting down
-// to the first Note. It mirrors the title card and pause hint at the left
+// Skip intro and Skip break on the sing screen, while the Song plays an Intro
+// or a Break (`playback/introSkip.ts`, `playback/breakSkip.ts`): a white
+// button with its key cap at the right of the top band, under the time left,
+// with an ink pill under it counting down to the next Note. It mirrors the title card and pause hint at the left
 // (`stage/sing/titleCard.ts`), in the clear video above the lanes, so it
 // never covers a lane or the lyric bar. Pressing it (or Enter, `SingScene.tsx`)
-// sends Skip intro through the server like any Remote.
+// sends Skip intro or Skip break through the server like any Remote.
 //
 // It drops in like a toast and leaves the same way: shortly before the
 // landing spot, when nothing worth skipping is left, while the Song is paused
-// or counting down, and as soon as a Skip intro is sent (back after
-// `SKIP_RETRY_MS` if the Song is somehow still in its Intro).
+// or counting down, and as soon as a skip is sent (back after
+// `SKIP_RETRY_MS` if the Song is somehow still in its Intro or Break).
 
 import { useEffect, useState } from "react";
 
 import type { SongClock } from "../../../clock/songClock";
+import type { SongBreak } from "../../../generated/SongBreak";
 import { t } from "../../../i18n/t";
-import { offersSkipIntro, secondsToSinging } from "../../../playback/introSkip";
+import { skipOffer, type SkipOffer } from "../../../playback/breakSkip";
+import { secondsToSinging } from "../../../playback/introSkip";
 import { songLength } from "../../../phone/songs/SongTags";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
@@ -26,7 +28,7 @@ import { KeyHint } from "../../input/KeyHint";
 const TICK_MS = 250;
 /** As long as `animate-toast-out` runs. */
 export const LEAVE_MS = 350;
-/** A sent Skip intro that did not land shows the button again after this long. */
+/** A sent skip that did not land shows the button again after this long. */
 export const SKIP_RETRY_MS = 2000;
 
 /** The top band's right side, in the reference frame: under the time left. */
@@ -71,7 +73,7 @@ function usePresence(offered: boolean): boolean {
 }
 
 /**
- * Whether a Skip intro was just sent: from when `skips` changes until
+ * Whether a skip was just sent: from when `skips` changes until
  * `SKIP_RETRY_MS` later.
  */
 function useJustSkipped(skips: number): boolean {
@@ -88,8 +90,9 @@ function useJustSkipped(skips: number): boolean {
   return skips !== settled;
 }
 
-export function SkipIntro({
+export function SkipAhead({
   introEndSeconds,
+  breaks = [],
   clock,
   playing,
   skips = 0,
@@ -97,44 +100,55 @@ export function SkipIntro({
 }: {
   /** Where Skip intro lands; `null` without an Intro. */
   introEndSeconds: number | null;
+  /** The Song's Breaks, where Skip break is offered. */
+  breaks?: readonly SongBreak[];
   clock: SongClock;
   /** The Song plays: not paused, counting down or ended. */
   playing: boolean;
-  /** How many Skip intros this Stage sent; each change hides the button. */
+  /** How many skips this Stage sent; each change hides the button. */
   skips?: number;
   onSkip: () => void;
 }) {
-  const running = playing && introEndSeconds !== null;
+  const running = playing && (introEndSeconds !== null || breaks.length > 0);
   const now = useCoarseSongTime(clock, running);
   const skipped = useJustSkipped(skips);
-  const offered = running && !skipped && offersSkipIntro(introEndSeconds, now);
+  const offer =
+    running && !skipped ? skipOffer(introEndSeconds, breaks, now) : null;
+  const offered = offer !== null;
   const present = usePresence(offered);
-  // The countdown keeps its last value while the button leaves.
-  const time =
-    introEndSeconds === null
-      ? null
-      : songLength(secondsToSinging(introEndSeconds, now));
-  const [shownTime, setShownTime] = useState(time);
-  if (offered && time !== shownTime) setShownTime(time);
-  if (!present) return null;
+  // The label and countdown keep their last value while the button leaves.
+  const [shown, setShown] = useState<{
+    kind: SkipOffer["kind"];
+    time: string;
+  } | null>(null);
+  if (offer) {
+    const time = songLength(secondsToSinging(offer.landsAt, now));
+    if (shown?.kind !== offer.kind || shown.time !== time) {
+      setShown({ kind: offer.kind, time });
+    }
+  }
+  if (!present || !shown) return null;
   return (
     <ReferenceBox passThrough>
       <div
-        data-testid="skip-intro"
+        data-testid="skip-ahead"
+        data-kind={shown.kind}
         data-leaving={offered ? undefined : ""}
         className="pointer-events-auto absolute flex animate-toast-in flex-col items-end gap-3.5 data-leaving:pointer-events-none data-leaving:animate-toast-out"
         style={{ top: TOP, right: RIGHT }}
       >
         <Button fill="white" onPress={onSkip}>
           <Icon name="fast-forward" className="size-9" />
-          {t("stage.sing.skipIntro")}
+          {t(
+            shown.kind === "intro"
+              ? "stage.sing.skipIntro"
+              : "stage.sing.skipBreak",
+          )}
           <KeyHint keyName="Enter" />
         </Button>
-        {shownTime !== null && (
-          <p className="rounded-full bg-ink-fill px-5.5 py-1.5 text-2xl font-semibold text-white tabular-nums">
-            {t("skipIntro.singingIn", { time: shownTime })}
-          </p>
-        )}
+        <p className="rounded-full bg-ink-fill px-5.5 py-1.5 text-2xl font-semibold text-white tabular-nums">
+          {t("skipIntro.singingIn", { time: shown.time })}
+        </p>
       </div>
     </ReferenceBox>
   );

@@ -242,6 +242,7 @@ const REFUSAL_CODES = {
   noStage: true,
   noSongPlaying: true,
   noIntroToSkip: true,
+  noBreakToSkip: true,
   requestPlaying: true,
   difficultyLocked: true,
   noResults: true,

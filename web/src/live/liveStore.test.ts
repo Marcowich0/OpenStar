@@ -177,6 +177,7 @@ describe("live store", () => {
         rate: 1,
         lengthSeconds: 90,
         introEndSeconds: null,
+        breaks: [],
         ageMs: 1_000,
       },
     });
@@ -187,6 +188,7 @@ describe("live store", () => {
       rate: 1,
       lengthSeconds: 90,
       introEndSeconds: null,
+      breaks: [],
       atMs: 4_000,
     });
   });

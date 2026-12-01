@@ -240,8 +240,8 @@ pub struct PlayingSong {
 
 /// Where the head's Song stood when the Stage last reported it, as every
 /// Remote is told ([`crate::ServerMessage::SongProgress`]). The Stage
-/// reports only on events (start, pause, resume, Restart, Skip intro and
-/// end), never continuously; a Remote extrapolates progress from the latest report.
+/// reports only on events (start, pause, resume, Restart, Skip intro, Skip
+/// break and end), never continuously; a Remote extrapolates progress from the latest report.
 /// Phones' mics are never told Song time.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -262,9 +262,26 @@ pub struct SongProgress {
     /// skipping (or the Stage skipped it at Start). Skip intro is offered
     /// while the position is before it.
     pub intro_end_seconds: Option<f64>,
+    /// The Song's Breaks, in Song order: Skip break is offered while the
+    /// position is in one. Empty when it has none.
+    pub breaks: Vec<SongBreak>,
     /// How long ago the server received the report, ms: 0 when it is passed
     /// on at once, more for a Remote that connects mid-Song.
     pub age_ms: u32,
+}
+
+/// A Break: a long stretch between two Notes the Line-up sings where
+/// nothing is sung, as Skip break sees it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SongBreak {
+    /// Where Skip break is first offered, seconds: a moment after the Note
+    /// before it ends, once that Note is scored.
+    pub start_seconds: f64,
+    /// Where Skip break lands, seconds: a few seconds before the Note after
+    /// it. Always after `start_seconds`.
+    pub end_seconds: f64,
 }
 
 /// The Song whose results the Stage shows: the Party's 'results' state.
@@ -337,6 +354,12 @@ pub enum SongControl {
     /// [`crate::UserMessage::NoIntroToSkip`] unless the Song is playing
     /// (not paused) before the end of its Intro.
     SkipIntro,
+    /// A plain tap. Jumps over the Break the Song is in, to a few seconds
+    /// before the Note after it (`SongProgress::breaks`); nothing is sung
+    /// there, so the Score is untouched. Refused with
+    /// [`crate::UserMessage::NoBreakToSkip`] unless the Song is playing (not
+    /// paused) inside a Break.
+    SkipBreak,
 }
 
 /// Which Voice of a Song a seat sings: `p1`, or `p2` in a duet.
@@ -725,6 +748,8 @@ pub enum PartyEvent {
     SongRestarted(RequestChange),
     /// Skip intro: the Song jumped to just before its first Note.
     IntroSkipped(RequestChange),
+    /// Skip break: the Song jumped over a Break to just before its next Note.
+    BreakSkipped(RequestChange),
     /// Someone pressed End; the results follow once the Stage shows them.
     SongEnded(RequestChange),
     /// The Song was skipped: its Request left the Queue with no results.

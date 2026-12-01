@@ -304,6 +304,7 @@ describe("Song progress on a Remote", () => {
       rate,
       lengthSeconds: 200,
       introEndSeconds: null,
+      breaks: [],
       ageMs,
     },
   });
@@ -335,6 +336,7 @@ describe("Song progress on a Remote", () => {
       rate: 0,
       lengthSeconds: 200,
       introEndSeconds: null,
+      breaks: [],
       atMs: 6_050,
     });
     state = receive(state, progress(1, 5, 1), 9_100);
