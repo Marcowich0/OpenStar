@@ -10,12 +10,14 @@
 //! accepted change every connection is sent the whole Party plus a change
 //! event; a refused command gets a refusal code back and changes nothing.
 //!
-//! The task is also the Pitch reading relay: a browser's readings and clock
-//! pings go to the active Stage alone, tagged with the [`MicId`] they came
-//! from (a Phone's Mic is its Phone id, so a seat names it), and are dropped
-//! while there is no Stage or the browser presented no Phone id; the Stage's
-//! pongs go back to the connection that last spoke for that Mic. The relay never changes a reading, never scores
-//! and never touches SQLite.
+//! The Pitch reading relay sits beside the task ([`relay`], ADR 0008): a
+//! browser's readings and clock pings go to the active Stage alone, tagged
+//! with the [`MicId`] they came from (a Phone's Mic is its Phone id, so a
+//! seat names it), and are dropped while there is no Stage or the browser
+//! presented no Phone id; the Stage's pongs go back to the connection that
+//! last spoke for that Mic. Connection handlers relay them without waiting
+//! on the task, by the routes the task publishes ([`LiveState::publish_routes`]).
+//! The relay never changes a reading, never scores and never touches SQLite.
 
 mod av_sync;
 mod bridges;
@@ -27,6 +29,7 @@ mod line_up;
 mod local_mic_list;
 mod party;
 mod queue;
+mod relay;
 mod songs;
 mod store;
 
@@ -40,11 +43,10 @@ use openstar_protocol::profile::{Difficulty, NewProfile, Profile, ProfileEdit, P
 use openstar_protocol::stage_options::StageOptionsChange;
 use openstar_protocol::volume::is_valid_volume;
 use openstar_protocol::{
-    Actor, BridgeLocalMic, ChangeEvent, ChangeTopic, ClientMessage, Identity, JoinAs, JoinCode,
-    JoinedPhone, LineUp, LineUpEdit, MemberEdit, MicId, PartyEvent, PartyMember, PartyMemberId,
-    PartySnapshot, PhoneId, PlayingSong, QueueMove, Request, RequestChange, RequestId, RequestKind,
-    SeatVoice, SeatWho, ServerMessage, SongControl, SongEnd, SongProgress, SongResults, StageId,
-    UserMessage,
+    Actor, ChangeEvent, ChangeTopic, ClientMessage, Identity, JoinAs, JoinCode, JoinedPhone,
+    LineUp, LineUpEdit, MemberEdit, MicId, PartyEvent, PartyMember, PartyMemberId, PartySnapshot,
+    PhoneId, PlayingSong, QueueMove, Request, RequestChange, RequestId, RequestKind, SeatVoice,
+    SeatWho, ServerMessage, SongControl, SongEnd, SongProgress, SongResults, StageId, UserMessage,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -58,6 +60,7 @@ use openstar_protocol::scoring::{
     PlayerResult, RoundEnd, RoundOutcome, RoundStored, ScorePlayer, StoredRound,
 };
 use party::Joined;
+use relay::Relay;
 use songs::{LibraryIndex, SongLookup, Songs};
 
 /// The one Stage id in use in v1.
@@ -91,10 +94,13 @@ enum Command {
         reply: oneshot::Sender<Connection>,
     },
     /// A browser sent a message (`Err` when it was not a [`ClientMessage`]).
+    /// `ordered` numbers the connection's messages its readings wait for
+    /// ([`relay`]): the relay is told when the task has finished it.
     Received {
         id: ConnectionId,
         now_ms: i64,
         message: Result<ClientMessage, ()>,
+        ordered: Option<u64>,
     },
     /// A browser's socket closed.
     Disconnect { id: ConnectionId },
@@ -170,15 +176,22 @@ enum Command {
 #[derive(Clone)]
 pub struct LiveHandle {
     commands: mpsc::Sender<Command>,
+    relay: Arc<Relay>,
 }
 
 impl LiveHandle {
     /// Reloads the persisted live state from SQLite, then starts the task.
     pub async fn start(db: Database) -> anyhow::Result<Self> {
         let state = LiveState::load(db).await?;
+        let relay = Arc::clone(&state.relay);
         let (commands, receiver) = mpsc::channel(COMMAND_CAPACITY);
         tokio::spawn(state.run(receiver));
-        Ok(Self { commands })
+        Ok(Self { commands, relay })
+    }
+
+    /// The reading relay, for connection handlers.
+    fn relay(&self) -> &Relay {
+        &self.relay
     }
 
     /// Registers a new connection; `None` once the task has stopped.
@@ -201,12 +214,14 @@ impl LiveHandle {
         id: ConnectionId,
         now_ms: i64,
         message: Result<ClientMessage, ()>,
+        ordered: Option<u64>,
     ) -> bool {
         self.commands
             .send(Command::Received {
                 id,
                 now_ms,
                 message,
+                ordered,
             })
             .await
             .is_ok()
@@ -389,10 +404,9 @@ struct LiveState {
     current_stage: StageId,
     stages: HashMap<StageId, Stage>,
     hub: Hub,
-    /// Phone Mics: each Phone whose connection has sent a Pitch reading or
-    /// a clock ping, with the connection that sent the latest one. Pongs go
-    /// to that connection, and its close is reported to the Stage.
-    mics: HashMap<PhoneId, ConnectionId>,
+    /// The reading relay: told the routes after every change to them. It
+    /// keeps which connection last sent for each Phone's Mic.
+    relay: Arc<Relay>,
     /// The Phone id each connection presented. Kept for the connection's
     /// life, whether or not that Phone is in the Party, so a Phone told it
     /// left can join again on the same connection.
@@ -479,7 +493,7 @@ impl LiveState {
             current_stage: stage_id,
             stages,
             hub: Hub::default(),
-            mics: HashMap::new(),
+            relay: Arc::default(),
             phones: HashMap::new(),
             songs,
             local_mics: Vec::new(),
@@ -677,7 +691,16 @@ impl LiveState {
                     id,
                     now_ms,
                     message,
-                } => self.received(id, now_ms, message).await,
+                    ordered,
+                } => {
+                    self.received(id, now_ms, message).await;
+                    if let Some(seq) = ordered {
+                        // The relay sees what it changed before the
+                        // connection's readings stop waiting for it.
+                        self.publish_routes();
+                        self.relay.finished(id, seq);
+                    }
+                }
                 Command::Disconnect { id } => self.disconnect(id).await,
                 Command::SendAll { message } => self.hub.send_all(&message),
                 Command::CreateProfile { new, now_ms, reply } => {
@@ -715,12 +738,28 @@ impl LiveState {
                     let _ = reply.send(self.finish_round(outcome, now_ms).await);
                 }
                 Command::Shutdown { done } => {
+                    self.relay.clear();
                     drop(self);
                     let _ = done.send(());
                     return;
                 }
             }
+            self.publish_routes();
         }
+    }
+
+    /// Tells the relay who sends as which Mic and which connection is the
+    /// Stage. Called after every command, and at once wherever a change is
+    /// followed by an `await` or a Mic closed, so no reading is relayed by
+    /// routes the task has already changed.
+    fn publish_routes(&self) {
+        let routes = relay::Routes {
+            stage: self.stage().connection,
+            phones: self.phones.clone(),
+            bridge_sockets: self.bridges.sockets.clone(),
+            bridges: self.bridges.routes(),
+        };
+        self.relay.publish(routes);
     }
 
     fn stage(&self) -> &Stage {
@@ -735,15 +774,21 @@ impl LiveState {
     /// connection becomes the active Stage: the one before it is told the
     /// Stage moved, and on a fresh server a Party starts by itself.
     async fn connect(&mut self, role: Role, now_ms: i64) -> Connection {
-        let connection = self.hub.add();
+        let (connection, lane) = self.hub.add();
         let id = connection.id;
+        self.relay.add(id, lane);
         let mut started = None;
         let mut aborted = None;
         if role == Role::Bridge {
             self.bridges.sockets.insert(id);
         }
         if role == Role::Stage {
-            if let Some(previous) = self.stage_mut().connection.replace(id) {
+            let previous = self.stage_mut().connection.replace(id);
+            // Readings go to the new Stage from here on. It is greeted
+            // before it writes them, and the old Stage is told it moved
+            // after the last reading it was sent.
+            self.publish_routes();
+            if let Some(previous) = previous {
                 self.hub.send_to(previous, &ServerMessage::StageMoved);
                 // A takeover aborts the Song the old Stage was playing.
                 aborted = self.abort_song().await;
@@ -796,6 +841,8 @@ impl LiveState {
     async fn disconnect(&mut self, id: ConnectionId) {
         self.hub.remove(id);
         self.phones.remove(&id);
+        // Each Phone Mic it was the one sending for is closed.
+        self.relay.remove(id);
         if self.stage().connection == Some(id) {
             if let Some(change) = self.abort_song().await {
                 self.party_changed(change);
@@ -810,18 +857,6 @@ impl LiveState {
             self.capturing_browser_mics.clear();
             self.silent_local_mics.clear();
             self.local_mics_changed();
-        }
-        let closed: Vec<PhoneId> = self
-            .mics
-            .iter()
-            .filter(|&(_, &connection)| connection == id)
-            .map(|(phone_id, _)| phone_id.clone())
-            .collect();
-        for phone_id in closed {
-            self.mics.remove(&phone_id);
-            self.send_to_stage(&ServerMessage::MicClosed {
-                mic: MicId::Phone { phone_id },
-            });
         }
         self.bridge_closed(id);
     }
@@ -861,23 +896,20 @@ impl LiveState {
                     None => self.reject(id, UserMessage::ServerError),
                 }
             }
-            Ok(ClientMessage::PitchReading { reading, local_mic }) => {
-                if let Some(mic) = self.sending_mic(id, local_mic.as_ref()) {
-                    self.send_to_stage(&ServerMessage::PitchReading { mic, reading });
-                }
-            }
-            Ok(ClientMessage::ClockPing { t0, local_mic }) => {
-                if let Some(mic) = self.sending_mic(id, local_mic.as_ref()) {
-                    self.send_to_stage(&ServerMessage::ClockPing { mic, t0 });
-                }
-            }
-            Ok(ClientMessage::MicPage { visible }) => {
-                if let Some(mic) = self.acting_mic(id) {
-                    self.send_to_stage(&ServerMessage::MicPage { mic, visible });
+            // What a connection sends for a Mic, when it waited behind an
+            // ordered message: relayed like any other ([`relay`]).
+            Ok(
+                message @ (ClientMessage::PitchReading { .. }
+                | ClientMessage::ClockPing { .. }
+                | ClientMessage::MicPage { .. }
+                | ClientMessage::ClockPong { .. }),
+            ) => {
+                if self.relay.relay(id, &message, None) == relay::Offered::NotTheStage {
+                    self.reject(id, UserMessage::NotTheStage);
                 }
             }
             Ok(ClientMessage::MicReportRequest) => {
-                if let Some(mic) = self.acting_mic(id) {
+                if let Some(mic) = self.relay.claim(id) {
                     self.send_to_stage(&ServerMessage::MicReportRequest { mic });
                 }
             }
@@ -888,7 +920,7 @@ impl LiveState {
                 }
                 // A report for a Mic that has gone, or a bridge's, is dropped.
                 if let MicId::Phone { phone_id } = mic
-                    && let Some(&connection) = self.mics.get(&phone_id)
+                    && let Some(connection) = self.relay.claimant(&phone_id)
                 {
                     self.hub
                         .send_to(connection, &ServerMessage::MicReport { report });
@@ -901,32 +933,6 @@ impl LiveState {
             }) => {
                 self.set_phone_mic_threshold(id, stage_output, phone_id, reference_dbfs)
                     .await;
-            }
-            Ok(ClientMessage::ClockPong { mic, t0, ts, epoch }) => {
-                if self.stage().connection != Some(id) {
-                    self.reject(id, UserMessage::NotTheStage);
-                    return;
-                }
-                // A pong for a Mic that has gone is dropped.
-                match mic {
-                    MicId::Phone { phone_id } => {
-                        if let Some(&connection) = self.mics.get(&phone_id) {
-                            self.hub.send_to(
-                                connection,
-                                &ServerMessage::ClockPong {
-                                    t0,
-                                    ts,
-                                    epoch,
-                                    local_mic: None,
-                                },
-                            );
-                        }
-                    }
-                    MicId::Bridge {
-                        bridge_id,
-                        local_mic_id,
-                    } => self.bridge_pong(&bridge_id, &local_mic_id, t0, ts, epoch),
-                }
             }
             Ok(ClientMessage::StoreCalibration {
                 stage_output,
@@ -1526,31 +1532,6 @@ impl LiveState {
             .phones
             .iter()
             .find(|phone| &phone.phone_id == phone_id)
-    }
-
-    /// The Mic a reading or ping from connection `id` is relayed as: one of
-    /// an approved bridge's Local mics on a bridge socket (never a Phone),
-    /// otherwise the Phone's ([`Self::acting_mic`]).
-    fn sending_mic(
-        &mut self,
-        id: ConnectionId,
-        local_mic: Option<&BridgeLocalMic>,
-    ) -> Option<MicId> {
-        if self.bridges.sockets.contains(&id) {
-            self.bridge_mic(id, local_mic)
-        } else {
-            self.acting_mic(id)
-        }
-    }
-
-    /// The Mic connection `id` sends readings and pings as: the Phone id it
-    /// presented in `hello`, now that connection's Mic (a reconnect or a
-    /// second tab of the same Phone takes it over). `None` for a connection
-    /// that presented no Phone id: its readings and pings are dropped.
-    fn acting_mic(&mut self, id: ConnectionId) -> Option<MicId> {
-        let phone_id = self.phones.get(&id)?.clone();
-        self.mics.insert(phone_id.clone(), id);
-        Some(MicId::Phone { phone_id })
     }
 
     /// Every connection whose Phone is in the current Party.
