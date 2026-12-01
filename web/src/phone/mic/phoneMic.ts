@@ -12,6 +12,12 @@
 // context, so the frame mapping starts afresh. `followLineUp` releases it
 // when the Phone leaves the Line-up.
 //
+// Readings and pings go through the Phone's Direct link when one is given
+// (ADR 0010, `pitch/directLink/phoneLink.ts`): a WebRTC data channel to the
+// Stage, offered once the mic is open and closed with it, with the WebSocket
+// as the way whenever the link is not open or stalls. Pongs come back by
+// either way.
+//
 // Failures it recovers from by itself (#129): after the WebSocket comes back
 // (the store reconnects and presents the Phone id again), clock sync starts
 // afresh with fast pings and no reading leaves until a new offset exists; a
@@ -24,6 +30,7 @@ import type { ClientMessage } from "../../generated/ClientMessage";
 import type { StageMicReport } from "../../generated/StageMicReport";
 import { MIC_THRESHOLD } from "../../mics/micSettings";
 import type { ClockPongFields } from "../../pitch/clock/senderSession";
+import type { LinkPath, PhoneLink } from "../../pitch/directLink/phoneLink";
 import {
   startCapture,
   type CaptureInfo,
@@ -139,6 +146,8 @@ export interface PhoneMicDiagnostics {
   wakeLock: boolean;
   /** Whether this page is hidden now. */
   hidden: boolean;
+  /** Which way readings go to the Stage now (`webSocket` without a link). */
+  path: LinkPath;
   /** The Stage's newest answer, and how old it is (ms). */
   stage: StageMicReport | null;
   stageReportAgeMs: number | null;
@@ -185,6 +194,14 @@ export interface PhoneMicOptions {
   onMicReport?: (listener: (report: StageMicReport) => void) => () => void;
   /** The wall clock for `takenAt` (`Date.now()`). */
   wallClock?: () => number;
+  /**
+   * The Direct link readings and pings go through while it is open; without
+   * one they always go over the WebSocket.
+   */
+  link?: Pick<
+    PhoneLink,
+    "start" | "stop" | "sendReading" | "sendPing" | "onPong" | "path"
+  >;
 }
 
 /** How often the readout's readings per second is refreshed. */
@@ -193,7 +210,7 @@ const READOUT_EVERY_MS = 500;
 const STAGE_REPORT_EVERY_MS = 1000;
 
 export function createPhoneMic(options: PhoneMicOptions): PhoneMic {
-  const { store, capture } = options;
+  const { store, capture, link } = options;
   const setTimer =
     options.setTimer ?? ((run: () => void, ms: number) => setTimeout(run, ms));
   const clearTimer =
@@ -292,6 +309,7 @@ export function createPhoneMic(options: PhoneMicOptions): PhoneMic {
     stopReadout();
     pipeline?.stop();
     pipeline = null;
+    link?.stop();
   }
 
   /** Whether the open capture has an offset to the Stage's clock now. */
@@ -316,21 +334,30 @@ export function createPhoneMic(options: PhoneMicOptions): PhoneMic {
       mode: "remote",
       constraints: micConstraints(openedWith),
       deliver: (reading) => {
-        store.send({ type: "pitchReading", reading });
+        if (link) link.sendReading(reading);
+        else store.send({ type: "pitchReading", reading });
         const at = capture.now();
         rate.add(at);
         frames.sent(at);
       },
       sendPing: (t0) => {
-        store.send({ type: "clockPing", t0 });
+        if (link) link.sendPing(t0);
+        else store.send({ type: "clockPing", t0 });
       },
-      onPong: (listener) =>
-        store.onClockPong((pong) => {
+      onPong: (listener) => {
+        const take = (pong: ClockPongFields) => {
           const at = capture.now();
           frames.pong(at, at - pong.t0);
           listener(pong);
           refreshSynced();
-        }),
+        };
+        const fromSocket = store.onClockPong(take);
+        const fromLink = link?.onPong(take);
+        return () => {
+          fromSocket();
+          fromLink?.();
+        };
+      },
       onWorkletReading: (reading, timing) => {
         frames.reading(timing.handledMs, reading, timing.workletWaitMs);
         for (const listener of [...levelListeners]) listener(reading.loudness);
@@ -342,6 +369,9 @@ export function createPhoneMic(options: PhoneMicOptions): PhoneMic {
           return;
         }
         pipeline = started;
+        // The mic is granted now, so the browser shows the link its host
+        // candidates.
+        link?.start();
         update({ state: "on", synced: started.offsetMs() !== null });
         reportBlocked(false);
         refreshReadout();
@@ -437,6 +467,7 @@ export function createPhoneMic(options: PhoneMicOptions): PhoneMic {
         detector: snapshot.detector,
         wakeLock: wakeLock !== null,
         hidden: options.page?.hidden() ?? false,
+        path: link?.path() ?? "webSocket",
         stage: stageReport?.report ?? null,
         stageReportAgeMs: stageReport ? now - stageReport.atMs : null,
       };

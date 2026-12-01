@@ -15,6 +15,7 @@ import type { PartySnapshot } from "./PartySnapshot";
 import type { PhoneId } from "./PhoneId";
 import type { PitchReading } from "./PitchReading";
 import type { RequestId } from "./RequestId";
+import type { RtcSignal } from "./RtcSignal";
 import type { SongControl } from "./SongControl";
 import type { SongId } from "./SongId";
 import type { SongProgress } from "./SongProgress";
@@ -38,7 +39,7 @@ isStage: boolean, } | { "type": "partyChanged", party: PartySnapshot, change: Ch
 /**
  * To a Mic bridge only: the Local mic whose ping this answers.
  */
-localMic?: BridgeLocalMic, } | { "type": "micClosed", mic: MicId, } | { "type": "micPage", mic: MicId, visible: boolean, } | { "type": "micReportRequest", mic: MicId, } | { "type": "micReport", report: StageMicReport, } | { "type": "joinCodeValid", joinCode: JoinCode, } | { "type": "phoneStatus", memberId: PartyMemberId | null, } | { "type": "leftParty" } | { "type": "volume", volume: number, stepped: boolean, 
+localMic?: BridgeLocalMic, } | { "type": "micClosed", mic: MicId, } | { "type": "micPage", mic: MicId, visible: boolean, } | { "type": "micReportRequest", mic: MicId, } | { "type": "micReport", report: StageMicReport, } | { "type": "rtcSignal", mic: MicId, signal: RtcSignal, } | { "type": "rtcStageChanged" } | { "type": "joinCodeValid", joinCode: JoinCode, } | { "type": "phoneStatus", memberId: PartyMemberId | null, } | { "type": "leftParty" } | { "type": "volume", volume: number, stepped: boolean, 
 /**
  * The Stage output the volume belongs to (its output key): a Phone
  * reads its own Mic settings at it. Always sent.

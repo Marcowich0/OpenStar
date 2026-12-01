@@ -102,6 +102,8 @@ export interface DiagnosticsSnapshot {
   };
   wakeLock: boolean;
   hidden: boolean;
+  /** Which way readings go to the Stage (ADR 0010). */
+  path: PhoneMicDiagnostics["path"];
   threshold: {
     effectiveDbfs: number;
     source: MicSettings["thresholdSource"];
@@ -165,6 +167,7 @@ export function diagnosticsSnapshot(
     },
     wakeLock: diagnostics.wakeLock,
     hidden: diagnostics.hidden,
+    path: diagnostics.path,
     threshold: {
       effectiveDbfs: tenth(settings.effectiveThresholdDbfs) ?? 0,
       source: settings.thresholdSource,

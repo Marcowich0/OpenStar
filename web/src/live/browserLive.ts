@@ -1,3 +1,5 @@
+import { browserPeers } from "../pitch/directLink/rtc";
+import { followStore, type StageLinks } from "../pitch/directLink/stageLinks";
 import { createPitchRouter, type PitchRouter } from "../pitch/pitchRouter";
 import { createLiveClient, isStagePage, liveUrl } from "./liveClient";
 import type { LiveState } from "./liveState";
@@ -8,6 +10,7 @@ import { createStageTrust, type StageTrust } from "./stageTrust";
 let browserStore: LiveStore | null = null;
 let browserPitch: PitchRouter | null = null;
 let browserStageTrust: StageTrust | null = null;
+let browserStageLinks: StageLinks | null = null;
 
 /**
  * The browser's Stage trust. On the Stage's page the live client waits for
@@ -47,7 +50,23 @@ export function liveStore(): LiveStore {
     () => ({ type: "hello", phoneId: phoneId(browserStorage()) }),
     stagePitch(),
   );
+  // The Stage page answers the Phones' Direct links (ADR 0010).
+  if (isStagePage(window.location.pathname)) {
+    browserStageLinks = followStore(browserStore, browserPeers(), {
+      now: () => performance.now(),
+      epoch: () => performance.timeOrigin,
+    });
+  }
   return browserStore;
+}
+
+/**
+ * The Stage page's Direct links to the Phones, or `null` on any other page
+ * (and before the live store is made). Which way each Phone's readings
+ * came, by count, is `liveStore().readingGate.counts(mic)`.
+ */
+export function stageDirectLinks(): StageLinks | null {
+  return browserStageLinks;
 }
 
 /** The browser's local storage; reading it can throw when it is blocked. */

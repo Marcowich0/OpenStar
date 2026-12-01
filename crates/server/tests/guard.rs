@@ -303,6 +303,15 @@ fn every_client_message() -> Vec<ClientMessage> {
             epoch: 0.0,
         },
         ClientMessage::MicPage { visible: false },
+        ClientMessage::RtcSignal {
+            signal: openstar_protocol::RtcSignal::Close { link: 1 },
+        },
+        ClientMessage::StageRtcSignal {
+            mic: MicId::Phone {
+                phone_id: PhoneId("phone".into()),
+            },
+            signal: openstar_protocol::RtcSignal::Close { link: 1 },
+        },
         ClientMessage::MicReportRequest,
         ClientMessage::MicReport {
             mic: MicId::Phone {
@@ -1214,6 +1223,8 @@ const V1_ACTIONS: &[Action] = {
                 Ws("clockPing"),
                 Ws("clockPong"),
                 Ws("micPage"),
+                Ws("rtcSignal"),
+                Ws("stageRtcSignal"),
                 Ws("micReportRequest"),
                 Ws("micReport"),
                 Ws("reportMicBlocked"),
@@ -1233,6 +1244,10 @@ const V1_ACTIONS: &[Action] = {
                 (
                     "phone_mic_diagnostics.rs",
                     "a_phones_report_request_reaches_the_stage_and_the_answer_only_that_phone",
+                ),
+                (
+                    "direct_link.rs",
+                    "the_stages_answer_goes_to_that_phone_alone",
                 ),
                 (
                     "unlock.rs",

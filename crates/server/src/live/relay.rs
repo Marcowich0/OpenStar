@@ -25,13 +25,23 @@
 //! the task too until the task has finished it ([`Relay::relay`]'s
 //! `ordered`): they queue behind it, as they did before the fast path, and
 //! are neither dropped nor sent ahead of it.
+//!
+//! The steps of a Phone's Direct link (ADR 0010,
+//! `docs/adr/0010-direct-link-for-pitch-readings.md`) are relayed here too,
+//! by the same rules: a Phone's `rtcSignal` goes to the Stage naming the Mic
+//! its connection sends as (and claims it, like a reading), and the Stage's
+//! `stageRtcSignal` goes to the connection that last sent for that Phone's
+//! Mic, like a pong. When the active Stage changes, every connection that
+//! has sent a step is told (`rtcStageChanged`), so no Direct link stays with
+//! a Stage the server no longer relays to, and an offer dropped while there
+//! was no Stage is made again.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use axum::extract::ws::Utf8Bytes;
 use openstar_protocol::bridge::BridgeId;
-use openstar_protocol::{BridgeLocalMic, ClientMessage, MicId, PhoneId, ServerMessage};
+use openstar_protocol::{BridgeLocalMic, ClientMessage, MicId, PhoneId, RtcSignal, ServerMessage};
 use tokio::sync::{Notify, mpsc};
 
 use super::hub::{ConnectionId, encode};
@@ -88,7 +98,8 @@ pub enum Offered {
     /// An earlier message of this connection is still with the task: this
     /// one goes there too, behind it.
     Behind,
-    /// A clock pong from a connection that is not the active Stage.
+    /// A clock pong or a Direct link step for a Phone from a connection
+    /// that is not the active Stage.
     NotTheStage,
 }
 
@@ -109,6 +120,9 @@ struct Table {
     claims: HashMap<PhoneId, ConnectionId>,
     /// The last of each connection's ordered messages the task finished.
     finished: HashMap<ConnectionId, u64>,
+    /// Phone connections that have sent a Direct link step: they hear
+    /// `rtcStageChanged`.
+    signalled: HashSet<ConnectionId>,
 }
 
 /// Whether `message` may change who its connection sends as: it goes
@@ -144,6 +158,8 @@ impl Relay {
                 | ClientMessage::ClockPing { .. }
                 | ClientMessage::MicPage { .. }
                 | ClientMessage::ClockPong { .. }
+                | ClientMessage::RtcSignal { .. }
+                | ClientMessage::StageRtcSignal { .. }
         );
         if !relayed {
             return Offered::NotForTheRelay;
@@ -182,6 +198,25 @@ impl Relay {
                 }
                 table.pong(mic, *t0, *ts, *epoch);
             }
+            ClientMessage::RtcSignal { signal } => {
+                // A Phone's only: never from a bridge socket.
+                if signal.fits()
+                    && !table.routes.bridge_sockets.contains(&id)
+                    && let Some(mic) = table.acting_mic(id)
+                {
+                    table.signalled.insert(id);
+                    table.send_to_stage(&ServerMessage::RtcSignal {
+                        mic,
+                        signal: signal.clone(),
+                    });
+                }
+            }
+            ClientMessage::StageRtcSignal { mic, signal } => {
+                if table.routes.stage != Some(id) {
+                    return Offered::NotTheStage;
+                }
+                table.rtc_signal(mic, signal);
+            }
             _ => unreachable!("checked above"),
         }
         Offered::Relayed
@@ -192,9 +227,20 @@ impl Relay {
         self.table().lanes.insert(id, lane);
     }
 
-    /// The task's routes, in force from now on.
+    /// The task's routes, in force from now on. When the active Stage is
+    /// now another connection or none, or one opened where there was none,
+    /// every connection that has sent a Direct link step hears
+    /// `rtcStageChanged`, behind the readings already relayed.
     pub(super) fn publish(&self, routes: Routes) {
-        self.table().routes = routes;
+        let mut table = self.table();
+        let stage_changed = table.routes.stage != routes.stage;
+        table.routes = routes;
+        if stage_changed {
+            let told: Vec<ConnectionId> = table.signalled.iter().copied().collect();
+            for id in told {
+                table.deliver(id, &ServerMessage::RtcStageChanged);
+            }
+        }
     }
 
     /// The task finished connection `id`'s ordered message number `seq`.
@@ -210,6 +256,7 @@ impl Relay {
         let mut table = self.table();
         table.lanes.remove(&id);
         table.finished.remove(&id);
+        table.signalled.remove(&id);
         let closed: Vec<PhoneId> = table
             .claims
             .iter()
@@ -301,6 +348,27 @@ impl Table {
                     ts,
                     epoch,
                     local_mic,
+                },
+            );
+        }
+    }
+
+    /// The Stage's Direct link step for a Phone's Mic: to the connection that
+    /// last sent for it, naming it. Dropped when it has gone, is a bridge's,
+    /// or is too long.
+    fn rtc_signal(&mut self, mic: &MicId, signal: &RtcSignal) {
+        let MicId::Phone { phone_id } = mic else {
+            return;
+        };
+        if !signal.fits() {
+            return;
+        }
+        if let Some(&id) = self.claims.get(phone_id) {
+            self.deliver(
+                id,
+                &ServerMessage::RtcSignal {
+                    mic: mic.clone(),
+                    signal: signal.clone(),
                 },
             );
         }

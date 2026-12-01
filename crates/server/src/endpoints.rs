@@ -72,6 +72,9 @@ pub fn ws_access(message: &ClientMessage) -> Access {
         | ClientMessage::ClockPing { .. }
         | ClientMessage::ClockPong { .. }
         | ClientMessage::MicPage { .. }
+        // The steps of a Phone's Direct link only carry what readings carry.
+        | ClientMessage::RtcSignal { .. }
+        | ClientMessage::StageRtcSignal { .. }
         // A Phone's mic diagnostics and the Stage's answer only report.
         | ClientMessage::MicReportRequest
         | ClientMessage::MicReport { .. }

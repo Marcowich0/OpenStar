@@ -52,6 +52,7 @@ function measured(): PhoneMicDiagnostics {
     clockOffsetMs: 1234.56,
     detector: { windows: 200, p50Ms: 0.31, p95Ms: 0.72 },
     wakeLock: true,
+    path: "directLink",
     stage: {
       receivedPerSecond: 97,
       arrivalP50Ms: 64,

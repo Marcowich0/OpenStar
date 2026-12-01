@@ -138,7 +138,7 @@ function progressFor(
 /**
  * The server messages that carry live state. The others never reach the
  * reducer: `liveStore.ts` routes them to their listeners (Pitch readings,
- * clock sync, Mic signals, Mic bridge levels, Check A/V sync presses, job
+ * clock sync, Mic signals, Direct link steps, Mic bridge levels, Check A/V sync presses, job
  * updates, change notices, Song controls) or drops them (a Mic bridge's own
  * messages).
  */
@@ -153,6 +153,8 @@ export type LiveStateMessage = Exclude<
       | "clockPong"
       | "micClosed"
       | "micPage"
+      | "rtcSignal"
+      | "rtcStageChanged"
       | "localMicLevels"
       | "stepAvSync"
       | "jobChanged"

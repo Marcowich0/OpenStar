@@ -230,6 +230,7 @@ describe("Pitch reading listeners in the live store", () => {
     expect(heard).toHaveBeenCalledWith(
       { kind: "phone", phoneId: "phone-3" },
       { captureMs: 10, pitch: 60, clarity: 0.9, loudness: -20 },
+      "webSocket",
     );
     expect(receive).not.toHaveBeenCalled();
     stop();

@@ -29,7 +29,7 @@ pub use party::{
     PlayingSong, QueueMove, Request, RequestChange, RequestId, RequestKind, SEATS, Seat, SeatVoice,
     SeatWho, SongBreak, SongControl, SongEnd, SongProgress, SongResults,
 };
-pub use pitch::{BridgeLocalMic, MicId, PitchReading};
+pub use pitch::{BridgeLocalMic, MicId, PitchReading, RtcSignal};
 pub use scoring::BeatValue;
 
 /// Body of `GET /api/server-info`.
@@ -151,6 +151,15 @@ pub enum ClientMessage {
         mic: MicId,
         report: pitch::StageMicReport,
     },
+    /// A step of this Phone's Direct link (ADR 0010), relayed to the current
+    /// Stage as [`ServerMessage::RtcSignal`] naming this Phone's Mic (dropped
+    /// while there is none, from a Mic bridge, or when it is too long).
+    RtcSignal { signal: RtcSignal },
+    /// The Stage's step of a Phone's Direct link, relayed to that Phone alone
+    /// as [`ServerMessage::RtcSignal`] (dropped when the Mic has gone or is
+    /// a bridge's). Refused with [`UserMessage::NotTheStage`] from anyone
+    /// but the active Stage.
+    StageRtcSignal { mic: MicId, signal: RtcSignal },
     /// Stores a Calibration run's successful results at `stage_output`, one
     /// per Mic included; a Mic left out keeps every value it had. Accepted
     /// only from the active Stage; needs no Admin PIN.
@@ -599,6 +608,14 @@ pub enum ServerMessage {
     MicReportRequest { mic: MicId },
     /// The Stage's answer to this Phone's [`ClientMessage::MicReportRequest`].
     MicReport { report: pitch::StageMicReport },
+    /// A step of a Direct link (ADR 0010): to the Stage, a Phone's, naming
+    /// its Mic; to a Phone, the Stage's, naming that Phone's own Mic.
+    RtcSignal { mic: MicId, signal: RtcSignal },
+    /// To every connection that has sent a [`ClientMessage::RtcSignal`]: the
+    /// active Stage is now another connection, or none, or one opened where
+    /// there was none. A Direct link to the one before is closed, and a
+    /// Phone whose mic is on offers a new one.
+    RtcStageChanged,
     /// The answer to a [`ClientMessage::CheckJoinCode`] with the current code.
     JoinCodeValid { join_code: JoinCode },
     /// Sent to a connection after its [`ClientMessage::Hello`] or accepted
