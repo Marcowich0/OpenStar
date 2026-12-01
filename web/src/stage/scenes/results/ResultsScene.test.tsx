@@ -106,7 +106,34 @@ function setup(snapshot: PartySnapshot) {
       isStage: true,
     });
   });
-  return { sent };
+  // The server's answer to `closeResults`: the next Request (if any) is the
+  // head, waiting in its Line-up.
+  const closed = () => {
+    const was = snapshot.queue[0];
+    act(() => {
+      handlers?.onMessage({
+        type: "partyChanged",
+        party: {
+          ...snapshot,
+          results: null,
+          head: was?.requestId ?? null,
+          lineUp: was
+            ? {
+                requestId: was.requestId,
+                duet: false,
+                seats: [],
+                canStart: false,
+                warnings: [],
+              }
+            : null,
+        },
+        change: { actor: { kind: "stage" }, event: { code: "resultsClosed" } },
+      });
+    });
+  };
+  const scene = () =>
+    document.querySelector("[data-stage-frame]")?.getAttribute("data-scene");
+  return { sent, closed, scene };
 }
 
 const bo = playerResult({
@@ -256,6 +283,58 @@ describe("the results scene", () => {
       fireEvent.click(done);
     });
     expect(sent).toContainEqual({ type: "closeResults" });
+  });
+
+  it("goes on to the next Song's Line-up from Next", () => {
+    const { closed, scene } = setup(party(songResults([bo]), [20, 10]));
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Next: Wave" }));
+    });
+    closed();
+    expect(scene()).toBe("lineUp");
+  });
+
+  it("offers ◀ Song browser beside a next Song, which closes the results for the song browser over its Line-up", () => {
+    const { sent, closed, scene } = setup(party(songResults([bo]), [20, 10]));
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: /Song browser/ }));
+    });
+    expect(sent.filter((m) => m.type === "closeResults")).toHaveLength(1);
+    expect(scene()).toBe("results");
+    closed();
+    expect(scene()).toBe("songBrowser");
+    expect(screen.getByTestId("browse-up-next")).toHaveAccessibleName(
+      "Up next: Wave. Back to Line-up",
+    );
+  });
+
+  it("goes to the song browser on Esc, once however often it is pressed", () => {
+    const { sent, closed, scene } = setup(party(songResults([bo]), [20, 10]));
+    const esc = () => {
+      act(() => {
+        fireEvent.keyDown(document.activeElement ?? document.body, {
+          key: "Escape",
+        });
+      });
+    };
+    esc();
+    esc();
+    expect(sent.filter((m) => m.type === "closeResults")).toHaveLength(1);
+    closed();
+    expect(scene()).toBe("songBrowser");
+  });
+
+  it("has no ◀ Song browser with an empty Queue: Done and Esc go there", () => {
+    const { sent, closed, scene } = setup(party(songResults([bo])));
+    expect(screen.queryByRole("button", { name: /Song browser/ })).toBeNull();
+    act(() => {
+      fireEvent.keyDown(document.activeElement ?? document.body, {
+        key: "Escape",
+      });
+    });
+    expect(sent).toContainEqual({ type: "closeResults" });
+    closed();
+    expect(scene()).toBe("songBrowser");
   });
 
   it("offers Fix the timing, which opens the sung Song's Timing editor", () => {

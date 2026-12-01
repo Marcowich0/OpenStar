@@ -191,8 +191,6 @@ export interface SeatCardProps {
   warnings: readonly SeatWarning[];
   /** Pop-in order: the seat's position. */
   order: number;
-  /** The scene's first focus. */
-  isDefault: boolean;
   onWho: () => void;
   onMic: () => void;
   /** Sends an edit of this seat (given its seat number). */
@@ -217,7 +215,6 @@ export function SeatCard({
   micBad,
   warnings,
   order,
-  isDefault,
   onWho,
   onMic,
   onEdit,
@@ -244,7 +241,7 @@ export function SeatCard({
       >
         <Icon name="close" className="size-7" />
       </button>
-      <span className="relative" data-stage-default={isDefault || undefined}>
+      <span className="relative">
         <button
           type="button"
           aria-label={t("stage.lineUp.who", { name })}
@@ -336,21 +333,16 @@ export function SeatCard({
 /** The dashed "Add a singer" spot with a big +. */
 export function AddPlayerCard({
   order,
-  isDefault,
   onPress,
   children,
 }: {
   order: number;
-  isDefault: boolean;
   onPress: () => void;
   /** The Who list, when open. */
   children?: ReactNode;
 }) {
   return (
-    <span
-      className="relative block"
-      data-stage-default={isDefault || undefined}
-    >
+    <span className="relative block">
       <button
         type="button"
         aria-haspopup="menu"
