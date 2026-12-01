@@ -14,9 +14,10 @@ export type DownloadDetails = { usdbId: number,
  */
 artist: string | null, title: string | null, 
 /**
- * The chosen video.
+ * The chosen video; `None` when the Download takes the first video
+ * candidate, chosen when it runs.
  */
-videoUrl: string, 
+videoUrl: string | null, 
 /**
  * The browser that started it.
  */

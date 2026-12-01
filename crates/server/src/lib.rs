@@ -167,10 +167,12 @@ impl Server {
             ytdlp::YtDlp::image_only(&config.appdata_dir, config.tool_path.clone())
         };
         let (give_scanner, scanner_given) = tokio::sync::watch::channel(None);
+        let video_lookups = usdb::videos::VideoLookups::new(ytdlp.clone());
         let usdb_env = jobs::UsdbEnv {
             usdb: usdb.clone(),
             clock: options.clock.clone(),
             ytdlp: ytdlp.clone(),
+            video_lookups: video_lookups.clone(),
             scanner: scanner_given,
         };
         let jobs =
@@ -189,7 +191,7 @@ impl Server {
                 jobs,
                 usdb,
                 usdb_covers: usdb::covers::Covers::new(&config.appdata_dir),
-                video_lookups: usdb::videos::VideoLookups::new(ytdlp.clone()),
+                video_lookups,
                 clock: options.clock,
                 mirror_gate: Arc::default(),
                 admin_pin: pin_wait::AdminPin::new(config.admin_pin.expose()),

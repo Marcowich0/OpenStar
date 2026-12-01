@@ -620,6 +620,21 @@ const V1_ACTIONS: &[Action] = {
             ],
         },
         Action {
+            name: "Changing a Song's video (a Video change)",
+            needs: Unlock(Writes),
+            via: &[Http("POST", "/api/songs/{id}/video")],
+            proofs: &[
+                (
+                    "video_change.rs",
+                    "changing_a_video_needs_an_unlock_but_its_candidates_do_not",
+                ),
+                (
+                    "video_change.rs",
+                    "a_song_with_its_own_audio_gets_a_new_video_file_and_keeps_an_original",
+                ),
+            ],
+        },
+        Action {
             name: "Saving a Timing edit in the desktop Timing editor",
             needs: Unlock(Writes),
             via: &[Http("POST", "/api/songs/{id}/timing")],
@@ -859,12 +874,27 @@ const V1_ACTIONS: &[Action] = {
             )],
         },
         Action {
-            name: "Cancelling a Download",
+            name: "Cancelling a Download or a Video change",
             needs: Nothing,
             via: &[Http("POST", "/api/downloads/{id}/cancel")],
+            proofs: &[
+                (
+                    "usdb_downloads.rs",
+                    "cancelling_needs_no_pin_stops_yt_dlp_and_removes_only_the_temporary_folder",
+                ),
+                (
+                    "video_change.rs",
+                    "a_second_change_is_refused_and_a_cancel_leaves_the_song_as_it_was",
+                ),
+            ],
+        },
+        Action {
+            name: "Seeing the videos a Song in the Library could take instead",
+            needs: Nothing,
+            via: &[Http("GET", "/api/songs/{id}/videos")],
             proofs: &[(
-                "usdb_downloads.rs",
-                "cancelling_needs_no_pin_stops_yt_dlp_and_removes_only_the_temporary_folder",
+                "video_change.rs",
+                "changing_a_video_needs_an_unlock_but_its_candidates_do_not",
             )],
         },
         Action {

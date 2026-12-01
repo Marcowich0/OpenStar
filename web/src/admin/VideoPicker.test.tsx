@@ -151,7 +151,11 @@ function unavailable() {
 async function openPicker() {
   await renderLive((store) => <Downloads store={store} />);
   act(() => {
-    fireEvent.click(screen.getByRole("button", { name: /First Tune/ }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Choose the video for First Tune, then download",
+      }),
+    );
   });
   await settle();
   return screen.getByRole("dialog", {
@@ -366,5 +370,77 @@ describe("starting a Download", () => {
     expect(within(dialog).getByText(/\/songs/)).toBeVisible();
     await pressDownload(dialog);
     expect(calls.count("POST /api/downloads")).toBe(0);
+  });
+});
+
+describe("a tap on a USDB result", () => {
+  it("downloads it from the first video, which the server picks, after the PIN", async () => {
+    const calls = server();
+    await renderLive((store) => <Downloads store={store} />);
+    act(() => {
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Download First Tune with the first video",
+        }),
+      );
+    });
+    await settle();
+    expect(calls.calls).not.toContain("GET /api/usdb/songs/11/videos");
+    expect(pad()).not.toBeNull();
+
+    await enterPin(PIN);
+    expect(downloadsSent.at(-1)).toEqual({
+      usdbId: 11,
+      videoUrl: null,
+      browser: expect.any(String) as string,
+    });
+    expect(screen.getByText("Download started")).toBeVisible();
+  });
+
+  it("says why under the row when the server refuses", async () => {
+    server({
+      unlocked: true,
+      download: () => answer(409, { code: "usdbSongDownloading" }),
+    });
+    await renderLive((store) => <Downloads store={store} />);
+    act(() => {
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Download First Tune with the first video",
+        }),
+      );
+    });
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This song is already downloading",
+    );
+  });
+});
+
+describe("a pasted link", () => {
+  it("is downloaded instead of the listed videos once it is a web link", async () => {
+    server({ unlocked: true });
+    const dialog = await openPicker();
+    const field = within(dialog).getByRole("textbox", {
+      name: "Or paste a video link",
+    });
+
+    act(() => {
+      fireEvent.change(field, { target: { value: "not a link" } });
+    });
+    expect(downloadButton(dialog)).toHaveAttribute("aria-disabled", "true");
+    expect(
+      options(dialog).some((radio) => (radio as HTMLInputElement).checked),
+    ).toBe(false);
+
+    act(() => {
+      fireEvent.change(field, {
+        target: { value: " https://example.com/watch/42 " },
+      });
+    });
+    await pressDownload(dialog);
+    expect(downloadsSent.at(-1)).toMatchObject({
+      videoUrl: "https://example.com/watch/42",
+    });
   });
 });

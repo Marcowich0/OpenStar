@@ -25,7 +25,12 @@ const DOWNLOADS_OVERLAY = "../stage/overlays/DownloadsOverlay.tsx";
 
 /** The Admin area modules the Downloads page brings onto the Stage. */
 const downloadsSources = import.meta.glob<string>(
-  ["./Downloads.tsx", "./DownloadList.tsx", "./VideoPicker.tsx"],
+  [
+    "./Downloads.tsx",
+    "./DownloadList.tsx",
+    "./VideoPicker.tsx",
+    "./useLiveJobs.ts",
+  ],
   { query: "?raw", import: "default", eager: true },
 );
 
@@ -89,7 +94,9 @@ describe("the Stage", () => {
   it("checks every Admin area module the Downloads page imports", () => {
     expect(Object.keys(pageParts).length).toBeGreaterThan(3);
     const checked = new Set(
-      Object.keys(downloadsSources).map((file) => file.slice(2, -4)),
+      Object.keys(downloadsSources).map((file) =>
+        file.slice(2).replace(/\.tsx?$/, ""),
+      ),
     );
     for (const source of Object.values(downloadsSources)) {
       for (const match of source.matchAll(/from\s+["']\.\/([^"']+)["']/g)) {

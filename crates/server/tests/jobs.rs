@@ -139,6 +139,7 @@ async fn progress_and_completion_reach_every_connected_browser() {
             kind: JobKind::Test,
             state: JobState::Done,
             download: None,
+            video_change: None,
         }]
     );
 }
@@ -351,6 +352,7 @@ async fn a_kind_that_does_not_run_again_fails_when_a_restart_interrupts_it() {
                 reason: UserMessage::JobInterrupted
             },
             download: None,
+            video_change: None,
         }]
     );
 }

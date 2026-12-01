@@ -22,6 +22,7 @@ const GUARDED = [
   "POST /api/songs/{id}/auto-fit",
   "POST /api/songs/{id}/timing",
   "POST /api/songs/{id}/restore-original",
+  "POST /api/songs/{id}/video",
   "POST /api/library/trash/{id}/restore",
   "DELETE /api/mic-bridges/{id}",
   "POST /api/downloads",

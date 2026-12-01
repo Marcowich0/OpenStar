@@ -7,16 +7,13 @@
 // the Library, the browser that started it (#197) offers "Add to Queue" for
 // the new Song, also with no PIN.
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button as AriaButton, ProgressBar } from "react-aria-components";
 
 import { api } from "../api/api";
-import { jobsQuery } from "../api/queries";
 import type { DownloadDetails } from "../generated/DownloadDetails";
 import type { DownloadRate } from "../generated/DownloadRate";
 import type { Job } from "../generated/Job";
-import type { JobList } from "../generated/JobList";
 import { userMessageText } from "../i18n/serverText";
 import { t } from "../i18n/t";
 import type { SongId } from "../generated/SongId";
@@ -25,20 +22,12 @@ import { browserStorage, liveStore } from "../live/browserLive";
 import type { LiveStore } from "../live/liveStore";
 import { phoneId } from "../live/phoneId";
 import { request } from "../phone/joinRequests";
+import { useLiveJobs } from "./useLiveJobs";
 
 type Download = Job & { download: DownloadDetails };
 
 function isDownload(job: Job): job is Download {
   return job.kind === "download" && job.download !== undefined;
-}
-
-/** `list` with `job` in its place (or added at the end), oldest first. */
-function upsert(list: JobList | undefined, job: Job): JobList | undefined {
-  if (list === undefined) return list;
-  const jobs = list.jobs.some((kept) => kept.id === job.id)
-    ? list.jobs.map((kept) => (kept.id === job.id ? job : kept))
-    : [...list.jobs, job];
-  return { jobs };
 }
 
 export function DownloadList({
@@ -48,17 +37,7 @@ export function DownloadList({
   store?: LiveStore | undefined;
 }) {
   const live = store ?? liveStore();
-  const queryClient = useQueryClient();
-  const jobs = useQuery(jobsQuery).data?.jobs;
-  useEffect(
-    () =>
-      live.onJobChanged((job) => {
-        queryClient.setQueryData(jobsQuery.queryKey, (list) =>
-          upsert(list, job),
-        );
-      }),
-    [live, queryClient],
-  );
+  const jobs = useLiveJobs(live);
   const thisBrowser = phoneId(browserStorage());
 
   const downloads = (jobs ?? []).filter(isDownload).reverse();

@@ -217,7 +217,12 @@ pub(crate) fn candidates(
 /// The Song's length from its text: `#END`, else the end of its last Note;
 /// `None` when the text does not parse or has no Notes.
 pub(crate) fn song_length_seconds(text: &str) -> Option<f64> {
-    let file = crate::txt::parse(text.as_bytes(), "").ok()?;
+    song_length_of(&crate::txt::parse(text.as_bytes(), "").ok()?)
+}
+
+/// The Song's length from a parsed text: `#END`, else the end of its last
+/// Note; `None` when it has no Notes.
+pub(crate) fn song_length_of(file: &crate::txt::TxtFile) -> Option<f64> {
     let headers = &file.song.headers;
     if let Some(end) = headers.end_seconds {
         return Some(end);
@@ -232,7 +237,7 @@ pub(crate) fn song_length_seconds(text: &str) -> Option<f64> {
 }
 
 /// `Artist - Title` for the search, from the text's headers.
-fn query_from_text(text: &str) -> Option<String> {
+pub(crate) fn query_from_text(text: &str) -> Option<String> {
     let headers = header_lines(text);
     let value = |key: &str| {
         headers
@@ -254,7 +259,7 @@ pub(crate) async fn candidates_for(State(state): State<AppState>, Path(id): Path
     }
 }
 
-async fn picker(state: &AppState, id: u32) -> Result<UsdbVideoCandidates, UserMessage> {
+pub(crate) async fn picker(state: &AppState, id: u32) -> Result<UsdbVideoCandidates, UserMessage> {
     let text = parse_gettxt(&state.usdb.song_text_page(id).await?).ok();
     let detail = state.usdb.detail_page(id).await?;
 

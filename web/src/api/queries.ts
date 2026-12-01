@@ -225,6 +225,21 @@ export const videoCandidatesQuery = (usdbId: number) =>
     retry: false,
   });
 
+/**
+ * `GET /api/songs/{id}/videos`: the videos a Library Song could take instead.
+ * Not under `["songs"]`, so Library notices do not run the search again.
+ */
+export const songVideoCandidatesQuery = (songId: number) =>
+  queryOptions({
+    queryKey: ["videoPicker", "song", songId],
+    queryFn: ({ signal }) =>
+      api("GET /api/songs/{id}/videos", {
+        params: { id: String(songId) },
+        signal,
+      }),
+    retry: false,
+  });
+
 /** `GET /api/usdb/video-details`: what yt-dlp reads about one candidate. */
 export const videoDetailsQuery = (url: string) =>
   queryOptions({

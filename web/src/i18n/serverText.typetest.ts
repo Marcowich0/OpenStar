@@ -79,6 +79,8 @@ const handlers: CodeHandlers<UserMessage> = {
   usdbListUnreadable: () => t("userMessage.usdbListUnreadable"),
   usdbSongInLibrary: () => t("userMessage.usdbSongInLibrary"),
   usdbSongDownloading: () => t("userMessage.usdbSongDownloading"),
+  songVideoChanging: () => t("userMessage.songVideoChanging"),
+  noVideoFound: () => t("userMessage.noVideoFound"),
   usdbNoSongText: () => t("userMessage.usdbNoSongText"),
   usdbTextRejected: ({ params }) =>
     t("userMessage.usdbTextRejected", {

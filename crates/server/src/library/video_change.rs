@@ -1,0 +1,556 @@
+//! A Video change: another video for a Song already in the Library.
+//!
+//! - **Candidates** (`GET /api/songs/{id}/videos`, not guarded): for a Song
+//!   whose `metadata.json` has a USDB id, the same list a Download's picker
+//!   shows (USDB's `#VIDEO` tags, comment links, then yt-dlp search hits);
+//!   for any other Song, or when USDB cannot be asked, the search hits for
+//!   its artist and title. `current` is `metadata.json`'s `video`.
+//! - **Start** (`POST /api/songs/{id}/video`, guarded, writes the Library):
+//!   queues a [`VideoChangeJob`] in the Downloads lane; refused while one of
+//!   the same Song waits or runs.
+//!
+//! The job's steps, in order:
+//!
+//! 1. yt-dlp fetches the video as `video.mp4` into a temporary folder under
+//!    `/appdata` (as a Download does: retries, the 403 fallback, a cancel
+//!    kills yt-dlp and drops the folder);
+//! 2. it waits while the Song plays on the Stage (a cancel still ends it);
+//! 3. holding the scanner's `index_writes` lock, with the `.txt` on disk
+//!    still the one the index loaded:
+//!    - when one `.mp4` file serves as the Song's audio and video, the new
+//!      video replaces it (renamed over it, so a reader sees the old file or
+//!      the new one, never half);
+//!    - otherwise the new video is written beside the `.txt` as `video.mp4`
+//!      (`video-2.mp4`, … when that name is taken; older files are kept),
+//!      and `#MP3`, `#AUDIO` (when the file has one) and `#VIDEO` are set to
+//!      it;
+//!    - a non-zero `#VIDEOGAP` is set to 0, since audio and video now come
+//!      from one file;
+//!    - a `.txt` change keeps an Original first, as a Timing edit does;
+//!    - an existing `metadata.json` gets the new link as its `video`;
+//! 4. the `.txt` is read into the index again, and the media pass probes the
+//!    new file; its loudness, conversion and Pitch track follow, since they
+//!    are keyed by the file's size and mtime.
+//!
+//! The Song's `#GAP` is left alone: the new video's audio may start at
+//! another moment, which Fit to the singing or the Timing editor puts right.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use axum::Json;
+use axum::extract::{Path as UrlPath, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use openstar_protocol::UserMessage;
+use openstar_protocol::jobs::{JobKind, JobState, VideoChangeDetails};
+use openstar_protocol::library::{ChangeVideo, SongId, SongVideoCandidates, VideoChangeStarted};
+use openstar_protocol::party::PhoneId;
+use serde::{Deserialize, Serialize};
+
+use super::timing::{self, Refused};
+use super::{NewSongFolder, Scanner, identity, index};
+use crate::AppState;
+use crate::jobs::{JobContext, JobParams};
+use crate::txt::{FileHeader, Operation};
+
+/// The percentage once the video is fetched; the swap fills the rest.
+const FETCHED: u8 = 90;
+
+/// How often the job looks again whether the Song still plays.
+const PLAYING_POLL: Duration = Duration::from_secs(2);
+
+/// The file a Download writes and a Video change writes beside the `.txt`.
+const VIDEO_FILE: &str = "video.mp4";
+
+/// Held from the "already changing?" check until the job is queued.
+static STARTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// A stored Video change job's parameters.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoChangeJob {
+    pub song: SongId,
+    /// An `http(s)://` link.
+    pub video_url: String,
+    /// The browser that started it (its Phone id).
+    pub browser: PhoneId,
+}
+
+fn server_error(error: impl std::fmt::Debug, what: &str) -> UserMessage {
+    tracing::error!(?error, "{what}");
+    UserMessage::ServerError
+}
+
+impl VideoChangeJob {
+    /// What browsers are shown about it.
+    pub(crate) fn details(&self) -> VideoChangeDetails {
+        VideoChangeDetails {
+            song: self.song,
+            video_url: self.video_url.clone(),
+            browser: self.browser.clone(),
+        }
+    }
+
+    pub(crate) async fn run(self, ctx: &mut JobContext) -> Result<(), UserMessage> {
+        let ctx = &*ctx;
+        let Some(usdb) = ctx.usdb.clone() else {
+            return Err(UserMessage::ServerError);
+        };
+        let scanner = usdb.scanner().await;
+        // 1. The video, into a temporary folder a cancel drops.
+        let folder = tokio::task::spawn_blocking({
+            let scanner = scanner.clone();
+            move || scanner.new_song_folder()
+        })
+        .await
+        .map_err(|e| server_error(e, "creating a Video change's temporary folder"))?
+        .map_err(|e| server_error(e, "creating a Video change's temporary folder"))?;
+        crate::usdb::download::fetch_video(
+            ctx,
+            &usdb,
+            folder.path(),
+            &self.video_url,
+            (0, FETCHED),
+        )
+        .await?;
+        ctx.progress.report(FETCHED);
+
+        // 2. Not while the Song plays: its media is read as it plays.
+        loop {
+            if ctx.slot.is_cancelled() {
+                return Err(UserMessage::JobCancelled);
+            }
+            if !ctx.env.live.song_playing(self.song).await {
+                // 3. The swap; past this point a cancel waits for the end.
+                match scanner
+                    .change_video(self.song, &folder, &self.video_url, &ctx.env.live)
+                    .await
+                {
+                    Err(Swap::Playing) => {}
+                    Err(Swap::Refused(message)) => return Err(message),
+                    Ok(()) => {
+                        ctx.progress.report(100);
+                        return Ok(());
+                    }
+                }
+            }
+            tokio::select! {
+                biased;
+                () = ctx.slot.cancelled() => return Err(UserMessage::JobCancelled),
+                () = tokio::time::sleep(PLAYING_POLL) => {}
+            }
+        }
+    }
+}
+
+/// Why a swap did not happen.
+#[derive(Debug)]
+enum Swap {
+    /// The Song started playing meanwhile: wait and try again.
+    Playing,
+    Refused(UserMessage),
+}
+
+impl From<Refused> for Swap {
+    fn from(refused: Refused) -> Self {
+        Swap::Refused(match refused {
+            Refused::NotFound => UserMessage::SongNotInLibrary,
+            Refused::FileChanged => UserMessage::SongFileChanged,
+            Refused::Playing => return Swap::Playing,
+            Refused::Failed(error) => server_error(error, "changing a Song's video"),
+            other => server_error(other, "changing a Song's video"),
+        })
+    }
+}
+
+impl<E: Into<anyhow::Error>> From<E> for Swap {
+    fn from(error: E) -> Self {
+        Swap::Refused(server_error(error.into(), "changing a Song's video"))
+    }
+}
+
+/// Where the new video goes, and what the `.txt` needs for it.
+#[derive(Debug, PartialEq)]
+struct Plan {
+    /// The file the new video becomes, relative to the Song's folder.
+    file: String,
+    operations: Vec<Operation>,
+}
+
+/// Decides where the new video goes for a `.txt` whose audio and video
+/// resolve to `audio` and `video` (file names in the Song's folder, `None`
+/// when there is none), given which names the folder holds already.
+fn plan(
+    headers: &openstar_protocol::song::SongHeaders,
+    audio: Option<&str>,
+    video: Option<&str>,
+    taken: impl Fn(&str) -> bool,
+) -> Plan {
+    let mut operations = Vec::new();
+    if headers.video_gap_seconds.is_some_and(|gap| gap != 0.0) {
+        operations.push(Operation::SetVideoGap { seconds: 0.0 });
+    }
+    if let (Some(audio), Some(video)) = (audio, video)
+        && audio == video
+        && Path::new(audio)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("mp4"))
+    {
+        return Plan {
+            file: audio.to_owned(),
+            operations,
+        };
+    }
+    let file = (1u32..)
+        .map(|n| {
+            if n == 1 {
+                VIDEO_FILE.to_owned()
+            } else {
+                format!("video-{n}.mp4")
+            }
+        })
+        .find(|name| !taken(name))
+        .expect("a free name is found");
+    operations.push(Operation::SetFileHeader {
+        header: FileHeader::Mp3,
+        name: file.clone(),
+    });
+    if headers.audio.is_some() {
+        operations.push(Operation::SetFileHeader {
+            header: FileHeader::Audio,
+            name: file.clone(),
+        });
+    }
+    operations.push(Operation::SetFileHeader {
+        header: FileHeader::Video,
+        name: file.clone(),
+    });
+    Plan { file, operations }
+}
+
+/// The name of `path` (relative to the Library) when it lies directly in
+/// the folder `folder` (relative too), else `None`.
+fn in_folder(path: Option<String>, folder: &Path) -> Option<String> {
+    let path = PathBuf::from(path?);
+    (path.parent()? == folder).then(|| path.file_name()?.to_str().map(str::to_owned))?
+}
+
+impl Scanner {
+    /// Step 3 of the job (see the module docs).
+    async fn change_video(
+        &self,
+        id: SongId,
+        folder: &NewSongFolder,
+        video_url: &str,
+        live: &crate::live::LiveHandle,
+    ) -> Result<(), Swap> {
+        let _writes = self.inner.index_writes.lock().await;
+        let on_disk = timing::load(self, id).await?;
+        if live.song_playing(id).await {
+            return Err(Swap::Playing);
+        }
+        let (audio, video) = self
+            .inner
+            .db
+            .call(move |conn| {
+                Ok::<_, rusqlite::Error>((
+                    index::media_path(conn, id, index::MediaRole::Audio)?,
+                    index::media_path(conn, id, index::MediaRole::Video)?,
+                ))
+            })
+            .await?;
+        let song_folder = Path::new(&on_disk.path)
+            .parent()
+            .unwrap_or(Path::new(""))
+            .to_owned();
+        let absolute_folder = self.inner.songs_dir.join(&song_folder);
+        let plan = plan(
+            &on_disk.parsed.song.headers,
+            in_folder(audio, &song_folder).as_deref(),
+            in_folder(video, &song_folder).as_deref(),
+            |name| std::fs::symlink_metadata(absolute_folder.join(name)).is_ok(),
+        );
+        let written = if plan.operations.is_empty() {
+            None
+        } else {
+            Some(
+                crate::txt::write(&on_disk.parsed, &plan.operations)
+                    .map_err(|error| anyhow::anyhow!("writing a Video change: {error:?}"))?,
+            )
+        };
+
+        let source = folder.path().join(VIDEO_FILE);
+        let target = absolute_folder.join(&plan.file);
+        let video_url = video_url.to_owned();
+        let txt_path = on_disk.path.clone();
+        tokio::task::spawn_blocking(move || -> Result<(), Swap> {
+            move_media(&source, &target)?;
+            if let Some(written) = &written {
+                timing::write_edit(&on_disk, &written.bytes)?;
+            }
+            record_video(&on_disk.file, &video_url)?;
+            Ok(())
+        })
+        .await??;
+        tracing::info!(path = %txt_path, file = %plan.file, "a Song's video was changed");
+        self.reindex(txt_path).await?;
+        tokio::spawn(std::sync::Arc::clone(&self.inner).media_pass());
+        Ok(())
+    }
+}
+
+/// Puts `source` (in `/appdata`) in place of `target` in the Library: moved
+/// or copied to a temporary name beside `target` first, then renamed over
+/// it, so `target` is always the old file or the new one.
+fn move_media(source: &Path, target: &Path) -> std::io::Result<()> {
+    let temp = timing::temp_path(target);
+    let moved = match std::fs::rename(source, &temp) {
+        Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
+            std::fs::copy(source, &temp).and_then(|_| std::fs::File::open(&temp)?.sync_all())
+        }
+        other => other,
+    };
+    let renamed = moved.and_then(|()| std::fs::rename(&temp, target));
+    if let Err(error) = renamed {
+        let _ = std::fs::remove_file(&temp);
+        return Err(error);
+    }
+    timing::sync_folder(target);
+    Ok(())
+}
+
+/// Sets `video` in the `metadata.json` beside `txt`, when there is one that
+/// is a JSON object; any other file is left alone.
+fn record_video(txt: &Path, video_url: &str) -> std::io::Result<()> {
+    let path = txt.with_file_name(identity::METADATA_FILE);
+    let Ok(bytes) = std::fs::read(&path) else {
+        return Ok(());
+    };
+    let Ok(serde_json::Value::Object(mut fields)) = serde_json::from_slice(&bytes) else {
+        tracing::warn!(path = %path.display(), "a metadata.json that is not an object: not changed");
+        return Ok(());
+    };
+    fields.insert(
+        "video".to_owned(),
+        serde_json::Value::String(video_url.to_owned()),
+    );
+    let new = serde_json::Value::Object(fields).to_string();
+    timing::replace_atomically(&path, new.as_bytes())
+}
+
+/// `metadata.json`'s `video` and USDB id beside `txt`, when it has them.
+fn metadata(txt: &Path) -> (Option<String>, Option<u32>) {
+    let Ok(bytes) = std::fs::read(txt.with_file_name(identity::METADATA_FILE)) else {
+        return (None, None);
+    };
+    let video = serde_json::from_slice::<serde_json::Value>(&bytes)
+        .ok()
+        .and_then(|value| value.get("video")?.as_str().map(str::to_owned));
+    (video, identity::usdb_id(&bytes).ok().flatten())
+}
+
+/// Whether `url` may be handed to yt-dlp: only `http://` and `https://`
+/// links, so nothing is ever read as an option or a local file.
+fn is_web_link(url: &str) -> bool {
+    let lower = url.trim_start().to_ascii_lowercase();
+    url == url.trim() && (lower.starts_with("https://") || lower.starts_with("http://"))
+}
+
+fn refused(status: StatusCode, message: UserMessage) -> Response {
+    (status, Json(message)).into_response()
+}
+
+/// The `.txt` of Song `id`: its absolute path and bytes, `None` when no
+/// parsed `.txt` has that id.
+async fn song_txt(state: &AppState, id: SongId) -> anyhow::Result<Option<(PathBuf, Vec<u8>)>> {
+    let Some(loaded) = state.db.call(move |conn| index::loaded(conn, id)).await? else {
+        return Ok(None);
+    };
+    let file = state.config.songs_dir.join(&loaded.path);
+    let read = file.clone();
+    let bytes = tokio::task::spawn_blocking(move || std::fs::read(read)).await??;
+    Ok(Some((file, bytes)))
+}
+
+/// `GET /api/songs/{id}/videos`: [`SongVideoCandidates`].
+pub(crate) async fn candidates(
+    State(state): State<AppState>,
+    UrlPath(id): UrlPath<u32>,
+) -> Response {
+    let id = SongId(id);
+    let (file, bytes) = match song_txt(&state, id).await {
+        Ok(Some(found)) => found,
+        Ok(None) => return refused(StatusCode::NOT_FOUND, UserMessage::SongNotInLibrary),
+        Err(error) => {
+            tracing::error!(?error, "reading a Song for its video candidates");
+            return refused(StatusCode::INTERNAL_SERVER_ERROR, UserMessage::ServerError);
+        }
+    };
+    let Ok(parsed) = crate::txt::parse(&bytes, "") else {
+        return refused(StatusCode::NOT_FOUND, UserMessage::SongNotInLibrary);
+    };
+    let (current, usdb_id) = tokio::task::spawn_blocking(move || metadata(&file))
+        .await
+        .unwrap_or((None, None));
+    let song_length_seconds = crate::usdb::videos::song_length_of(&parsed);
+    let headers = &parsed.song.headers;
+
+    let from_usdb = match usdb_id {
+        Some(usdb_id) => Some(crate::usdb::videos::picker(&state, usdb_id).await),
+        None => None,
+    };
+    let (candidates, search_failure) = match from_usdb {
+        Some(Ok(found)) => (found.candidates, found.search_failure),
+        failed => {
+            let usdb_failure = failed.and_then(Result::err);
+            let query = format!("{} - {}", headers.artist.trim(), headers.title.trim());
+            match state.video_lookups.search(&query).await {
+                Ok(hits) => (
+                    crate::usdb::videos::candidates(Vec::new(), Vec::new(), hits),
+                    usdb_failure,
+                ),
+                Err(message) => (Vec::new(), Some(message)),
+            }
+        }
+    };
+    Json(SongVideoCandidates {
+        song: id,
+        current,
+        song_length_seconds,
+        candidates,
+        search_failure,
+    })
+    .into_response()
+}
+
+/// `POST /api/songs/{id}/video` (guarded, writes the Library): queues a
+/// Video change, answers [`VideoChangeStarted`].
+pub(crate) async fn start(
+    State(state): State<AppState>,
+    UrlPath(id): UrlPath<u32>,
+    Json(body): Json<ChangeVideo>,
+) -> Response {
+    let id = SongId(id);
+    if !is_web_link(&body.video_url) {
+        return refused(StatusCode::BAD_REQUEST, UserMessage::InvalidMessage);
+    }
+    match state.db.call(move |conn| index::loaded(conn, id)).await {
+        Ok(Some(_)) => {}
+        Ok(None) => return refused(StatusCode::NOT_FOUND, UserMessage::SongNotInLibrary),
+        Err(error) => {
+            tracing::error!(?error, "finding a Song to change its video");
+            return refused(StatusCode::INTERNAL_SERVER_ERROR, UserMessage::ServerError);
+        }
+    }
+    let _starting = STARTING.lock().await;
+    let Some(jobs) = state.jobs.list().await else {
+        return refused(StatusCode::SERVICE_UNAVAILABLE, UserMessage::ServerError);
+    };
+    let changing = jobs.iter().any(|job| {
+        job.kind == JobKind::VideoChange
+            && matches!(job.state, JobState::Queued | JobState::Running { .. })
+            && job
+                .video_change
+                .as_ref()
+                .is_some_and(|details| details.song == id)
+    });
+    if changing {
+        return refused(StatusCode::CONFLICT, UserMessage::SongVideoChanging);
+    }
+    let job = VideoChangeJob {
+        song: id,
+        video_url: body.video_url,
+        browser: body.browser,
+    };
+    match state.jobs.enqueue(JobParams::VideoChange(job)).await {
+        Ok(job_id) => {
+            tracing::info!(song = id.0, job = job_id.0, "a Video change is queued");
+            Json(VideoChangeStarted { job_id }).into_response()
+        }
+        Err(error) => {
+            tracing::error!(?error, "queueing a Video change");
+            refused(StatusCode::INTERNAL_SERVER_ERROR, UserMessage::ServerError)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(text: &str) -> openstar_protocol::song::SongHeaders {
+        crate::txt::parse(text.as_bytes(), "").unwrap().song.headers
+    }
+
+    const SONG: &str =
+        "#ARTIST:A\n#TITLE:T\n#MP3:video.mp4\n#VIDEO:video.mp4\n#BPM:100\n#GAP:0\n: 0 1 0 la\nE\n";
+
+    #[test]
+    fn one_mp4_for_audio_and_video_is_replaced_in_place() {
+        let plan = plan(&headers(SONG), Some("video.mp4"), Some("video.mp4"), |_| {
+            true
+        });
+        assert_eq!(
+            plan,
+            Plan {
+                file: "video.mp4".to_owned(),
+                operations: Vec::new(),
+            }
+        );
+    }
+
+    #[test]
+    fn a_video_gap_is_set_to_zero() {
+        let text = SONG.replace("#BPM", "#VIDEOGAP:1.5\n#BPM");
+        let plan = plan(
+            &headers(&text),
+            Some("video.mp4"),
+            Some("video.mp4"),
+            |_| true,
+        );
+        assert_eq!(plan.operations, [Operation::SetVideoGap { seconds: 0.0 }]);
+    }
+
+    #[test]
+    fn separate_files_get_a_new_video_named_by_every_media_header() {
+        let text = "#VERSION:1.1.0\n#ARTIST:A\n#TITLE:T\n#AUDIO:song.mp3\n#MP3:song.mp3\n#VIDEO:clip.avi\n#BPM:100\n#GAP:0\n: 0 1 0 la\nE\n";
+        let plan = plan(&headers(text), Some("song.mp3"), Some("clip.avi"), |name| {
+            name == "video.mp4"
+        });
+        assert_eq!(plan.file, "video-2.mp4");
+        let set = |header| Operation::SetFileHeader {
+            header,
+            name: "video-2.mp4".to_owned(),
+        };
+        assert_eq!(
+            plan.operations,
+            [
+                set(FileHeader::Mp3),
+                set(FileHeader::Audio),
+                set(FileHeader::Video)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_song_without_audio_gets_one() {
+        let plan = plan(&headers(SONG), None, None, |_| false);
+        assert_eq!(plan.file, "video.mp4");
+        assert_eq!(plan.operations.len(), 2, "#MP3 and #VIDEO, no #AUDIO");
+    }
+
+    #[test]
+    fn only_files_directly_in_the_folder_count() {
+        let folder = Path::new("Artist - Title");
+        assert_eq!(
+            in_folder(Some("Artist - Title/video.mp4".to_owned()), folder).as_deref(),
+            Some("video.mp4")
+        );
+        assert_eq!(
+            in_folder(Some("Artist - Title/media/video.mp4".to_owned()), folder),
+            None
+        );
+        assert_eq!(in_folder(None, folder), None);
+    }
+}
