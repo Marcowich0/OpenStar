@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { PlacementClock } from "../../clock/placement";
 import { frame } from "../sing/frame";
 import { laneLayout, MAX_LANES } from "../sing/laneLayout";
+import { advanceTraces } from "../sing/pitchTrace";
 import { syntheticSing } from "../sing/syntheticSing";
 import { MAX_SYNTHETIC_LANES } from "../../stageSearch";
 import {
@@ -164,6 +165,8 @@ describe("synthetic lanes", () => {
   it("draws pitch lines from the replayed readings", () => {
     const { synthetic, at } = lanes({ runs: singing });
     for (let ms = 0; ms <= 8000; ms += 100) at(ms);
+    // The render loop moves each lane's judged point before it draws.
+    advanceTraces(synthetic.state.lanes, 7.5);
     const list = frame(synthetic.state, 7.5, laneLayout(8));
     const lanesWithLine = new Set(
       list.flatMap((entry) => (entry.type === "pitchLine" ? [entry.lane] : [])),

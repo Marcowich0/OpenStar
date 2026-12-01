@@ -9,18 +9,16 @@
  * that Player's Mic delay), so readings the clock drops (in a pause, before a
  * Restart, outside the Song) never reach a Beat.
  *
- * Each `tick()` reads Song time once through `songTime()` and finalises every
- * Beat whose end plus the Player's Mic delay plus the grace period (300 ms of
- * Song time) it has reached: the Beat's value is computed once from the
- * readings in its span (`beatValue`), stored, and judged by the Player's
- * incremental scorer. The Mic delay is in the wait because a reading sung at
- * the Beat's end is captured that much later on the Stage's clock: without
- * it, a Mic whose delay nears the grace period (a Phone through a TV or a
- * soundbar) would have most of its readings arrive after their Beat was
- * fixed. The grace period is then what the reading's trip to the Stage may
- * take. A reading that arrives later is still drawn but never scores. A pause
- * freezes Song time, so Beats waiting for their grace period stay open across
- * it.
+ * Each Player has one judged point (`judgedPoint.ts`, ADR 0009), shared with
+ * that Player's pitch line. Each `tick()` reads Song time once through
+ * `songTime()`, advances every judged point to it, and judges, with the
+ * Player's incremental scorer, every Beat value the judged point committed
+ * since: a Beat is final once its end is at or before the judged point,
+ * which trails Song time by how late that Mic's readings arrive (at most the
+ * Mic delay plus `SCORING.maxTripMs`). The pitch line draws the same
+ * committed values, so what is drawn is what is scored. A reading that
+ * arrives after its Beat was committed is neither drawn nor scored. A pause
+ * freezes Song time, so the judged point waits across it.
  *
  * The lost-Mic rule runs per seat (`createMicWatch`, Stage time): a Beat
  * during which a tick saw the seat's Mic lost counts as no voice, and the
@@ -33,7 +31,7 @@
  * `PlayerOutcome.beatValues`.
  */
 
-import { beatAt, beatStart } from "../clock/beats";
+import { beatAt } from "../clock/beats";
 import type { PlacementClock } from "../clock/placement";
 import type { SongClock } from "../clock/songClock";
 import type { BeatValue } from "../generated/BeatValue";
@@ -41,10 +39,9 @@ import type { Difficulty } from "../generated/Difficulty";
 import type { MicKind } from "../generated/MicKind";
 import type { NoteFingerprint } from "../generated/NoteFingerprint";
 import type { ParsedSong } from "../generated/ParsedSong";
-import type { PitchBuffer, PitchReadingVisitor } from "../pitch/pitchBuffer";
+import type { PitchBuffer } from "../pitch/pitchBuffer";
 import { clockPlacement, type Placement } from "../pitch/pitchRouter";
-import { beatValue, type BeatReading } from "./beatValues";
-import { SCORING } from "./constants";
+import { JudgedPoint } from "./judgedPoint";
 import { createMicWatch, type MicEvent, type MicWatch } from "./micLost";
 import {
   createScorer,
@@ -133,8 +130,13 @@ export interface LiveScoring {
   readonly players: readonly Readonly<LiveScoringPlayer>[];
   /** Places Player `player`'s readings on Song time (`PitchSession.place`). */
   readonly placement: Placement;
-  /** Finalises every Beat whose grace period has passed; call once per frame. */
+  /** Advances the judged points and judges what they committed; call once per frame. */
   tick(): void;
+  /**
+   * Player `player`'s judged point: the one their pitch line draws from
+   * (`LaneTrace.judged`), so drawing and scoring read the same values.
+   */
+  judged(player: number): JudgedPoint;
   /** Something the Stage learned about a seat's Mic, at Stage time `at` (default now). */
   micEvent(player: number, kind: MicEvent["kind"], at?: number): void;
   score(player: number): Score;
@@ -152,15 +154,11 @@ export interface LiveScoring {
 /** One Player's running state. */
 interface ScoringSeat {
   input: Readonly<LiveScoringPlayer>;
-  /** Song time (s) from a Beat's end until it is finalised: Mic delay + grace. */
-  wait: number;
   scorer: Scorer;
   range: BeatRange;
-  /** Values of the Beats of the range, filled as they are finalised. */
-  values: BeatValue[];
-  /** 1 where a tick saw the Mic lost during that Beat of the range. */
-  lostBeats: Uint8Array;
-  /** The next Beat to finalise. */
+  /** The Player's judged point: committed Beat values, the lost-Mic marks. */
+  judged: JudgedPoint;
+  /** The next committed Beat to judge. */
   next: number;
   watch: MicWatch;
   lost: boolean;
@@ -171,16 +169,6 @@ interface ScoringSeat {
 }
 
 const NO_VOICE: BeatValue = { kind: "noVoice" };
-
-/**
- * How long (ms of Song time) after a Beat's end it is finalised, for a Mic
- * with Mic delay `micDelayMs`: the delay (never less than 0) plus the grace
- * period. A reading captured at the Beat's end may take the grace period to
- * reach the Stage and still score.
- */
-export function finalisationWaitMs(micDelayMs: number): number {
-  return Math.max(0, micDelayMs) + SCORING.gracePeriodMs;
-}
 
 export function createLiveScoring(options: LiveScoringOptions): LiveScoring {
   const { song, clock } = options;
@@ -196,14 +184,16 @@ export function createLiveScoring(options: LiveScoringOptions): LiveScoring {
       difficulty: input.difficulty,
     });
     const range = scorer.range;
-    const size = Math.max(range.lastBeat - range.firstBeat + 1, 0);
     return {
       input,
-      wait: finalisationWaitMs(input.micDelayMs) / 1000,
       scorer,
       range,
-      values: [],
-      lostBeats: new Uint8Array(size),
+      judged: new JudgedPoint({
+        grid,
+        range,
+        micThresholdDbfs: input.micThresholdDbfs,
+        micDelayMs: input.micDelayMs,
+      }),
       next: range.firstBeat,
       watch: createMicWatch(now()),
       lost: false,
@@ -212,50 +202,9 @@ export function createLiveScoring(options: LiveScoringOptions): LiveScoring {
     };
   });
 
-  // The readings of the Beat being finalised, gathered without allocating
-  // once the pool has grown to a Beat's worth.
-  const pool: BeatReading[] = [];
-  const gathered: BeatReading[] = [];
-  let spanEnd = 0;
-  const gather: PitchReadingVisitor = (songTime, pitch, clarity, loudness) => {
-    if (songTime >= spanEnd) return;
-    let reading = pool[gathered.length];
-    if (!reading) {
-      reading = { songTime, pitch, clarity, loudness };
-      pool.push(reading);
-    } else {
-      reading.songTime = songTime;
-      reading.pitch = pitch;
-      reading.clarity = clarity;
-      reading.loudness = loudness;
-    }
-    gathered.push(reading);
-  };
-
-  function valueOf(
-    seat: ScoringSeat,
-    buffer: PitchBuffer | undefined,
-    beat: number,
-  ) {
-    if (seat.lostBeats[beat - seat.range.firstBeat] === 1) return NO_VOICE;
-    if (!buffer) return NO_VOICE;
-    gathered.length = 0;
-    spanEnd = beatStart(grid, beat + 1);
-    buffer.forEachFrom(beatStart(grid, beat), gather);
-    return beatValue(gathered, seat.input.micThresholdDbfs);
-  }
-
   function markLost(seat: ScoringSeat, songTime: number) {
     const beat = beatAt(grid, songTime);
-    const from = seat.lostFromBeat ?? beat;
-    const { firstBeat, lastBeat } = seat.range;
-    for (
-      let b = Math.max(from, firstBeat);
-      b <= Math.min(beat, lastBeat);
-      b++
-    ) {
-      seat.lostBeats[b - firstBeat] = 1;
-    }
+    seat.judged.markLost(seat.lostFromBeat ?? beat, beat);
     seat.lostFromBeat = beat;
   }
 
@@ -273,15 +222,9 @@ export function createLiveScoring(options: LiveScoringOptions): LiveScoring {
 
       let lineEnds: LineResult[] | null = null;
       let judged = false;
-      const buffer = buffers[index];
-      for (
-        ;
-        seat.next <= seat.range.lastBeat &&
-        beatStart(grid, seat.next + 1) + seat.wait <= songTime;
-        seat.next++
-      ) {
-        const value = valueOf(seat, buffer, seat.next);
-        seat.values.push(value);
+      seat.judged.advance(songTime, buffers[index]);
+      for (; seat.next < seat.judged.next; seat.next++) {
+        const value = seat.judged.valueOf(seat.next) ?? NO_VOICE;
         const judgement = seat.scorer.judge(seat.next, value);
         judged ||= judgement.judged;
         if (judgement.lineEnds.length > 0) {
@@ -312,6 +255,7 @@ export function createLiveScoring(options: LiveScoringOptions): LiveScoring {
     players,
     placement: clockPlacement(clock, (p) => players[p]?.micDelayMs ?? 0),
     tick,
+    judged: (player) => seat(player).judged,
     micEvent(player, kind, at = now()) {
       seat(player).watch.event(kind, at);
     },
@@ -328,8 +272,7 @@ export function createLiveScoring(options: LiveScoringOptions): LiveScoring {
       const since = now();
       for (const s of seats) {
         s.scorer.reset();
-        s.values = [];
-        s.lostBeats.fill(0);
+        s.judged.reset();
         s.next = s.range.firstBeat;
         s.watch = createMicWatch(since);
         s.lost = false;
@@ -355,8 +298,8 @@ export function createLiveScoring(options: LiveScoringOptions): LiveScoring {
       return {
         noteFingerprint: options.noteFingerprint,
         players: seats.map((s) => {
-          const size = s.lostBeats.length;
-          const beatValues = s.values.slice(0, size);
+          const size = Math.max(s.range.lastBeat - s.range.firstBeat + 1, 0);
+          const beatValues = s.judged.values.slice(0, size);
           while (beatValues.length < size) beatValues.push(NO_VOICE);
           return {
             voice: s.input.voice,

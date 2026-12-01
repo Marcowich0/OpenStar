@@ -31,14 +31,14 @@ describe("Pitch buffer capacity", () => {
     expect(pitchBufferCapacity(grid, laneLayout(1, "slow"))).toBe(378);
   });
 
-  it("still covers the scorer's unfinalised window with no lanes", () => {
-    // One Beat (0.25 s) + 0.3 s grace + 0.3 s late delivery = 0.85 s → 170.
-    expect(pitchBufferCapacity(grid, laneLayout(0))).toBe(170);
+  it("still covers the judged point's uncommitted window with no lanes", () => {
+    // One Beat (0.25 s) + 0.5 s Mic delay + 0.4 s trip = 1.15 s → 230.
+    expect(pitchBufferCapacity(grid, laneLayout(0))).toBe(230);
   });
 
-  it("scales the scorer's window with the Beat length", () => {
-    // One Beat lasts 6 s: 6 + 0.6 = 6.6 s → 1320.
+  it("scales the uncommitted window with the Beat length", () => {
+    // One Beat lasts 6 s: 6 + 0.9 = 6.9 s → 1380.
     const glacial = { gapSeconds: 0, beatsPerMinute: 10 };
-    expect(pitchBufferCapacity(glacial, laneLayout(0))).toBe(1320);
+    expect(pitchBufferCapacity(glacial, laneLayout(0))).toBe(1380);
   });
 });

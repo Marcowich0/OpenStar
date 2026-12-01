@@ -611,7 +611,8 @@ export function createStageSong(options: StageSongOptions): StageSong {
           scoring.micEvent(player, kind);
         },
       });
-      const state = setup.state(s.buffers);
+      // The lanes draw from the scoring's own judged points (ADR 0009).
+      const state = setup.state(s.buffers, scoring.judged);
       s.sing = state;
       // The last running total each seat's Phone was told (#167).
       const told: (number | null)[] = setup.players.map(() => null);

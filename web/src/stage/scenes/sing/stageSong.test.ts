@@ -46,7 +46,8 @@ function sing(
     t.pitch.receive(MIA_MIC, { captureMs, pitch, clarity: 0.95, loudness });
   };
   t.frames(songStartMs + 600);
-  receive(songStartMs + 600, null, -90);
+  // Silence before the first Beat; only before it, so readings stay in order.
+  if (first === 0) receive(songStartMs + 600, null, -90);
   for (let b = first; b <= last; b++) {
     const beatMs = songStartMs + 1000 + 250 * b;
     t.frames(beatMs + 250 + 150);
@@ -279,7 +280,7 @@ describe("the Stage plays the head's Request", () => {
     const view = t.song.view();
     if (view.kind !== "singing") throw new Error("not singing");
     // A Phone's fallback −30 dBFS at volume 80, 40·log10(40/80) dB lower at 40.
-    expect(view.state.lanes[0]?.trace?.micThresholdDbfs).toBeCloseTo(
+    expect(view.state.lanes[0]?.trace?.judged.micThresholdDbfs).toBeCloseTo(
       -30 + 40 * Math.log10(40 / 80),
     );
   });
@@ -559,8 +560,10 @@ describe("the Stage plays the head's Request", () => {
     t.song.onScoring((change) => totals.push(change.score.total));
     view.clock.play(); // the media plays from Stage time 0
 
-    sing(t, 0, 3); // delivered late, but inside the grace period
-    t.frames(2400); // Beat 3 final at 2.0 s + 100 ms Mic delay + 300 ms
+    sing(t, 0, 3); // each Beat delivered 150 ms after it ends
+    // Nothing comes after Beat 3: it is final once the judged point is at
+    // its most behind, 2.0 s + 100 ms Mic delay + 400 ms.
+    t.frames(2520);
     // 12 scored Beats: 750 points each.
     expect(view.state.lanes[0]?.player?.score).toBe(3000);
     expect(totals.at(-1)).toBe(3000);
@@ -589,14 +592,14 @@ describe("the Stage plays the head's Request", () => {
     if (view.kind !== "singing") throw new Error("not singing");
     view.clock.play();
     sing(t, 0, 3);
-    t.frames(2400);
+    t.frames(2520);
     expect(view.state.lanes[0]?.player?.score).toBe(3000);
 
     t.control("restart");
     view.clock.seek(0); // the media's Restart re-anchors the clock
     expect(view.state.lanes[0]?.player?.score).toBe(0);
-    sing(t, 0, 0, 2300);
-    t.frames(4700); // Beat 0 final at 1.25 s + 100 + 300 ms after the Restart
+    sing(t, 0, 0, 2520); // Song time 0 at the Restart, Stage 2520 ms
+    t.frames(4700); // Beat 0 final by 1.25 s + 100 + 400 ms after the Restart
     expect(view.state.lanes[0]?.player?.score).toBe(750);
   });
 

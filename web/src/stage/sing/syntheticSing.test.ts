@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SING_TEST_CASES } from "../../singTest/search";
 import { frame } from "./frame";
 import { laneLayout } from "./laneLayout";
+import { advanceTraces } from "./pitchTrace";
 import { singLayout } from "./singLook";
 import { syntheticSing } from "./syntheticSing";
 
@@ -144,18 +145,22 @@ describe("syntheticSing", () => {
     }
   });
 
-  it("gives every lane a pitch line held to the playhead, with hits, misses and a head ball, at the default time", () => {
-    const list = frame(syntheticSing("one"), 6, laneLayout(1));
+  it("gives every lane a pitch line up to the judged point, with hits, misses and a head ball, at the default time", () => {
+    const state = syntheticSing("one");
+    advanceTraces(state.lanes, 6);
+    const list = frame(state, 6, laneLayout(1));
     const points = list.flatMap((e) =>
       e.type === "pitchLine" ? e.points : [],
     );
     expect(points.some((p) => p.hit)).toBe(true);
     expect(points.some((p) => !p.hit)).toBe(true);
-    expect(points.some((p) => p.guessed)).toBe(true);
-    // Held to the playhead: the line never passes it, and the ball sits on it.
-    for (const p of points) expect(p.x).toBeLessThanOrEqual(600);
-    expect(list.find((e) => e.type === "headBall")).toMatchObject({ x: 600 });
-    // An unvoiced stretch breaks the line.
+    // The readings end at 5.85 s: the judged point is 5 ms behind them, and
+    // the head ball rides it, a steady gap behind the playhead.
+    const ball = list.find((e) => e.type === "headBall");
+    const lane = laneLayout(1)[0];
+    expect(ball?.x).toBeCloseTo(600 - 0.155 * (lane?.pixelsPerSecond ?? 0), 6);
+    for (const p of points) expect(p.x).toBeLessThanOrEqual(ball?.x ?? 0);
+    // The unvoiced Beat breaks the line.
     expect(list.filter((e) => e.type === "pitchLine").length).toBeGreaterThan(
       1,
     );
@@ -163,7 +168,9 @@ describe("syntheticSing", () => {
   });
 
   it("shows a lost lane in the four-Player case", () => {
-    const list = frame(syntheticSing("four"), 6, laneLayout(4));
+    const state = syntheticSing("four");
+    advanceTraces(state.lanes, 6);
+    const list = frame(state, 6, laneLayout(4));
     const lanes = list.filter((e) => e.type === "lane");
     expect(lanes.map((l) => l.lost !== null)).toEqual([
       false,

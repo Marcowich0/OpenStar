@@ -24,6 +24,8 @@ import { memberLook } from "../../../phone/memberLook";
 import type { PitchBuffer } from "../../../pitch/pitchBuffer";
 import type { PitchMic } from "../../../pitch/pitchRouter";
 import { pitchBufferCapacity } from "../../../pitch/pitchCapacity";
+import { JudgedPoint } from "../../../scoring/judgedPoint";
+import { wholeVoice } from "../../../scoring/scorer";
 import {
   stageOptions,
   type StageOptions,
@@ -119,8 +121,16 @@ export interface SingSetup {
   mics: readonly (readonly [PitchMic, number])[];
   /** Readings per Player's buffer (`PitchSession.capacity`). */
   capacity: number;
-  /** The sing screen's state, its lanes reading these buffers (one per Player). */
-  state: (buffers: readonly PitchBuffer[]) => SingState;
+  /**
+   * The sing screen's state, its lanes reading these buffers (one per
+   * Player) and drawing from these judged points: the live scoring's own
+   * (`LiveScoring.judged`), so drawing and scoring agree. Without them each
+   * lane gets a judged point of its own, which nothing scores.
+   */
+  state: (
+    buffers: readonly PitchBuffer[],
+    judged?: (player: number) => JudgedPoint,
+  ) => SingState;
 }
 
 /**
@@ -211,7 +221,7 @@ export function singSetup(input: SingSetupInput): SingSetup {
     players,
     mics,
     capacity: pitchBufferCapacity(song.headers, layout),
-    state: (buffers) => ({
+    state: (buffers, judged) => ({
       grid: song.headers,
       voices,
       // Where playback starts and stops (`#START`, `#END`).
@@ -241,7 +251,16 @@ export function singSetup(input: SingSetupInput): SingSetup {
             ? {
                 trace: {
                   readings,
-                  micThresholdDbfs: player.micThresholdDbfs,
+                  judged:
+                    judged?.(index) ??
+                    new JudgedPoint({
+                      grid: song.headers,
+                      range: wholeVoice(
+                        song.voices[player.voice] ?? { lines: [] },
+                      ),
+                      micThresholdDbfs: player.micThresholdDbfs,
+                      micDelayMs: player.micDelayMs,
+                    }),
                   difficulty: player.difficulty,
                   lostAt: null,
                 },

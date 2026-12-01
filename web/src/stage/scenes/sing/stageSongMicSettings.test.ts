@@ -103,7 +103,7 @@ function setup() {
   const traceThreshold = () => {
     const view = song.view();
     if (view.kind !== "singing") throw new Error("not singing");
-    return view.state.lanes[0]?.trace?.micThresholdDbfs;
+    return view.state.lanes[0]?.trace?.judged.micThresholdDbfs;
   };
   /**
    * Mia sings Beats 0–3 (the test Song: #GAP 1 s, 250 ms Beats) in tune at

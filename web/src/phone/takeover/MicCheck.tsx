@@ -414,7 +414,7 @@ function Panel({
         <Row label={t("micDiagnostics.micDelay")} value={ms(l.micDelayMs)} />
         <Row
           label={t("micDiagnostics.scoredAfter")}
-          value={ms(l.scoredAfterBeatEndMs)}
+          value={ms(l.scoredAfterBeatEndAtMostMs)}
         />
         <Row
           label={t("micDiagnostics.clock")}

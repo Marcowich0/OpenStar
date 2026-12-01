@@ -8,6 +8,7 @@ import { applyTheme } from "../../theme/themes";
 import { singVoices, type SingState } from "./frame";
 import { confettiBurst, ParticlePool } from "./effects";
 import { PitchBuffer } from "../../pitch/pitchBuffer";
+import { JudgedPoint } from "../../scoring/judgedPoint";
 import { laneLayout } from "./laneLayout";
 import { lineEnded, LineRatings } from "./lineRating";
 import { LanePanels, SingScreen } from "./SingScreen";
@@ -638,7 +639,12 @@ describe("a lane whose Mic is lost", () => {
               ...lane,
               trace: {
                 readings: new PitchBuffer(16),
-                micThresholdDbfs: -40,
+                judged: new JudgedPoint({
+                  grid: state.grid,
+                  range: { firstBeat: 0, lastBeat: 100 },
+                  micThresholdDbfs: -40,
+                  micDelayMs: 0,
+                }),
                 difficulty: "medium",
                 lostAt,
               },

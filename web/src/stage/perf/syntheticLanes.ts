@@ -5,8 +5,9 @@
  * `fixtures/readings/` as if each lane's Phone sent them: each row becomes a
  * reading captured on the Stage's clock, placed on Song time with the run's
  * Mic delay by the same placement real readings get, and pushed into the
- * lane's own ring buffer. `frame()` and the painter then draw them like any
- * lane, effects included: a lane pops a Line rating as each of its Voice's
+ * lane's own ring buffer, with a judged point of its own that the render loop
+ * moves as it moves a real lane's. `frame()` and the painter then draw them
+ * like any lane, effects included: a lane pops a Line rating as each of its Voice's
  * Lines ends (Perfect! throws confetti) and its golden Notes sparkle.
  *
  * Nothing here scores or reaches the server: the ratings are made up in turn,
@@ -19,7 +20,8 @@ import type { PitchReading } from "../../generated/PitchReading";
 import { PitchBuffer } from "../../pitch/pitchBuffer";
 import { pitchBufferCapacity } from "../../pitch/pitchCapacity";
 import { lineRatingWord } from "../../scoring/constants";
-import { LINE_RATING_KEYS } from "../../scoring/scorer";
+import { JudgedPoint } from "../../scoring/judgedPoint";
+import { LINE_RATING_KEYS, wholeVoice } from "../../scoring/scorer";
 import { MIC_THRESHOLD } from "../../mics/micSettings";
 import { PALETTE_KEYS } from "../../theme/tokens";
 import { EFFECTS_CAPACITY, ParticlePool } from "../sing/effects";
@@ -77,6 +79,8 @@ interface Feed {
   lane: number;
   run: ReadingsRun;
   buffer: PitchBuffer;
+  /** The lane's judged point; the render loop moves it, nothing scores it. */
+  judged: JudgedPoint;
   voice: number;
   /** Where its run starts on the Stage clock, ms. */
   startAt: number;
@@ -119,6 +123,12 @@ export function createSyntheticLanes(
     const run = runs[i % Math.max(runs.length, 1)];
     const voice = i % voiceCount;
     const buffer = new PitchBuffer(capacity);
+    const judged = new JudgedPoint({
+      grid: base.grid,
+      range: wholeVoice({ lines: [...(base.voices[voice]?.lines ?? [])] }),
+      micThresholdDbfs: MIC_THRESHOLD.phoneFallbackDbfs,
+      micDelayMs: run?.micDelayMs ?? 0,
+    });
     const look =
       base.lanes.length > 0
         ? base.lanes[i % base.lanes.length]?.player
@@ -129,7 +139,7 @@ export function createSyntheticLanes(
       ...(look ? { player: { ...look, score: 0 } } : {}),
       trace: {
         readings: buffer,
-        micThresholdDbfs: MIC_THRESHOLD.phoneFallbackDbfs,
+        judged,
         difficulty: "medium",
         lostAt: null,
       },
@@ -142,6 +152,7 @@ export function createSyntheticLanes(
       lane: i,
       run,
       buffer,
+      judged,
       voice,
       startAt: startedAt + i * LANE_STAGGER_MS,
       runMs: Math.max(runMs, 1),
@@ -193,6 +204,7 @@ export function createSyntheticLanes(
       if (newest !== null && songTime < newest) {
         // A Restart: Song time went back, and a buffer keeps Song-time order.
         f.buffer.clear();
+        f.judged.reset();
         f.line = nextLine(voiceEnds, songTime);
       }
       const reading = f.reading;

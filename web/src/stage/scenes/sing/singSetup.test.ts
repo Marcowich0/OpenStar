@@ -193,10 +193,10 @@ describe("the sing screen's state, built from the Line-up fixed at Start", () =>
     expect(state.lanes[0]?.trace?.readings).toBe(buffers[0]);
     expect(state.lanes[1]?.trace?.readings).toBe(buffers[1]);
     // Nothing stored: the defaults at the reference volume.
-    expect(state.lanes[0]?.trace?.micThresholdDbfs).toBe(
+    expect(state.lanes[0]?.trace?.judged.micThresholdDbfs).toBe(
       MIC_THRESHOLD.phoneFallbackDbfs,
     );
-    expect(state.lanes[1]?.trace?.micThresholdDbfs).toBe(
+    expect(state.lanes[1]?.trace?.judged.micThresholdDbfs).toBe(
       MIC_THRESHOLD.localMicDefaultDbfs,
     );
     expect(state.lanes.map((lane) => lane.trace?.lostAt)).toEqual([null, null]);
@@ -336,9 +336,9 @@ describe("the sing screen's state, built from the Line-up fixed at Start", () =>
     expect(setup.players[1]?.micThresholdDbfs).toBeCloseTo(-54 + level);
     // The trace colours its hits by the same threshold the scorer gets.
     const state = setup.state(setup.players.map(() => new PitchBuffer(8)));
-    expect(state.lanes.map((lane) => lane.trace?.micThresholdDbfs)).toEqual(
-      setup.players.map((p) => p.micThresholdDbfs),
-    );
+    expect(
+      state.lanes.map((lane) => lane.trace?.judged.micThresholdDbfs),
+    ).toEqual(setup.players.map((p) => p.micThresholdDbfs));
   });
 
   it("reads the Stage's loaded Mic settings by default", () => {

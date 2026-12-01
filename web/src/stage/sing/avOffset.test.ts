@@ -94,20 +94,19 @@ describe("drawing with an A/V offset", () => {
     expect(later(OFFSET)?.fraction).toBeCloseTo(0.38, 6);
   });
 
-  it("holds the pitch trace to the playhead at the shifted time, and moves the rest with the Notes", () => {
+  it("draws the pitch trace up to the judged point, on the Song clock, and moves it with the Notes", () => {
     const line = (list: DrawList) =>
       only(list, "pitchLine").flatMap((e) => e.points);
-    const before = line(still);
-    const after = line(shifted);
     const [playhead] = only(shifted, "playhead");
 
-    // The held part is guessed up to Song time 6 − 0.12 at most: a hit bar
-    // stops at its Note's end, and the head ball (below) holds the playhead.
-    const held = after.at(-1);
-    expect(held?.guessed).toBe(true);
-    expect(held?.x).toBeLessThanOrEqual(playhead?.x ?? 0);
-    expect(held?.songTime).toBeLessThanOrEqual(SONG_TIME - OFFSET + 1e-9);
-    expect(before.at(-1)?.songTime).toBeLessThanOrEqual(SONG_TIME + 1e-9);
+    // The judged point is on the Song clock (readings end at 5.85 s, so 5.845 s
+    // with its 5 ms margin) whatever the offset, so the line ends at the same
+    // Song time in both, never past the playhead.
+    expect(line(still).at(-1)?.songTime).toBeCloseTo(5.845, 6);
+    expect(line(shifted).at(-1)?.songTime).toBeCloseTo(5.845, 6);
+    for (const p of line(shifted)) {
+      expect(p.x).toBeLessThanOrEqual(playhead?.x ?? 0);
+    }
 
     // Where a bar starts keeps its Song time and moves right with the Notes.
     const starts = (list: DrawList) =>
@@ -119,7 +118,16 @@ describe("drawing with an A/V offset", () => {
       expect(same?.x).toBeCloseTo(point.x + OFFSET * pixelsPerSecond, 6);
     }
 
+    // The head ball rides the judged point: the offset narrows its gap to the
+    // playhead by the offset's worth of scrolling.
     const ball = (list: DrawList) => only(list, "headBall")[0];
-    expect(ball(shifted)?.x).toBeCloseTo(playhead?.x ?? 0, 6);
+    expect(ball(still)?.x).toBeCloseTo(
+      (playhead?.x ?? 0) - (SONG_TIME - 5.845) * pixelsPerSecond,
+      6,
+    );
+    expect(ball(shifted)?.x).toBeCloseTo(
+      (ball(still)?.x ?? 0) + OFFSET * pixelsPerSecond,
+      6,
+    );
   });
 });

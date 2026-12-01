@@ -1,7 +1,8 @@
 /**
  * The sing screen's one `requestAnimationFrame` loop. Each frame it reads the
  * time to draw in exactly one place (`songTime()` minus the Stage's A/V
- * offset), computes the draw list with the pure `frame()` and hands it to the
+ * offset), moves the lanes' judged points to `songTime()` (ADR 0009),
+ * computes the draw list with the pure `frame()` and hands it to the
  * painter. Nothing else in the frontend reads the media element's position.
  *
  * Effects move on real frame time instead (#134): before drawing, the loop
@@ -20,6 +21,7 @@ import type { SingTheme } from "../../theme/themes";
 import { GoldenSparkles } from "./effects";
 import { frame, type DrawList, type SingState } from "./frame";
 import type { LaneLayout } from "./laneLayout";
+import { advanceTraces } from "./pitchTrace";
 import {
   DEFAULT_SING_LOOK,
   DEFAULT_SING_THEME,
@@ -89,8 +91,12 @@ export function createRenderLoop(options: RenderLoopOptions): RenderLoop {
       layout = singLayout(state);
       layoutBottom = bottom;
     }
-    // The one place the drawing time is read.
-    const drawTime = options.clock().songTime() - options.avOffset();
+    // The one place the drawing time is read. The lanes' judged points move
+    // on the Song clock itself (the scoring tick moves them too), and the
+    // drawing runs the A/V offset behind it.
+    const songTime = options.clock().songTime();
+    advanceTraces(state.lanes, songTime);
+    const drawTime = songTime - options.avOffset();
     const theme = options.theme?.() ?? DEFAULT_SING_THEME;
     const list = frame(state, drawTime, layout, theme);
     // A head ball on a golden Note sparkles (Effects full or calm); the new
