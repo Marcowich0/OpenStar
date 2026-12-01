@@ -242,7 +242,7 @@ export interface StageSong {
    * Hands the readings waiting in the Local mics' reading rings to the Pitch
    * router (`PitchRouter.pump`): the sing screen calls it first each frame.
    */
-  pump(): void;
+  pump: () => void;
   dispose(): void;
 }
 
