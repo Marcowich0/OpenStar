@@ -49,8 +49,20 @@ const CONDITIONS: { name: string; netem: string[] | null }[] = [
     netem: ["delay", "5ms", "4ms", "loss", "3%"],
   },
   {
-    name: "jitter 5±3 ms, 5 % bursty loss",
-    netem: ["delay", "5ms", "3ms", "loss", "5%", "25%"],
+    // Gilbert-Elliott: into a bad state 1 % of packets, out 30 %; 70 % lost
+    // in it, 0.1 % outside: about 2.3 % lost, in bursts of about 3.
+    name: "jitter 5±3 ms, bursty loss (Gilbert-Elliott)",
+    netem: [
+      "delay",
+      "5ms",
+      "3ms",
+      "loss",
+      "gemodel",
+      "1%",
+      "30%",
+      "70%",
+      "0.1%",
+    ],
   },
 ];
 

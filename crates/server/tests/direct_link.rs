@@ -4,7 +4,8 @@
 //! Stage's step goes to that Phone alone, and only the active Stage may send
 //! one; nothing is queued while there is no Stage; over-long steps and a Mic
 //! bridge's are dropped; a Phone that has only signalled is still reported
-//! closed; and every Phone hears when the active Stage changes.
+//! closed; and every Phone that has signalled hears when the active Stage
+//! changes.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
@@ -271,10 +272,11 @@ async fn a_mic_bridges_step_is_dropped() {
 }
 
 #[tokio::test]
-async fn every_phone_hears_when_the_active_stage_changes() {
+async fn every_phone_that_signalled_hears_when_the_active_stage_changes() {
     let app = TestApp::start().await;
     let mut old_stage = open_stage(&app).await;
     let mut phone = open_phone(&app).await;
+    let mut silent = open_phone(&app).await;
     phone
         .send(&ClientMessage::RtcSignal { signal: offer(1) })
         .await;
@@ -307,4 +309,14 @@ async fn every_phone_hears_when_the_active_stage_changes() {
         next_relayed(&mut phone).await,
         ServerMessage::RtcStageChanged
     );
+
+    // A Phone that never offered a link is never told.
+    loop {
+        silent.send(&ClientMessage::Ping { nonce: 9 }).await;
+        match silent.recv().await {
+            ServerMessage::Pong { nonce: 9 } => break,
+            ServerMessage::RtcStageChanged => panic!("a silent Phone heard rtcStageChanged"),
+            _ => {}
+        }
+    }
 }

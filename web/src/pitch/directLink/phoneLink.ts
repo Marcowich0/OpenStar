@@ -17,6 +17,10 @@
 //   acknowledged is sent again over the WebSocket, and from then on each
 //   reading and ping goes both ways, until an ack comes back on the link.
 //   The Stage's gate drops whichever copy arrives second.
+//   A reading also goes both ways when the link still holds bytes from
+//   earlier sends (`bufferedAmount`): after a burst of loss the channel's
+//   congestion control can hold messages back for tens of milliseconds
+//   without the Stage falling silent for `STALL_MS`.
 //
 // The link closes when the mic stops (`stop`), when the WebSocket drops (it
 // is the link's signalling, and its close is the lost-Mic signal), and when
@@ -413,11 +417,15 @@ export function createPhoneLink(options: PhoneLinkOptions): PhoneLink {
         mode === "directLink" ? barrier : null,
       );
       repeated = [...repeated, reading].slice(-REPEATED_READINGS);
+      // Bytes still waiting from earlier sends, one reading apart, mean the
+      // channel's congestion control holds it back (after a burst of loss):
+      // this reading goes over the WebSocket too.
+      const held = (attempt?.channel.bufferedAmount ?? 0) > 0;
       if (!sendOnLink(data)) {
         sendOverSocket(reading);
         return;
       }
-      if (mode === "both") {
+      if (mode === "both" || held) {
         sendOverSocket(reading);
         return;
       }

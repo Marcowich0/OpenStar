@@ -277,6 +277,22 @@ describe("a Direct link", () => {
     expect(t.link.path()).toBe("directLink");
   });
 
+  it("sends a reading over the WebSocket too while the link holds back earlier ones", async () => {
+    const t = setUp();
+    t.link.start();
+    await settle();
+    t.sing(2);
+    const channel = t.phonePeer().channel;
+    if (!channel) throw new Error("no channel");
+    channel.bufferedAmount = 200;
+    t.sing(2);
+    channel.bufferedAmount = 0;
+    t.sing(2);
+    expect(t.overSocket()).toBe(2);
+    expect(t.link.path()).toBe("directLink");
+    expect(t.times()).toEqual(all(60));
+  });
+
   it("keeps capture order, repeats nothing and loses little over a lossy, reordering link", async () => {
     const t = setUp();
     t.link.start();

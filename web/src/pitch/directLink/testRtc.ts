@@ -22,6 +22,8 @@ export interface FakeNetwork {
 
 export class FakeChannel implements LinkChannel {
   readyState: RTCDataChannelState = "connecting";
+  /** Set by a test: bytes the channel has not yet put on the network. */
+  bufferedAmount = 0;
   binaryType: BinaryType = "blob";
   onopen: (() => void) | null = null;
   onclose: (() => void) | null = null;

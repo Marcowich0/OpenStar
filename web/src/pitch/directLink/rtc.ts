@@ -6,6 +6,8 @@
 export interface LinkChannel {
   readonly label: string;
   readonly readyState: RTCDataChannelState;
+  /** Bytes sent that the channel has not yet put on the network. */
+  readonly bufferedAmount: number;
   binaryType: BinaryType;
   onopen: (() => void) | null;
   onclose: (() => void) | null;

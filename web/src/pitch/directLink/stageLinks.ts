@@ -96,12 +96,21 @@ export function createStageLinks(options: StageLinksOptions): StageLinks {
     if (tell) options.send(link.mic, { kind: "close", link: link.link });
   }
 
+  /** Sends on the link's channel; a channel that is closing ends the link. */
+  function sendOn(link: Link, data: ArrayBuffer) {
+    try {
+      link.channel?.send(data);
+    } catch {
+      end(link, false);
+    }
+  }
+
   function receive(link: Link, data: unknown) {
     const message = decodePhoneMessage(data);
     if (!message || links.get(relayedMicKey(link.mic)) !== link) return;
-    const channel = link.channel;
     if (message.kind === "ping") {
-      channel?.send(
+      sendOn(
+        link,
         encodePong({
           t0: message.t0,
           ts: pageClock.now(),
@@ -114,7 +123,7 @@ export function createStageLinks(options: StageLinksOptions): StageLinks {
     const now = pageClock.now();
     if (now - link.lastAckAt < ACK_EVERY_MS) return;
     link.lastAckAt = now;
-    channel?.send(encodeAck(gate.newest(link.mic) ?? Number.NEGATIVE_INFINITY));
+    sendOn(link, encodeAck(gate.newest(link.mic) ?? Number.NEGATIVE_INFINITY));
   }
 
   function answer(mic: MicId, offered: number, sdp: string) {
