@@ -19,7 +19,7 @@ import {
   type TracePoint,
 } from "./frame";
 import { laneLayout } from "./laneLayout";
-import { TRACE_HOLD_SECONDS } from "./pitchTrace";
+import { TRACE_BRIDGE_SECONDS, TRACE_HOLD_SECONDS } from "./pitchTrace";
 
 // Beat b starts at Song time 1 + b / 2 (Beat 0 at 1 s, half a second a Beat).
 const grid = { gapSeconds: 1, beatsPerMinute: 120 };
@@ -113,102 +113,209 @@ function last<T>(items: readonly T[]): T {
   return item;
 }
 
+/** Unvoiced readings (clarity 0.5) every 10 ms from `from` to `to`. */
+function unvoiced(from: number, to: number): Reading[] {
+  return sung(from, to, 60).map((r) => ({ ...r, clarity: 0.5 }));
+}
+
+/** The pill of the Note starting at Beat `start`. */
+function pillAt(list: readonly DrawEntry[], start: number) {
+  const pill = list.find((e) => e.type === "pill" && e.note.start === start);
+  if (pill?.type !== "pill") throw new Error("no pill");
+  return pill;
+}
+
+/** x of Song time `t` with the playhead at `playhead`: 88 px a second. */
+function xAt(t: number, playhead: number): number {
+  return 600 + (t - playhead) * 88;
+}
+
 describe("the pitch trace held to the playhead", () => {
-  it("reaches the playhead flat at the newest reading's pitch, with the head ball there", () => {
+  it("reaches the playhead flat on the Note it hits, with the head ball there", () => {
     // Sung at C4 + 20 cents from 3.0 s to 3.5 s; the playhead is at 3.7 s.
     const list = frame(state(trace(buffer(sung(3, 3.5, 60.2)))), 3.7, oneLane);
+    const bars = lines(list);
+    expect(bars).toHaveLength(1);
     const pts = points(list);
-    const real = pts.filter((p) => !p.guessed);
-    expect(real).toHaveLength(51);
-    expect(last(real).songTime).toBe(3.5);
-    const end = last(pts);
-    expect(end).toMatchObject({ songTime: 3.7, x: 600, guessed: true });
-    expect(end.pitch).toBeCloseTo(0.2, 9);
-    // Every guessed point holds the newest reading's pitch.
-    for (const p of pts.filter((q) => q.guessed))
-      expect(p.pitch).toBeCloseTo(0.2, 9);
-    // x follows Song time: 44 px per Beat, 2 Beats a second.
-    expect(real[0]?.x).toBeCloseTo(600 - 0.7 * 2 * 44, 9);
+    // One bar: where it began, the newest reading, and the held end.
+    expect(pts.map((p) => [p.songTime, p.guessed])).toEqual([
+      [3, false],
+      [3.5, false],
+      [3.7, true],
+    ]);
+    expect(last(pts).x).toBe(600);
+    // Dead straight on the Note's own pitch, not 20 cents off it.
+    const pill = pillAt(list, 4);
+    for (const p of pts) {
+      expect(p.pitch).toBe(0);
+      expect(p.hit).toBe(true);
+      expect(p.y).toBeCloseTo(pill.y + pill.height / 2, 9);
+    }
+    // The bar begins half its width in, so its round end starts at 3.0 s.
+    expect(pts[0]?.x).toBeCloseTo(
+      xAt(3, 3.7) + (bars[0]?.hit.width ?? 0) / 2,
+      9,
+    );
 
     const balls = list.filter((e) => e.type === "headBall");
     expect(balls).toEqual([
-      expect.objectContaining({
-        lane: 0,
-        x: 600,
-        y: end.y,
-        colour: "cherry",
-      }),
+      expect.objectContaining({ lane: 0, x: 600, y: last(pts).y, pitch: 0 }),
     ]);
   });
 
-  it("puts a point at the same height as a pill of the same pitch", () => {
-    const list = frame(state(trace(buffer(sung(3, 3.5, 60)))), 3.5, oneLane);
-    const pill = list.find((e) => e.type === "pill" && e.note.start === 4);
-    if (pill?.type !== "pill") throw new Error("no pill");
-    expect(last(points(list)).y).toBeCloseTo(pill.y + pill.height / 2, 9);
+  it("draws a wavering held Note dead straight", () => {
+    // ±40 cents of vibrato at 5 Hz around C4, with detector jitter.
+    const wavering = sung(3, 3.8, 60).map((r, i) => ({
+      ...r,
+      pitch:
+        60 + 0.4 * Math.sin(r.songTime * 2 * Math.PI * 5) + ((i * 7) % 5) / 100,
+    }));
+    const list = frame(state(trace(buffer(wavering))), 3.8, oneLane);
+    expect(lines(list)).toHaveLength(1);
+    expect(new Set(points(list).map((p) => p.y)).size).toBe(1);
+  });
+
+  it("ignores a single reading's spike", () => {
+    const spiked = sung(3, 3.6, 60).map((r) =>
+      r.songTime === 3.3 ? { ...r, pitch: 67 } : r,
+    );
+    const list = frame(state(trace(buffer(spiked))), 3.6, oneLane);
+    expect(lines(list)).toHaveLength(1);
+    expect(points(list).every((p) => p.pitch === 0 && p.hit)).toBe(true);
+  });
+
+  it("draws a miss on the nearest whole semitone", () => {
+    // 240 cents above C4 at Medium: a miss, drawn on D4 (2).
+    const pts = points(
+      frame(state(trace(buffer(sung(3, 3.5, 62.4)))), 3.5, oneLane),
+    );
+    for (const p of pts) expect(p).toMatchObject({ pitch: 2, hit: false });
+  });
+});
+
+describe("moving to a new level", () => {
+  it("moves once the new level has held, drawn where it began", () => {
+    // C4 until 3.5 s, then E4 (a miss on the C4 Note) from 3.51 s.
+    const readings = buffer([...sung(3, 3.5, 60), ...sung(3.51, 3.8, 64)]);
+    const bars = lines(frame(state(trace(readings)), 3.8, oneLane));
+    expect(bars).toHaveLength(2);
+    const [first, second] = bars.map((b) => b.points);
+    // The median turns at the fourth E4 reading (3.54 s): the move is drawn there.
+    expect(last(first ?? [])).toMatchObject({
+      songTime: 3.54,
+      pitch: 0,
+      hit: true,
+    });
+    expect(second?.[0]).toMatchObject({ songTime: 3.54, pitch: 4, hit: false });
+  });
+
+  it("holds the old level until the new one has lasted 60 ms, or 30 ms onto a hit", () => {
+    const readings = buffer([...sung(3, 3.5, 60), ...sung(3.51, 3.59, 64)]);
+    // The E4 median began at 3.54 s: at 3.59 s it has held 50 ms, not yet 60.
+    const waiting = lines(frame(state(trace(readings)), 3.59, oneLane));
+    expect(waiting).toHaveLength(1);
+    expect(points(waiting).every((p) => p.pitch === 0)).toBe(true);
+    push(readings, { songTime: 3.6, pitch: 64 });
+    expect(lines(frame(state(trace(readings)), 3.6, oneLane))).toHaveLength(2);
+
+    // Back onto the Note: 30 ms is enough.
+    const back = buffer([...sung(3, 3.3, 64), ...sung(3.31, 3.37, 60)]);
+    const moved = lines(frame(state(trace(back)), 3.37, oneLane));
+    expect(moved).toHaveLength(2);
+    expect(moved[1]?.points[0]).toMatchObject({
+      songTime: 3.34,
+      pitch: 0,
+      hit: true,
+    });
   });
 });
 
 describe("readings replacing the guess", () => {
-  it("draws a later reading in place of the guessed part it covers, in the next frame", () => {
+  it("draws later readings in place of the guessed part they cover, in the next frame", () => {
     const readings = buffer(sung(3, 3.5, 60));
     const s = state(trace(readings));
-    const before = points(frame(s, 3.6, oneLane));
-    expect(before.filter((p) => p.songTime > 3.5).every((p) => p.guessed)).toBe(
-      true,
-    );
-    // Delayed readings arrive: the Player went up a semitone at 3.51 s.
-    for (const r of sung(3.51, 3.58, 61)) push(readings, r);
-    const after = points(frame(s, 3.6, oneLane));
-    const covered = after.filter((p) => p.songTime > 3.5 && p.songTime <= 3.58);
-    expect(covered).toHaveLength(8);
-    for (const p of covered) {
-      expect(p.guessed).toBe(false);
-      expect(p.pitch).toBeCloseTo(1, 9);
-    }
-    // Only the stretch after the newest reading is still guessed, at its pitch.
-    const guessed = after.filter((p) => p.guessed);
-    expect(guessed.every((p) => p.songTime > 3.58)).toBe(true);
-    expect(last(guessed).pitch).toBeCloseTo(1, 9);
+    const before = points(frame(s, 3.7, oneLane));
+    expect(last(before)).toMatchObject({
+      songTime: 3.7,
+      guessed: true,
+      pitch: 0,
+    });
+    // Delayed readings arrive: the Player went up to E4 at 3.51 s.
+    for (const r of sung(3.51, 3.65, 64)) push(readings, r);
+    const bars = lines(frame(s, 3.7, oneLane));
+    expect(bars).toHaveLength(2);
+    const held = bars[1]?.points ?? [];
+    expect(held[0]).toMatchObject({ songTime: 3.54, pitch: 4, guessed: false });
+    expect(held.at(-2)).toMatchObject({ songTime: 3.65, guessed: false });
+    expect(last(held)).toMatchObject({
+      songTime: 3.7,
+      pitch: 4,
+      guessed: true,
+    });
   });
 });
 
-describe("when the guess stops", () => {
+describe("short dropouts and when the line ends", () => {
+  it("holds its level through unvoiced readings for up to 100 ms", () => {
+    const readings = buffer([
+      ...sung(3, 3.2, 60),
+      ...unvoiced(3.21, 3.3),
+      ...sung(3.31, 3.5, 60),
+    ]);
+    const list = frame(state(trace(readings)), 3.5, oneLane);
+    expect(lines(list)).toHaveLength(1);
+    expect(list.some((e) => e.type === "headBall")).toBe(true);
+  });
+
+  it("keeps the head ball through a dropout still short enough to hold", () => {
+    const readings = buffer([...sung(3, 3.5, 60), ...unvoiced(3.51, 3.56)]);
+    const list = frame(state(trace(readings)), 3.6, oneLane);
+    expect(last(points(list))).toMatchObject({ songTime: 3.6, guessed: true });
+    expect(list.some((e) => e.type === "headBall")).toBe(true);
+  });
+
+  it("ends the line where the voice stopped after a longer unvoiced stretch, and starts a new bar after it", () => {
+    const readings = buffer([
+      ...sung(3, 3.2, 60),
+      ...unvoiced(3.21, 3.4),
+      ...sung(3.41, 3.6, 60),
+    ]);
+    const bars = lines(frame(state(trace(readings)), 3.6, oneLane));
+    expect(bars).toHaveLength(2);
+    expect(last(bars[0]?.points ?? []).songTime).toBe(3.2);
+    expect(bars[1]?.points[0]?.songTime).toBe(3.41);
+  });
+
   it.each([
     ["below the Mic threshold", { loudness: THRESHOLD - 1 }],
     ["under clarity 0.8", { clarity: 0.79 }],
     ["without a pitch", { pitch: null }],
-  ])("guesses nothing after a reading %s, and shows no head ball", (_, r) => {
+  ])(
+    "guesses nothing after 100 ms of readings %s, and shows no head ball",
+    (_, r) => {
+      const readings = buffer([
+        ...sung(3, 3.5, 60),
+        ...sung(3.51, 3.65, 60).map((q) => ({ ...q, ...r })),
+      ]);
+      const list = frame(state(trace(readings)), 3.7, oneLane);
+      const pts = points(list);
+      expect(pts.some((p) => p.guessed)).toBe(false);
+      expect(last(pts).songTime).toBe(3.5);
+      expect(list.some((e) => e.type === "headBall")).toBe(false);
+    },
+  );
+
+  it("uses exactly the scorer's voiced rule: clarity 0.8 at the threshold is voiced", () => {
     const readings = buffer([
       ...sung(3, 3.5, 60),
-      { songTime: 3.51, pitch: 60, ...r },
+      ...sung(3.51, 3.65, 60).map((q) => ({
+        ...q,
+        clarity: 0.8,
+        loudness: THRESHOLD,
+      })),
     ]);
-    const list = frame(state(trace(readings)), 3.6, oneLane);
-    const pts = points(list);
-    expect(pts.some((p) => p.guessed)).toBe(false);
-    expect(last(pts).songTime).toBe(3.5);
-    expect(list.some((e) => e.type === "headBall")).toBe(false);
-  });
-
-  it("uses exactly the scorer's voiced rule: clarity 0.8 at the threshold still guesses", () => {
-    const readings = buffer([
-      ...sung(3, 3.5, 60),
-      { songTime: 3.51, pitch: 60, clarity: 0.8, loudness: THRESHOLD },
-    ]);
-    const pts = points(frame(state(trace(readings)), 3.6, oneLane));
-    expect(last(pts)).toMatchObject({ songTime: 3.6, guessed: true });
-  });
-
-  it("breaks the line at unvoiced readings and starts a new run after them", () => {
-    const readings = buffer([
-      ...sung(3, 3.2, 60),
-      { songTime: 3.21, pitch: null },
-      ...sung(3.22, 3.4, 60),
-    ]);
-    const runs = lines(frame(state(trace(readings)), 3.4, oneLane));
-    expect(runs).toHaveLength(2);
-    expect(last(runs[0]?.points ?? []).songTime).toBe(3.2);
-    expect(runs[1]?.points[0]?.songTime).toBe(3.22);
+    const pts = points(frame(state(trace(readings)), 3.7, oneLane));
+    expect(last(pts)).toMatchObject({ songTime: 3.7, guessed: true });
   });
 
   it("stops the guess once the playhead is 600 ms past the newest reading", () => {
@@ -226,8 +333,9 @@ describe("when the guess stops", () => {
     expect(ended.some((e) => e.type === "headBall")).toBe(false);
   });
 
-  it("keeps the 600 ms in one named constant", () => {
+  it("keeps its numbers in named constants", () => {
     expect(TRACE_HOLD_SECONDS).toBe(0.6);
+    expect(TRACE_BRIDGE_SECONDS).toBe(0.1);
   });
 });
 
@@ -242,41 +350,55 @@ describe("readings ahead of the playhead", () => {
   });
 });
 
-describe("the octave fold", () => {
-  it("folds a point to the octave nearest the Note under it", () => {
-    // An octave and 30 cents above the C4 Note under it, and two octaves below.
-    const up = points(
-      frame(state(trace(buffer(sung(3, 3.2, 72.3)))), 3.2, oneLane),
+describe("octaves", () => {
+  it("draws a hit an octave or two away on the Note itself", () => {
+    for (const pitch of [72.3, 35.9]) {
+      const pts = points(
+        frame(state(trace(buffer(sung(3, 3.2, pitch)))), 3.2, oneLane),
+      );
+      for (const p of pts) expect(p).toMatchObject({ pitch: 0, hit: true });
+    }
+    // A miss an octave up is drawn in the Note's octave.
+    const miss = points(
+      frame(state(trace(buffer(sung(3, 3.2, 74.4)))), 3.2, oneLane),
     );
-    for (const p of up) expect(p.pitch).toBeCloseTo(0.3, 9);
-    const down = points(
-      frame(state(trace(buffer(sung(3, 3.2, 35.9)))), 3.2, oneLane),
-    );
-    for (const p of down) expect(p.pitch).toBeCloseTo(-0.1, 9);
+    for (const p of miss) expect(p).toMatchObject({ pitch: 2, hit: false });
   });
 
-  it("folds to the nearest Note in time where no Note is under the point", () => {
-    // Beats 8–9 (5 s to 6 s) have no Note: Beat 8 is nearest the C4 Note
-    // (ends at Beat 7), Beat 9 nearest the E4 Note (starts at Beat 10).
-    // A4 (9) folds to −3 against C4 (0) and stays 9 against E4 (4).
+  it("keeps the octave across a Note boundary instead of jumping an octave", () => {
+    // C4 on Beats 4–7, G4 on Beats 8–11: still on C4 into the G4 Note, which
+    // is 7 semitones off, nearer the C an octave up. The line stays on C4.
+    const boundary = [note("normal", 4, 4, 0), note("normal", 8, 4, 7)];
+    const list = frame(
+      state(trace(buffer(sung(4.5, 5.4, 60))), boundary),
+      5.4,
+      oneLane,
+    );
+    const pts = points(list);
+    expect(pts.every((p) => p.pitch === 0)).toBe(true);
+    // A hit on the C4 Note, then a miss once the G4 Note is under it.
+    expect(lines(list).map((b) => b.points[0]?.hit)).toEqual([true, false]);
+  });
+
+  it("keeps the octave through a gap between Notes", () => {
+    // Beats 8–9 (5 s to 6 s) have no Note: Beat 8 folds to C4, Beat 9 to E4.
+    // A4 (9) is drawn at −3, near C4, and stays there rather than jumping up.
     const pts = points(
       frame(state(trace(buffer(sung(5, 5.9, 69)))), 5.9, oneLane),
     );
-    const beat8 = pts.filter((p) => p.songTime < 5.5);
-    const beat9 = pts.filter((p) => p.songTime >= 5.5);
-    expect(beat8.length).toBeGreaterThan(0);
-    expect(beat9.length).toBeGreaterThan(0);
-    for (const p of beat8) expect(p.pitch).toBeCloseTo(-3, 9);
-    for (const p of beat9) expect(p.pitch).toBeCloseTo(9, 9);
-    // Before the first Note and after the last, the first and last Notes.
+    expect(pts.length).toBeGreaterThan(0);
+    for (const p of pts) expect(p.pitch).toBe(-3);
+  });
+
+  it("folds a new line to the nearest Note in time: the first before the Notes, the last after", () => {
     const early = points(
       frame(state(trace(buffer(sung(1, 1.2, 69)))), 1.2, oneLane),
     );
-    for (const p of early) expect(p.pitch).toBeCloseTo(-3, 9);
+    for (const p of early) expect(p.pitch).toBe(-3);
     const late = points(
       frame(state(trace(buffer(sung(9, 9.2, 69)))), 9.2, oneLane),
     );
-    for (const p of late) expect(p.pitch).toBeCloseTo(9, 9);
+    for (const p of late) expect(p.pitch).toBe(9);
   });
 });
 
@@ -287,48 +409,46 @@ describe("hit colouring", () => {
     note("rap", 8, 2, 0),
     note("freestyle", 12, 2, 0),
   ];
-  // A sweep across the tolerances, octaves off, and voiced readings only.
-  const sweep: Reading[] = [];
-  for (let i = 0; i < 400; i++) {
-    const cents = ((i * 37) % 700) - 350;
-    const octave = 12 * ((i % 3) - 1);
-    sweep.push({ songTime: 3 + i / 100, pitch: 60 + octave + cents / 100 });
-  }
 
-  it.each(["easy", "medium", "hard"] as Difficulty[])(
-    "agrees with the scorer's readingHits on every reading at %s",
-    (difficulty) => {
-      const readings = buffer(sweep);
-      const s = state(trace(readings, { difficulty }), mixed);
-      // Drawn from several playheads, so every reading is on screen once.
-      const seen = new Map<number, boolean>();
-      for (const t of [5, 7]) {
-        for (const p of points(frame(s, t, oneLane))) {
-          if (!p.guessed) seen.set(p.songTime, p.hit);
-        }
-      }
-      let hits = 0;
-      for (const r of sweep) {
-        const beat = Math.floor((r.songTime - 1) * 2 + 1e-9);
-        const under = mixed.find(
-          (n) => beat >= n.start && beat < n.start + n.length,
-        );
-        const expected = under
-          ? readingHits(
-              { pitch: r.pitch, clarity: 0.95, loudness: -20 },
-              THRESHOLD,
-              under,
-              difficulty,
-            )
-          : false;
-        expect(seen.get(r.songTime), String(r.songTime)).toBe(expected);
-        if (expected) hits += 1;
-      }
-      // The sweep has both hits and misses at every Difficulty.
-      expect(hits).toBeGreaterThan(0);
-      expect(hits).toBeLessThan(sweep.length);
+  it.each([
+    ["easy", 62.4, true],
+    ["easy", 62.6, false],
+    ["medium", 61.5, true],
+    ["medium", 61.6, false],
+    ["hard", 60.5, true],
+    ["hard", 60.6, false],
+  ] as [Difficulty, number, boolean][])(
+    "at %s, a held %f is a hit exactly when the scorer's test passes",
+    (difficulty, pitch, hit) => {
+      const pts = points(
+        frame(
+          state(trace(buffer(sung(3, 3.3, pitch)), { difficulty }), mixed),
+          3.3,
+          oneLane,
+        ),
+      );
+      expect(
+        readingHits(
+          { pitch, clarity: 0.95, loudness: -20 },
+          THRESHOLD,
+          note("normal", 4, 4, 0),
+          difficulty,
+        ),
+      ).toBe(hit);
+      for (const p of pts) expect(p.hit).toBe(hit);
     },
   );
+
+  it("hits a Rap Note with any voice, on the Note; never a Freestyle Note", () => {
+    const rap = points(
+      frame(state(trace(buffer(sung(5.1, 5.4, 67))), mixed), 5.4, oneLane),
+    );
+    for (const p of rap) expect(p).toMatchObject({ pitch: 0, hit: true });
+    const free = points(
+      frame(state(trace(buffer(sung(7.1, 7.4, 60))), mixed), 7.4, oneLane),
+    );
+    for (const p of free) expect(p.hit).toBe(false);
+  });
 
   it("calls the scorer's exported test, never its own", () => {
     const spy = vi.spyOn(scorer, "readingHits");
@@ -337,79 +457,85 @@ describe("hit colouring", () => {
     spy.mockRestore();
   });
 
-  it("tests guessed points at their held pitch, against the Note under each", () => {
+  it("keeps the held level's colour in the guessed part, even past its Note", () => {
     // Held 100 cents sharp of C4: a hit at Easy and Medium, a miss at Hard.
     for (const [difficulty, hit] of [
       ["easy", true],
       ["medium", true],
       ["hard", false],
     ] as const) {
-      const pts = points(
+      const guessed = points(
         frame(
           state(trace(buffer(sung(3, 3.2, 61)), { difficulty })),
           3.7,
           oneLane,
         ),
-      );
-      const guessed = pts.filter((p) => p.guessed);
+      ).filter((p) => p.guessed);
       expect(guessed.length).toBeGreaterThan(0);
       for (const p of guessed) expect(p.hit).toBe(hit);
     }
-    // Held across into a Beat with no Note under it: those points miss.
+    // Held across into a Beat with no Note under it: the guess does not
+    // re-judge, so it cannot flicker before the real readings arrive.
     const across = points(
       frame(state(trace(buffer(sung(4.7, 4.8, 60)))), 5.2, oneLane),
     ).filter((p) => p.guessed);
-    // Beat 7 ends at 5 s: the boundary gets a point for each side, so the
-    // held stretch in Beat 7 hits and the one in Beat 8 misses.
-    expect(across.map((p) => [p.songTime, p.hit])).toEqual([
-      [5, true],
-      [5, false],
-      [5.2, false],
-    ]);
+    expect(across.map((p) => [p.songTime, p.hit])).toEqual([[5.2, true]]);
   });
+});
 
-  it("draws the ink edge 1.5 × as thick in High contrast: 7.5 px beyond the hit stroke instead of 5", () => {
-    const [line] = lines(
-      frame(
-        state(trace(buffer(sung(3, 3.2, 60)))),
-        3.2,
-        oneLane,
-        THEMES.highContrast.sing,
-      ),
-    );
-    expect(line?.hit).toMatchObject({ width: 12, edgeWidth: 19.5 });
-  });
-
-  it("styles hits in the Party colour over an ink edge and misses thin ink", () => {
-    const [line] = lines(
-      frame(state(trace(buffer(sung(3, 3.2, 60)))), 3.2, oneLane),
-    );
+describe("the bars' looks", () => {
+  it("fills a hit Note in: the Party colour at the pill's thickness, over an edge in its outline's colour and width", () => {
+    const list = frame(state(trace(buffer(sung(3, 3.6, 60)))), 3.6, oneLane);
+    const [line] = lines(list);
+    const pill = pillAt(list, 4);
+    const width = Math.max(10, pill.height);
     expect(line?.hit).toEqual({
       colour: "cherry",
-      width: 12,
-      edge: "--color-ink",
-      edgeWidth: 17,
+      width,
+      edge: "--color-on-bright",
+      edgeWidth: width + pill.outlineWidth,
     });
+    // Sung from the Note's start: the bar begins exactly where the pill does.
+    expect((line?.points[0]?.x ?? 0) - width / 2).toBeCloseTo(pill.x, 9);
+    expect(isPaletteKey(line?.hit.colour)).toBe(true);
+  });
+
+  it("draws the edge with the pills' thicker outline in High contrast", () => {
+    const list = frame(
+      state(trace(buffer(sung(3, 3.2, 60)))),
+      3.2,
+      oneLane,
+      THEMES.highContrast.sing,
+    );
+    const [line] = lines(list);
+    const pill = pillAt(list, 4);
+    expect((line?.hit.edgeWidth ?? 0) - (line?.hit.width ?? 0)).toBe(
+      pill.outlineWidth,
+    );
+  });
+
+  it("draws misses thin in ink, thinner in lanes under 130 px", () => {
+    const [line] = lines(
+      frame(state(trace(buffer(sung(3, 3.2, 64)))), 3.2, oneLane),
+    );
     expect(line?.miss).toMatchObject({ colour: "--color-ink", alpha: 0.22 });
     expect(line?.miss.width).toBeCloseTo(6.6, 9);
     const narrow = lines(
       frame(
-        state(trace(buffer(sung(3, 3.2, 60)))),
+        state(trace(buffer(sung(3, 3.2, 64)))),
         3.2,
         laneLayout(4).slice(0, 1),
       ),
     )[0];
-    expect(narrow?.hit.width).toBe(9);
     expect(narrow?.miss.width).toBeCloseTo(4.95, 9);
     const known = new Set<unknown>(TOKEN_NAMES);
     for (const c of [line?.hit.edge, line?.miss.colour])
       expect(known.has(c)).toBe(true);
-    expect(isPaletteKey(line?.hit.colour)).toBe(true);
   });
 });
 
 describe("the head ball", () => {
-  it("sits at the playhead at the current folded pitch while the Player is voiced", () => {
+  it("sits at the playhead on the current level while the Player is voiced", () => {
     const list = frame(state(trace(buffer(sung(3, 3.5, 72.5)))), 3.55, oneLane);
     const ball = list.find((e) => e.type === "headBall");
     expect(ball).toMatchObject({
@@ -418,22 +544,20 @@ describe("the head ball", () => {
       radius: 14,
       colour: "cherry",
       rim: "--color-white",
+      pitch: 0,
     });
     if (ball?.type !== "headBall") throw new Error("no ball");
-    expect(ball.pitch).toBeCloseTo(0.5, 9);
     expect(ball.y).toBeCloseTo(last(points(list)).y, 9);
   });
 
-  it("is absent with no readings, after an unvoiced reading, and on a lost lane", () => {
+  it("is absent with no readings, after a long unvoiced stretch, and on a lost lane", () => {
     const has = (s: SingState, t: number) =>
       frame(s, t, oneLane).some((e) => e.type === "headBall");
     expect(has(state(trace(buffer([]))), 3.5)).toBe(false);
     expect(
       has(
-        state(
-          trace(buffer([...sung(3, 3.4, 60), { songTime: 3.41, pitch: null }])),
-        ),
-        3.45,
+        state(trace(buffer([...sung(3, 3.4, 60), ...unvoiced(3.41, 3.55)]))),
+        3.55,
       ),
     ).toBe(false);
     expect(
