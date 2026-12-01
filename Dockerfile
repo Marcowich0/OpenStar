@@ -31,7 +31,11 @@ RUN rustup target add wasm32-unknown-unknown
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
-RUN --mount=type=cache,id=openstar-cargo-registry,target=/usr/local/cargo/registry \
+# Each cargo stage (wasm, server, bridge) has its own registry cache id. BuildKit
+# runs these stages in parallel, and cargo's package lock lives in CARGO_HOME,
+# outside the mount, so a shared registry let two builds unpack the same crate
+# at once ("failed to unpack package ... File exists").
+RUN --mount=type=cache,id=openstar-cargo-registry-wasm,target=/usr/local/cargo/registry \
     --mount=type=cache,id=openstar-cargo-wasm-target,target=/src/target \
     cargo build --release --locked --target wasm32-unknown-unknown -p openstar-detector-wasm \
     && install -D -m 0644 target/wasm32-unknown-unknown/release/openstar_detector_wasm.wasm /out/openstar_detector.wasm
@@ -64,7 +68,7 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
 COPY --from=frontend /src/web/dist web/dist
-RUN --mount=type=cache,id=openstar-cargo-registry,target=/usr/local/cargo/registry \
+RUN --mount=type=cache,id=openstar-cargo-registry-server,target=/usr/local/cargo/registry \
     --mount=type=cache,id=openstar-cargo-target,target=/src/target \
     OPENSTAR_BUILD_ID="${OPENSTAR_BUILD_ID}" GITHUB_REF="${GITHUB_REF}" GITHUB_SHA="${GITHUB_SHA}" \
     cargo build --release --locked -p openstar \
@@ -107,7 +111,7 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
 COPY scripts/bridge-tarball.sh scripts/
-RUN --mount=type=cache,id=openstar-cargo-registry,target=/usr/local/cargo/registry \
+RUN --mount=type=cache,id=openstar-cargo-registry-bridge,target=/usr/local/cargo/registry \
     --mount=type=cache,id=openstar-cargo-bridge-target,target=/src/target \
     OPENSTAR_BUILD_ID="${OPENSTAR_BUILD_ID}" GITHUB_REF="${GITHUB_REF}" GITHUB_SHA="${GITHUB_SHA}" \
     cargo build --release --locked -p openstar-mic-bridge --bin openstar-mic-bridge \
