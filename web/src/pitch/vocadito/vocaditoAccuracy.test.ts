@@ -4,12 +4,15 @@
  * the real `detector-wasm` module (`just wasm` builds it), in 128-frame blocks
  * as an `AudioWorkletGlobalScope` feeds it. Measured per excerpt and overall:
  * the share of voiced reference frames where the reading, folded to the
- * reference's octave, is within 50 cents. The floors in
+ * reference's octave, is within 50 cents; and the same counting only the
+ * readings the scorer calls voiced (`isVoiced`, no Mic threshold), so a
+ * stricter voiced clarity floor shows up as lost singing. The floors in
  * `fixtures/vocadito/floors.json` only ever rise (`fixtures/README.md`).
  */
 
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { isVoiced } from "../../scoring/beatValues";
 import {
   PITCH_PROCESSOR_NAME,
   type PitchProcessorOptions,
@@ -25,6 +28,7 @@ import {
 
 interface Floors {
   overallMinPct: number;
+  voicedOverallMinPct: number;
   excerptMinPct: Record<string, number>;
 }
 
@@ -106,7 +110,12 @@ beforeAll(async () => {
 });
 
 /** The excerpt's readings, through a fresh processor, 128 frames per block. */
-function detect(name: string): { timeS: number; pitch: number | null }[] {
+function detect(name: string): {
+  timeS: number;
+  pitch: number | null;
+  clarity: number;
+  loudness: number;
+}[] {
   const { sampleRate, samples } = parseWav(readFile(`${FIXTURES}/${name}.wav`));
   scope.sampleRate = sampleRate;
   scope.currentFrame = 0;
@@ -122,6 +131,8 @@ function detect(name: string): { timeS: number; pitch: number | null }[] {
     .map((r) => ({
       timeS: (r.endFrame - HALF_WINDOW) / r.sampleRate,
       pitch: r.pitch,
+      clarity: r.clarity,
+      loudness: r.loudness,
     }));
 }
 
@@ -129,6 +140,14 @@ const pct = ({ hits, voicedFrames }: Accuracy) => (100 * hits) / voicedFrames;
 
 describe("detector accuracy on the Vocadito excerpts", () => {
   const measured = new Map<string, Accuracy>();
+  const readings = new Map<string, ReturnType<typeof detect>>();
+  const detected = (name: string) => {
+    const known = readings.get(name);
+    if (known) return known;
+    const made = detect(name);
+    readings.set(name, made);
+    return made;
+  };
 
   it("has about five excerpts, each with audio and a floor", () => {
     expect(excerpts.length).toBeGreaterThanOrEqual(5);
@@ -140,7 +159,7 @@ describe("detector accuracy on the Vocadito excerpts", () => {
   it.each(excerpts)(
     "$name stays at or above its floor",
     ({ name, reference }) => {
-      const accuracy = rawPitchAccuracy(reference, detect(name));
+      const accuracy = rawPitchAccuracy(reference, detected(name));
       measured.set(name, accuracy);
       expect(accuracy.voicedFrames).toBeGreaterThan(0);
       expect(
@@ -154,12 +173,30 @@ describe("detector accuracy on the Vocadito excerpts", () => {
     const sum = (key: keyof Accuracy) =>
       excerpts.reduce((total, { name, reference }) => {
         const accuracy =
-          measured.get(name) ?? rawPitchAccuracy(reference, detect(name));
+          measured.get(name) ?? rawPitchAccuracy(reference, detected(name));
         return total + accuracy[key];
       }, 0);
     const overall = { hits: sum("hits"), voicedFrames: sum("voicedFrames") };
     expect(pct(overall), "overall %").toBeGreaterThanOrEqual(
       floors.overallMinPct,
     );
+  });
+
+  it("stays at or above the voiced floor, counting only readings the scorer calls voiced", () => {
+    let hits = 0;
+    let voicedFrames = 0;
+    for (const { name, reference } of excerpts) {
+      const voiced = detected(name).map((r) => ({
+        timeS: r.timeS,
+        pitch: isVoiced(r, -Infinity) ? r.pitch : null,
+      }));
+      const accuracy = rawPitchAccuracy(reference, voiced);
+      hits += accuracy.hits;
+      voicedFrames += accuracy.voicedFrames;
+    }
+    expect(
+      pct({ hits, voicedFrames }),
+      "voiced overall %",
+    ).toBeGreaterThanOrEqual(floors.voicedOverallMinPct);
   });
 });

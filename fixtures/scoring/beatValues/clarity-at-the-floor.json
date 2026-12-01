@@ -1,0 +1,17 @@
+{
+  "description": "clarity exactly at the 0.5 floor is voiced: two of three readings at 0.5 give a pitch, the lower median",
+  "file": "#GAP:500 #BPM:120",
+  "gapSeconds": 0.5,
+  "beatsPerMinute": 480,
+  "songStartMs": 1000,
+  "micDelayMs": 100,
+  "micThresholdDbfs": -40,
+  "firstBeat": 0,
+  "lastBeat": 0,
+  "readings": [
+    { "captureTime": 1610, "pitch": 62.0, "clarity": 0.5, "loudness": -25 },
+    { "captureTime": 1650, "pitch": 60.0, "clarity": 0.5, "loudness": -25 },
+    { "captureTime": 1690, "pitch": 59.0, "clarity": 0.49, "loudness": -25 }
+  ],
+  "beatValues": [{ "kind": "pitch", "pitch": 60.0 }]
+}

@@ -27,7 +27,7 @@ analysed against it (each Mic alone).
 
 - A reading **counts for a tone** when its capture time is from 150 ms before to 700 ms
   after the tone's output time (both ends included), its pitch is within ±50 cents of
-  A4 (MIDI 69) after octave folding (both ends included), and its clarity is ≥ 0.8. A
+  A4 (MIDI 69) after octave folding (both ends included), and its clarity is ≥ 0.8 (stricter than the scorer's voiced floor of 0.5, see `CALIBRATION.minClarity`). A
   reading inside two tones' windows counts for the later tone.
 - A counting reading **starts a tone** when no counting reading came in the 200 ms
   before it (the first counting reading always does). Only those count for a tone's

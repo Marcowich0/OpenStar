@@ -9,14 +9,16 @@ import {
 } from "./micDiagnostics";
 
 const sung = { pitch: 57, clarity: 0.95, loudness: -24 };
-const breathy = { pitch: 57, clarity: 0.5, loudness: -24 };
+const breathy = { pitch: 57, clarity: 0.3, loudness: -24 };
 const quiet = { pitch: 57, clarity: 0.95, loudness: -36 };
 
 describe("sorting a reading against a Mic threshold, as the scorer does", () => {
-  it("is gated under the threshold, voiced at clarity 0.8 and up, else unvoiced", () => {
+  it("is gated under the threshold, voiced at clarity 0.5 and up, else unvoiced", () => {
     expect(frameKind(quiet, -30)).toBe("gated");
     expect(frameKind(sung, -30)).toBe("voiced");
     expect(frameKind(breathy, -30)).toBe("unvoiced");
+    expect(frameKind({ ...sung, clarity: 0.5 }, -30)).toBe("voiced");
+    expect(frameKind({ ...sung, clarity: 0.49 }, -30)).toBe("unvoiced");
     expect(frameKind({ ...sung, pitch: null }, -30)).toBe("unvoiced");
     // Exactly at the threshold passes it.
     expect(frameKind({ ...sung, loudness: -30 }, -30)).toBe("voiced");

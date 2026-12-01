@@ -19,8 +19,9 @@ synthetic tones in `fixtures/detector/`.
 - `vocadito_<n>_f0.csv`: one row per 256-sample frame (5.8 ms):
   `time in seconds,f0 in Hz`, from 0 s; `0.0` Hz is unvoiced.
 - `floors.json`: the accuracy floors, per excerpt (`excerptMinPct`, keyed by
-  the file name without extension) and over all voiced frames together
-  (`overallMinPct`).
+  the file name without extension), over all voiced frames together
+  (`overallMinPct`), and over all voiced frames counting only readings the
+  scorer calls voiced (`voicedOverallMinPct`).
 
 ## The test
 
@@ -30,7 +31,10 @@ runs each excerpt through the pitch worklet's real processor and the
 judged by the reading whose window centre (end frame − 1024) is nearest in
 time: a hit when that reading's pitch, folded to the reference's octave, is
 within 50 cents; an unvoiced reading is a miss. The share of hits must stay at
-or above its floor, per excerpt and overall.
+or above its floor, per excerpt and overall. The voiced floor counts the same
+way but treats a reading the scorer does not call voiced (`isVoiced`, clarity
+under `SCORING.voicedMinClarity`; no Mic threshold) as unvoiced, so a stricter
+voiced clarity floor shows up as lost singing.
 
 The floors were set from the first measured run and **only ever rise**
 (`fixtures/README.md`): when the detector gets better, raise them to the new

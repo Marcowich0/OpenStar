@@ -212,7 +212,7 @@ describe("Beat values with a Mic delay", () => {
     r.sing(beatMs(0) + 40 + 160, 60, { loudness: -50 });
     // Placed exactly on Beat 1's start: Beat 1. One voiced of three → voice
     // without pitch (two pass the threshold), not a pitch.
-    r.sing(beatMs(1) + 40, 61, { clarity: 0.5 });
+    r.sing(beatMs(1) + 40, 61, { clarity: 0.3 });
     r.sing(beatMs(1) + 40 + 100, 61);
     r.sing(beatMs(1) + 40 + 200, null, { loudness: -60 });
     r.run(beatMs(2) + 40 + 300);
@@ -452,7 +452,7 @@ describe("the outcome", () => {
       r.run(beatMs(b + 1));
       if (b === 1) {
         for (const o of [25, 85, 145])
-          r.sing(beatMs(b) + o, 60, { clarity: 0.5 });
+          r.sing(beatMs(b) + o, 60, { clarity: 0.3 });
       } else if (b !== 9) {
         singBeat(r, b, b === 4 ? 66 : 60);
       } else {
