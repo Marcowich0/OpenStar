@@ -56,7 +56,7 @@ Crates:
 - `live/`: the WebSocket client and live store: Party state, seats, the playing Song, toasts, Stage trust.
 - `api/`: the one `fetch` wrapper, typed endpoints, TanStack queries, change notices that invalidate queries.
 - `i18n/`: `t(key, params)`, the English catalogue `en.ts`, the text for server codes (`serverText.ts`).
-- `pitch/`: capture pipeline, the AudioWorklet with the WASM detector, sender clock, per-Player reading buffers.
+- `pitch/`: capture pipeline, the AudioWorklet with the WASM detector, sender clock, per-Player reading buffers, and the Phone's Direct link to the Stage with the Stage's reading gate (`directLink/`, ADR 0010).
 - `scoring/`: the scorer: Beat values, the judged point (ADR 0009), Line bonus and Line ratings, live scoring, Mic lost.
 - `clock/`: the Song clock, Beats from `#GAP`/`#BPM`, placing Pitch readings on Song time.
 - `playback/`: the Stage's media element, playback plan, gain chain, output time, Song previews, Skip intro.

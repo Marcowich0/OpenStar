@@ -120,6 +120,8 @@ export function createStageLinks(options: StageLinksOptions): StageLinks {
   function answer(mic: MicId, offered: number, sdp: string) {
     const key = relayedMicKey(mic);
     const earlier = links.get(key);
+    // The same offer twice is answered once.
+    if (earlier?.link === offered) return;
     if (earlier) end(earlier, false);
     // Not the Stage (any more): the server would refuse an answer, and the
     // Phone hears `rtcStageChanged` and offers the new Stage.

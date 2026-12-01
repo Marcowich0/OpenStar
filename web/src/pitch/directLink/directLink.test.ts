@@ -396,6 +396,31 @@ describe("a Direct link", () => {
     expect(t.offers()).toHaveLength(1);
   });
 
+  it("opens once when a step arrives twice", async () => {
+    const t = setUp();
+    // Every step the server relays arrives twice.
+    for (const listeners of [t.server.phoneSignals]) {
+      const original = [...listeners];
+      listeners.clear();
+      for (const listener of original)
+        listeners.add((signal) => {
+          listener(signal);
+          listener(signal);
+        });
+    }
+    const signal = t.stage.signal.bind(t.stage);
+    t.stage.signal = (mic, step) => {
+      signal(mic, step);
+      signal(mic, step);
+    };
+    t.link.start();
+    await settle();
+    expect(t.link.path()).toBe("directLink");
+    expect(t.stage.openCount()).toBe(1);
+    t.sing(3);
+    expect(t.times()).toEqual(all(30));
+  });
+
   it("falls back when ICE fails", async () => {
     const t = setUp();
     t.link.start();

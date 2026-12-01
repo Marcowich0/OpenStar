@@ -100,6 +100,8 @@ interface Attempt {
   peer: LinkPeer;
   channel: LinkChannel;
   open: boolean;
+  /** The Stage's answer came: a second one is ignored. */
+  answerSeen: boolean;
   /** The Stage's answer is applied: its candidates can be added. */
   answered: boolean;
   /** The Stage's candidates that came before its answer was applied. */
@@ -222,6 +224,7 @@ export function createPhoneLink(options: PhoneLinkOptions): PhoneLink {
       peer,
       channel,
       open: false,
+      answerSeen: false,
       answered: false,
       pending: [],
       timer: null,
@@ -333,6 +336,8 @@ export function createPhoneLink(options: PhoneLinkOptions): PhoneLink {
       if (!current || signal.link !== current.link) return;
       switch (signal.kind) {
         case "answer":
+          if (current.answerSeen) return;
+          current.answerSeen = true;
           current.peer
             .setRemoteDescription({ type: "answer", sdp: signal.sdp })
             .then(() => {

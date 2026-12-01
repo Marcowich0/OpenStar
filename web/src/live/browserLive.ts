@@ -38,7 +38,8 @@ export function stagePitch(): PitchRouter {
  * connection.
  */
 export function liveStore(): LiveStore {
-  browserStore ??= createLiveStore(
+  if (browserStore) return browserStore;
+  browserStore = createLiveStore(
     (handlers) =>
       createLiveClient({
         url: liveUrl(window.location),
