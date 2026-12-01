@@ -204,6 +204,7 @@ function Singing({
         state={perf.state ?? view.state}
         clock={view.clock}
         avOffset={avOffset.seconds}
+        pump={song.pump}
         backdrop={
           <SingBackdrop
             media={view.detail.media}

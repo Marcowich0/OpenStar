@@ -64,6 +64,8 @@ export interface SingScreenProps {
    * timestamp by default. A constant freezes them (the screenshot page).
    */
   frameTime?: () => number;
+  /** Hands waiting Local mic readings to the Pitch router, first each frame. */
+  pump?: () => void;
   /** The bottom layer: the music video, or the backdrop without one. */
   backdrop?: ReactNode;
   /** The top layer: toasts and overlays. */
@@ -112,6 +114,7 @@ export function SingScreen({
   clock,
   avOffset,
   frameTime,
+  pump,
   backdrop,
   children,
 }: SingScreenProps) {
@@ -127,9 +130,9 @@ export function SingScreen({
   const [images] = useState(() => createImageCache());
 
   // The loop reads the latest props each frame without restarting.
-  const latest = useRef({ state, clock, avOffset, frameTime, viewport });
+  const latest = useRef({ state, clock, avOffset, frameTime, pump, viewport });
   useEffect(() => {
-    latest.current = { state, clock, avOffset, frameTime, viewport };
+    latest.current = { state, clock, avOffset, frameTime, pump, viewport };
   });
 
   useEffect(() => {
@@ -175,6 +178,7 @@ export function SingScreen({
       state: () => latest.current.state,
       theme: () => THEMES[shownTheme()].sing,
       frameTime: (timestamp) => latest.current.frameTime?.() ?? timestamp,
+      pump: () => latest.current.pump?.(),
       paint: (list: DrawList) => {
         const view = latest.current.viewport;
         if (view !== transformFor) {

@@ -238,6 +238,11 @@ export interface StageSong {
   lastRound(): StageRound | null;
   /** Each change to a Player's running Score, Line results or lost state. */
   onScoring(listener: (change: LiveScoringChange) => void): () => void;
+  /**
+   * Hands the readings waiting in the Local mics' reading rings to the Pitch
+   * router (`PitchRouter.pump`): the sing screen calls it first each frame.
+   */
+  pump(): void;
   dispose(): void;
 }
 
@@ -797,6 +802,9 @@ export function createStageSong(options: StageSongOptions): StageSong {
 
   return {
     view: () => view,
+    pump: () => {
+      pitch.pump?.();
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => {
