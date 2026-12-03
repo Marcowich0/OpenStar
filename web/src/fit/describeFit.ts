@@ -105,6 +105,17 @@ export function fitText(d: FitDescription): string[] {
   return [change.join(t("fit.and")), t(d.share.key, d.share.params)];
 }
 
+/**
+ * A fit the search is not sure of, in English: "Not sure: …", then the guess
+ * ("Best guess: notes 2.9 s later (…)."), without the shares.
+ */
+export function unsureText(
+  guess: Extract<FitDescription, { kind: "fitted" }>,
+): string[] {
+  const [change] = fitText(guess);
+  return [t("fit.unsure"), t("fit.guess", { change: change ?? "" })];
+}
+
 export interface LineSuggestionDescription {
   readonly key: "fit.lineLater" | "fit.lineEarlier";
   readonly params: {

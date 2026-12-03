@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { NoteKind } from "../generated/NoteKind";
 import matchCasesText from "../../../fixtures/fit/match-cases.json?raw";
-import melodyText from "../../../fixtures/fit/melody.json?raw";
 import type { Voice } from "../generated/Voice";
 import {
   createMatcher,
   fitNotesOf,
+  frameWeights,
+  pitchClassOf,
   overviewHue,
   type FitNote,
   type LineRef,
@@ -148,10 +149,10 @@ interface FitCase {
     fitToTheSinging?: ExpectedFit;
     offsetOnly?: ExpectedFit;
     lineSuggestions?: (LineRef & { beats: number })[];
+    /** Whether both fits must be sure (`FitResult.sure`). */
+    sure?: boolean;
   };
 }
-
-const melody = (JSON.parse(melodyText) as { notes: FitNote[] }).notes;
 
 const caseFiles = import.meta.glob<string>("../../../fixtures/fit/*.json", {
   query: "?raw",
@@ -159,12 +160,22 @@ const caseFiles = import.meta.glob<string>("../../../fixtures/fit/*.json", {
   eager: true,
 });
 
-const fitCases = Object.entries(caseFiles)
-  .map(([path, text]) => ({
-    fixture: path.split("/").pop() ?? path,
-    ...(JSON.parse(text) as FitCase),
-  }))
-  .filter((c) => "melody" in c && c.melody === "melody.json");
+const fixtureFiles = Object.fromEntries(
+  Object.entries(caseFiles).map(([path, text]) => [
+    path.split("/").pop() ?? path,
+    JSON.parse(text) as object,
+  ]),
+);
+
+const fitCases = Object.entries(fixtureFiles)
+  .filter(([, c]) => "melody" in c)
+  .map(([fixture, c]) => {
+    const fitCase = c as FitCase;
+    const melodyFile = fixtureFiles[fitCase.melody] as
+      { notes: FitNote[] } | undefined;
+    if (!melodyFile) throw new Error(`no melody ${fitCase.melody}`);
+    return { fixture, ...fitCase, notes: melodyFile.notes };
+  });
 
 const gridOf = (t: FileTiming) => ({
   gapSeconds: t.gap / 1000,
@@ -175,13 +186,18 @@ describe("fit cases (fixtures/fit/*.json)", () => {
   it("finds every case", () => {
     expect(fitCases.map((c) => c.fixture).sort()).toEqual([
       "already-best-fit.json",
+      "band-no-singing.json",
+      "far-gap-error.json",
       "gap-and-bpm-error.json",
       "gap-error.json",
       "one-line-late.json",
+      "repeated-phrase.json",
+      "singing-over-a-band.json",
     ]);
   });
 
   describe.each(fitCases)("$fixture", (c) => {
+    const melody = c.notes;
     const matcher = createMatcher(renderTrack(melody, c.sung, c.seconds));
     const fileGrid = gridOf(c.file);
 
@@ -215,6 +231,16 @@ describe("fit cases (fixtures/fit/*.json)", () => {
       });
     }
 
+    const sure = c.expect.sure;
+    if (sure !== undefined) {
+      it(`is ${sure ? "sure" : "not sure"} of both fits`, () => {
+        for (const tempo of [true, false]) {
+          const fit = matcher.fitToTheSinging(melody, fileGrid, { tempo });
+          expect(fit.sure).toBe(sure);
+        }
+      });
+    }
+
     const suggestions = c.expect.lineSuggestions;
     if (suggestions) {
       it(`suggests ${String(suggestions.length)} Line(s)`, () => {
@@ -234,6 +260,73 @@ describe("fit cases (fixtures/fit/*.json)", () => {
         }
       });
     }
+  });
+});
+
+describe("fit score: frame weights", () => {
+  const weightsOf = (track: {
+    pitch: number[];
+    clarity?: number[];
+    envelope?: number[];
+  }) => Array.from(frameWeights(track, track.pitch.map(pitchClassOf)));
+
+  it("weighs a voiced frame by its clarity, from 0 at 0.5 to 1 at 1", () => {
+    expect(
+      weightsOf({ pitch: [440, 440, 440, 440], clarity: [1, 0.75, 0.5, 0.3] }),
+    ).toEqual([1, 0.5, 0, 0]);
+  });
+
+  it("weighs an unvoiced frame nothing, and a voiced one fully without clarity", () => {
+    expect(weightsOf({ pitch: [0, 440], clarity: [1, 1] })).toEqual([0, 1]);
+    expect(weightsOf({ pitch: [0, 440] })).toEqual([0, 1]);
+  });
+
+  it("weighs a frame quieter than 0.2 × the 95th-percentile envelope nothing", () => {
+    // 20 frames: the 95th percentile is the loudest, 1; 0.2 is the gate.
+    const envelope = [...Array<number>(18).fill(1), 0.21, 0.19];
+    expect(
+      weightsOf({ pitch: Array<number>(20).fill(440), envelope }).slice(-2),
+    ).toEqual([1, 0]);
+  });
+});
+
+describe("fit score: above chance", () => {
+  it("scores 0 for Notes on a pitch class every frame of the Song matches", () => {
+    const matcher = createMatcher({ pitch: new Float32Array(40).fill(440) });
+    expect(matcher.score([note({ start: 5, length: 10 })], FRAME_GRID)).toBe(0);
+  });
+
+  it("scores 0 for Notes on silence or off the track", () => {
+    const matcher = createMatcher(a4On(40, [0, 1, 2, 3]));
+    expect(matcher.score([note({ start: 20, length: 10 })], FRAME_GRID)).toBe(
+      0,
+    );
+    expect(matcher.score([note({ start: 60, length: 10 })], FRAME_GRID)).toBe(
+      0,
+    );
+  });
+
+  it("scores a matching frame 1 − chance and a voiced miss −chance", () => {
+    // Half the frames are A4, half C5: either pitch class matches by chance half the time.
+    const pitch = new Float32Array(40);
+    pitch.fill(440, 0, 20);
+    pitch.fill(523.25, 20, 40);
+    const matcher = createMatcher({ pitch });
+    expect(
+      matcher.score([note({ start: 0, length: 10 })], FRAME_GRID),
+    ).toBeCloseTo(0.5, 12);
+    expect(
+      matcher.score([note({ start: 25, length: 10 })], FRAME_GRID),
+    ).toBeCloseTo(-0.5, 12);
+    // Five frames on each: 0.
+    expect(
+      matcher.score([note({ start: 15, length: 10 })], FRAME_GRID),
+    ).toBeCloseTo(0, 12);
+  });
+
+  it("is null when no Note counts", () => {
+    const matcher = createMatcher(a4On(10, [0]));
+    expect(matcher.score([note({ kind: "rap" })], FRAME_GRID)).toBeNull();
   });
 });
 

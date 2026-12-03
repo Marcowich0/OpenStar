@@ -1079,6 +1079,8 @@ export const en = {
   "admin.songs.fit.title": "Auto-fit",
   "admin.songs.fit.run": "Fit to the singing",
   "admin.songs.fit.check": "Accept to save it, or Undo.",
+  "admin.songs.fit.unsureCheck":
+    "Listen to the Song and check its timing by hand.",
   "admin.songs.fit.accept": "Accept",
   "admin.songs.fit.undo": "Undo",
   "admin.songs.fit.saved": "Fit saved. Restore Original takes it back.",
@@ -1559,6 +1561,10 @@ export const en = {
   "fit.and": ", ",
   "fit.share": "Notes on the singing {from, number} % → {to, number} %.",
   "fit.alreadyBest": "Already the best fit the editor can find.",
+  // The fit is not sure: its change is only a guess, described but not applied.
+  "fit.unsure":
+    "Not sure: the singing fits more than one timing about as well, so nothing was changed.",
+  "fit.guess": "Best guess: {change}.",
   "fit.lineLater": {
     one: "Line {line, number} “{lyric}” +{count, number} beat ({from, number} → {to, number} %)",
     other:
@@ -1575,6 +1581,9 @@ export const en = {
   "timing.fit.offsetOnly": "offset only",
   "timing.fit.pending": "Auto-fit starts once the singing is heard.",
   "timing.fit.check": "Play a few Lines to check, or Undo.",
+  "timing.fit.unsureCheck":
+    "Play a few Lines to listen and check, or try the guess.",
+  "timing.fit.tryGuess": "Try it anyway",
   "timing.fit.linesStillOff": "Lines still off",
   "timing.fit.noLineStandsOut": "No single Line stands out after the fit.",
   "timing.fit.go": "Go",

@@ -74,6 +74,22 @@ describe("Fit to the singing", () => {
     });
   });
 
+  it("proposes nothing when the fit is not sure, keeping its guess", () => {
+    const c = fitCases.repeatedPhrase;
+    const fit = autoFit(openTimingModel(melodySong(c)), matcherFor(c), {
+      tempo: false,
+    });
+    if (fit.kind !== "unsure") throw new Error("expected an unsure fit");
+    // The guess is right (within 10 ms); it is only not sure.
+    const [setGap, ...rest] = fit.guess.edit.operations;
+    expect(rest).toEqual([]);
+    if (setGap?.op !== "setGap") throw new Error("expected a setGap");
+    expect(Math.abs(setGap.seconds - 2.731)).toBeLessThanOrEqual(0.01);
+    expect(fit.guess.description.offset).toMatchObject({
+      key: "fit.offsetLater",
+    });
+  });
+
   it("lists the Lines still off after the fit", () => {
     const late = openTimingModel(melodySong(oneLineLate));
     const fit = autoFit(late, matcherFor(oneLineLate), { tempo: false });

@@ -1,0 +1,27 @@
+{
+  "description": "#GAP 2.21 s and #BPM wrong, sung at clarity 0.9 with the band holding G4 (the melody's most common pitch class) at clarity 0.7 wherever the singer rests. The fit recovers the timing and is sure of it.",
+  "file": {
+    "gap": 1500,
+    "bpm": 224.6
+  },
+  "sung": {
+    "gap": 3712,
+    "bpm": 223.9,
+    "transpose": 0,
+    "lineShifts": [],
+    "clarity": 0.9,
+    "backing": {
+      "pitch": 7,
+      "clarity": 0.7
+    }
+  },
+  "seconds": 44,
+  "expect": {
+    "fitToTheSinging": {
+      "gap": 3712,
+      "bpm": 223.9
+    },
+    "sure": true
+  },
+  "melody": "melody.json"
+}

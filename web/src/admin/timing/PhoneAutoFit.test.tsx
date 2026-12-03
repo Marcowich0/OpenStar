@@ -65,10 +65,11 @@ function detail(c: FitCase): SongDetail {
 }
 
 function trackBytes(c: FitCase): ArrayBuffer {
-  const { pitch } = sungTrack(c);
+  const { pitch, clarity } = sungTrack(c);
   const view = new DataView(new ArrayBuffer(pitch.length * 12));
   pitch.forEach((hz, i) => {
     view.setFloat32(i * 12, hz, true);
+    view.setFloat32(i * 12 + 4, clarity[i] ?? 0, true);
     view.setFloat32(i * 12 + 8, hz > 0 ? 0.2 : 0, true);
   });
   return view.buffer;
@@ -281,6 +282,24 @@ describe("Fit to the singing on a Phone", () => {
       "Already the best fit the editor can find.",
     );
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+  });
+
+  it("says it is not sure, names the guess and offers nothing to accept", async () => {
+    const { fake } = await open({
+      unlocked: true,
+      c: fitCases.repeatedPhrase,
+    });
+    press("Fit to the singing");
+    await settle();
+    expect(proposal()).toHaveTextContent(
+      "Not sure: the singing fits more than one timing about as well, so nothing was changed.",
+    );
+    expect(proposal()).toHaveTextContent(
+      /Best guess: notes 1\.2\d s later \(GAP 1,500 → 2,7\d\d ms\).*\. Listen to the Song and check its timing by hand\./,
+    );
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(fitButton()).toBeEnabled();
+    expect(fake.calls).not.toContain("POST /api/songs/7/timing");
   });
 
   it("says it couldn't listen and offers nothing to accept", async () => {

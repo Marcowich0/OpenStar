@@ -1,7 +1,8 @@
 // The Timing editor's Auto-fit actions (v1 spec #57, "Auto-fit on the
 // desktop"): Fit to the singing, the smaller offset only, the fit in plain
 // words (`fit/describeFit.ts`, the same words a Phone shows) and the Lines
-// still off, each with Go and Apply.
+// still off, each with Go and Apply. A fit the search is not sure of is not
+// applied: the panel says so, names the guess and offers "Try it anyway".
 
 import { Button as AriaButton } from "react-aria-components";
 
@@ -9,17 +10,30 @@ import {
   describeLineSuggestion,
   fitText,
   lineSuggestionText,
+  unsureText,
   type FitDescription,
 } from "../../fit/describeFit";
 import type { LineSuggestion } from "../../fit/fit";
 import type { ParsedSong } from "../../generated/ParsedSong";
 import { t } from "../../i18n/t";
+import type { FittedAutoFit } from "../../timing/fitEdits";
 
 /** What the last fit found: its words and the Lines still off. */
-export interface FitOutcome {
-  readonly description: FitDescription;
-  readonly suggestions: readonly LineSuggestion[];
-}
+export type FitOutcome =
+  | {
+      readonly kind: "described";
+      readonly description: FitDescription;
+      readonly suggestions: readonly LineSuggestion[];
+    }
+  | {
+      /** The fit was not sure: nothing was applied; `guess` is what it would do. */
+      readonly kind: "unsure";
+      readonly guess: FittedAutoFit;
+      /** Whether the fit set the tempo too (not offset only). */
+      readonly tempo: boolean;
+      /** The Lines still off on the timing as it is. */
+      readonly suggestions: readonly LineSuggestion[];
+    };
 
 const BIG_BUTTON =
   "rounded-full bg-green px-5 py-2 text-xl font-bold text-on-bright shadow-ledge-sm outline-none focus-visible:outline-6 focus-visible:outline-yellow disabled:opacity-40";
@@ -32,6 +46,7 @@ export function AutoFitPanel({
   outcome,
   song,
   onFit,
+  onTryGuess,
   onGo,
   onApply,
 }: {
@@ -43,6 +58,8 @@ export function AutoFitPanel({
   /** The Song as edited, for the Lines' lyrics. */
   song: Pick<ParsedSong, "voices">;
   onFit: (options: { tempo: boolean }) => void;
+  /** Applies the guess of a fit that was not sure (`tempo` as that fit ran). */
+  onTryGuess: (tempo: boolean) => void;
   onGo: (suggestion: LineSuggestion) => void;
   onApply: (suggestion: LineSuggestion) => void;
 }) {
@@ -76,7 +93,17 @@ export function AutoFitPanel({
       )}
       {outcome ? (
         <>
-          <FitWords description={outcome.description} />
+          {outcome.kind === "unsure" ? (
+            <UnsureWords
+              guess={outcome.guess}
+              disabled={playing}
+              onTry={() => {
+                onTryGuess(outcome.tempo);
+              }}
+            />
+          ) : (
+            <FitWords description={outcome.description} />
+          )}
           <LinesStillOff
             suggestions={outcome.suggestions}
             song={song}
@@ -99,6 +126,35 @@ function FitWords({ description }: { description: FitDescription }) {
           {second} {t("timing.fit.check")}
         </p>
       )}
+    </div>
+  );
+}
+
+function UnsureWords({
+  guess,
+  disabled,
+  onTry,
+}: {
+  guess: FittedAutoFit;
+  disabled: boolean;
+  onTry: () => void;
+}) {
+  const [unsure, guessed] = unsureText(guess.description);
+  return (
+    <div role="status" className="flex flex-col gap-2">
+      <p className="font-semibold">{unsure}</p>
+      <p>
+        {guessed} {t("timing.fit.unsureCheck")}
+      </p>
+      <div>
+        <AriaButton
+          className={SMALL_BUTTON}
+          isDisabled={disabled}
+          onPress={onTry}
+        >
+          {t("timing.fit.tryGuess")}
+        </AriaButton>
+      </div>
     </div>
   );
 }
