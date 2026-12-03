@@ -3,6 +3,8 @@
  * `#BPM` together) or offset only (`#GAP`, keeping `#BPM`), run on the
  * current timing with the fit module. A fit is one undoable edit, described
  * in plain words (`fit/describeFit.ts`), followed by the Lines still off.
+ * When the fit is not sure (`FitResult.sure`), its change is only a guess: it
+ * is described but not proposed, and the screen says to listen and check.
  * Pure: the desktop editor commits the edit; a Phone can use it the same way.
  */
 
@@ -16,6 +18,15 @@ import {
   type TimingModel,
 } from "./timingModel";
 
+/** A fit that changes the timing: the edit, its words, the Lines still off after it. */
+export interface FittedAutoFit {
+  readonly kind: "fitted";
+  readonly edit: TimingEdit;
+  readonly description: Extract<FitDescription, { kind: "fitted" }>;
+  /** The Lines still off once the fit is applied. */
+  readonly suggestions: LineSuggestion[];
+}
+
 export type AutoFit =
   | {
       /** The search found nothing better: nothing is applied. */
@@ -23,11 +34,15 @@ export type AutoFit =
       /** The Lines still off on the current timing. */
       readonly suggestions: LineSuggestion[];
     }
+  | FittedAutoFit
   | {
-      readonly kind: "fitted";
-      readonly edit: TimingEdit;
-      readonly description: Extract<FitDescription, { kind: "fitted" }>;
-      /** The Lines still off once the fit is applied. */
+      /**
+       * The best fit changes the timing but is not sure of it: nothing is
+       * proposed. `guess` is that fit, for the desktop's "Try it anyway".
+       */
+      readonly kind: "unsure";
+      readonly guess: FittedAutoFit;
+      /** The Lines still off on the current timing. */
       readonly suggestions: LineSuggestion[];
     };
 
@@ -72,10 +87,17 @@ export function autoFit(
       : { kind: "fitOffsetOnly", fromGapMs: timing.gapMs, toGapMs },
   };
   const after = currentTiming(commit(model, edit, 0));
-  return {
+  const fitted: FittedAutoFit = {
     kind: "fitted",
     edit,
     description,
     suggestions: matcher.lineSuggestions(fitNotesOf(after.song), after.grid),
   };
+  return fit.sure
+    ? fitted
+    : {
+        kind: "unsure",
+        guess: fitted,
+        suggestions: matcher.lineSuggestions(notes, timing.grid),
+      };
 }

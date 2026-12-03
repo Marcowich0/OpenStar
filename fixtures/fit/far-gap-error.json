@@ -1,0 +1,26 @@
+{
+  "description": "Only #GAP wrong, by far: the singing starts 24.6 s after the file says (a long intro the file does not know). Both fits recover #GAP, which is further than the old ±10 s search reached, and are sure of it.",
+  "file": {
+    "gap": 1203,
+    "bpm": 283.7
+  },
+  "sung": {
+    "gap": 25803,
+    "bpm": 283.7,
+    "transpose": 0,
+    "lineShifts": []
+  },
+  "seconds": 58,
+  "expect": {
+    "fitToTheSinging": {
+      "gap": 25803,
+      "bpm": 283.7
+    },
+    "offsetOnly": {
+      "gap": 25803,
+      "bpm": 283.7
+    },
+    "sure": true
+  },
+  "melody": "melody.json"
+}

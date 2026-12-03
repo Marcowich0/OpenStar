@@ -719,10 +719,11 @@ describe("saving a Timing edit", () => {
 
 /** The detail of a fit case's Song (`fixtures/fit/`) and its Pitch track's bytes. */
 function fitCase(c: FitCase): ServerOptions {
-  const { pitch } = sungTrack(c);
+  const { pitch, clarity } = sungTrack(c);
   const view = new DataView(new ArrayBuffer(pitch.length * 12));
   pitch.forEach((hz, i) => {
     view.setFloat32(i * 12, hz, true);
+    view.setFloat32(i * 12 + 4, clarity[i] ?? 0, true);
     view.setFloat32(i * 12 + 8, hz > 0 ? 0.2 : 0, true);
   });
   return {
@@ -803,6 +804,32 @@ describe("Auto-fit", () => {
     expect(
       screen.getByText("No single Line stands out after the fit."),
     ).toBeInTheDocument();
+  });
+
+  it("applies nothing when the fit is not sure, and Try it anyway applies its guess", async () => {
+    await open({ state: "ready" }, fitCase(fitCases.repeatedPhrase));
+    press("offset only");
+    await settle();
+    expect(fitResult()).toHaveTextContent(
+      "Not sure: the singing fits more than one timing about as well, so nothing was changed.",
+    );
+    expect(fitResult()).toHaveTextContent(
+      /Best guess: notes 1\.2\d s later \(GAP 1,500 → 2,7\d\d ms\)\. Play a few Lines to listen and check, or try the guess\./,
+    );
+    expect(entries()).toEqual([]);
+    expect(gapField()).toHaveValue("1500");
+
+    press("Try it anyway");
+    await settle();
+    expect(entries()).toHaveLength(1);
+    expect(entries()[0]?.text).toMatch(
+      /^Fit, offset only: GAP 1,500 → 2,7\d\d ms$/,
+    );
+    expect(gapField()).not.toHaveValue("1500");
+    expect(fitResult()).toHaveTextContent(
+      /Play a few Lines to check, or Undo\./,
+    );
+    expect(screen.queryByRole("button", { name: "Try it anyway" })).toBeNull();
   });
 
   it("after a fit alone, the save preview lists only the #GAP and #BPM lines", async () => {

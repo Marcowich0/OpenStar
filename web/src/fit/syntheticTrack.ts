@@ -13,21 +13,34 @@ export interface SungSong {
   transpose: number;
   /** Lines sung whole Beats late (positive) or early (negative). */
   lineShifts: (LineRef & { beats: number })[];
+  /** The clarity of every sung frame (1 when left out). */
+  clarity?: number;
+  /** Nothing is sung: only the backing, if any, is heard. */
+  muted?: boolean;
+  /**
+   * A band holding one pitch (semitones from C4) at this clarity on every frame
+   * the singer leaves unvoiced.
+   */
+  backing?: { pitch: number; clarity: number };
 }
 
 const VIBRATO_SEMITONES = 0.3;
 const VIBRATO_HZ = 5.5;
 
-/** A Pitch track of `seconds` s: one pitch (Hz, 0 = unvoiced) per 10 ms frame. */
+/**
+ * A Pitch track of `seconds` s: one pitch (Hz, 0 = unvoiced) and clarity (0 when
+ * unvoiced) per 10 ms frame.
+ */
 export function renderTrack(
   notes: readonly FitNote[],
   sung: SungSong,
   seconds: number,
 ) {
   const pitch = new Float32Array(Math.round(seconds / FRAME_SECONDS));
+  const clarity = new Float32Array(pitch.length);
   const gap = sung.gap / 1000;
   const s = 15 / sung.bpm;
-  for (const n of notes) {
+  for (const n of sung.muted === true ? [] : notes) {
     if (n.kind === "freestyle") continue;
     const shift =
       sung.lineShifts.find((l) => l.voice === n.voice && l.line === n.line)
@@ -47,7 +60,16 @@ export function renderTrack(
       const vibrato =
         VIBRATO_SEMITONES * Math.sin(2 * Math.PI * VIBRATO_HZ * (t - t0));
       pitch[i] = 440 * 2 ** ((semitones + vibrato - 9) / 12);
+      clarity[i] = sung.clarity ?? 1;
     }
   }
-  return { pitch };
+  const { backing } = sung;
+  if (backing) {
+    for (let i = 0; i < pitch.length; i++) {
+      if (pitch[i] !== 0) continue;
+      pitch[i] = 440 * 2 ** ((backing.pitch - 9) / 12);
+      clarity[i] = backing.clarity;
+    }
+  }
+  return { pitch, clarity };
 }

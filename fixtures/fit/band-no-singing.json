@@ -1,0 +1,23 @@
+{
+  "description": "No singing is heard, only the band holding G4 (the melody's most common pitch class) at clarity 0.7. Every placement scores no better than chance, so the fit is not sure.",
+  "file": {
+    "gap": 3650,
+    "bpm": 217.4
+  },
+  "sung": {
+    "gap": 3650,
+    "bpm": 217.4,
+    "transpose": 0,
+    "lineShifts": [],
+    "muted": true,
+    "backing": {
+      "pitch": 7,
+      "clarity": 0.7
+    }
+  },
+  "seconds": 49,
+  "expect": {
+    "sure": false
+  },
+  "melody": "melody.json"
+}

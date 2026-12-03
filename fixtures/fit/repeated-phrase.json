@@ -1,0 +1,22 @@
+{
+  "description": "One phrase sung 8 times, #GAP 1.231 s wrong. The best fit is the right one, but moving every Line by one phrase scores 7/8 of it: the fit is not sure.",
+  "file": {
+    "gap": 1500,
+    "bpm": 241.3
+  },
+  "sung": {
+    "gap": 2731,
+    "bpm": 241.3,
+    "transpose": 0,
+    "lineShifts": []
+  },
+  "seconds": 40,
+  "expect": {
+    "offsetOnly": {
+      "gap": 2731,
+      "bpm": 241.3
+    },
+    "sure": false
+  },
+  "melody": "repeated-melody.json"
+}

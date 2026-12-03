@@ -6,14 +6,16 @@
 // fit search with tempo itself (`timing/fitEdits.ts`) and proposes it in the
 // desktop's words with Accept and Undo. Accept is a Timing edit through the
 // guarded save, naming this Phone so the Stage toasts it; Undo writes
-// nothing. After Accept the way back is Restore Original.
+// nothing. After Accept the way back is Restore Original. A fit the search is
+// not sure of is never offered: the Phone says so, names the guess and says to
+// listen and check by hand.
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
 
 import { ApiFailure, api } from "../../api/api";
 import { songQuery } from "../../api/queries";
-import { fitText } from "../../fit/describeFit";
+import { fitText, unsureText } from "../../fit/describeFit";
 import { createMatcher } from "../../fit/fit";
 import { loadPitchTrack, type PitchTrackLoad } from "../../fit/loadPitchTrack";
 import type { PitchTrack } from "../../fit/pitchTrackFile";
@@ -253,6 +255,20 @@ function Details({
             </p>
           </section>
         );
+      if (fit.kind === "unsure") {
+        const [unsure, guessed] = unsureText(fit.guess.description);
+        return (
+          <section
+            aria-label={t("admin.songs.fit.title")}
+            className="flex flex-col gap-2 rounded-2xl bg-surface p-3 shadow-ledge-sm"
+          >
+            <p className="font-semibold">{unsure}</p>
+            <p>
+              {guessed} {t("admin.songs.fit.unsureCheck")}
+            </p>
+          </section>
+        );
+      }
       const [change, share] = fitText(fit.description);
       return (
         <section

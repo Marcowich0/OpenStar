@@ -6,6 +6,7 @@ import {
   describeLineSuggestion,
   fitText,
   lineSuggestionText,
+  unsureText,
 } from "./describeFit";
 
 // The real case the spec names: GAP 3650 → 753 ms, BPM 217.4 → 216.26,
@@ -73,6 +74,15 @@ describe("describing a fit in plain words", () => {
     const d = describeFit(vincent.from, { ...vincent.from });
     expect(d).toEqual({ kind: "alreadyBest" });
     expect(fitText(d)).toEqual(["Already the best fit the editor can find."]);
+  });
+
+  it("says a fit it is not sure of is only a guess, without the shares", () => {
+    const d = describeFit(vincent.from, vincent.to);
+    if (d.kind !== "fitted") throw new Error("expected a fit");
+    expect(unsureText(d)).toEqual([
+      "Not sure: the singing fits more than one timing about as well, so nothing was changed.",
+      "Best guess: notes 2.9 s earlier (GAP 3,650 → 753 ms), tempo 0.53 % slower (BPM 217.4 → 216.26).",
+    ]);
   });
 });
 

@@ -346,10 +346,37 @@ function Editor({
     if (!matcher) return;
     const fit = autoFit(model, matcher, { tempo });
     if (fit.kind === "fitted") apply(() => fit.edit);
+    setFitOutcome(
+      fit.kind === "unsure"
+        ? {
+            kind: "unsure",
+            guess: fit.guess,
+            tempo,
+            suggestions: fit.suggestions,
+          }
+        : {
+            kind: "described",
+            description:
+              fit.kind === "fitted" ? fit.description : { kind: "alreadyBest" },
+            suggestions: fit.suggestions,
+          },
+    );
+  };
+  /**
+   * Applies the guess of a fit that was not sure: the same fit run again on the
+   * timing as it is now (edits since may have changed it), applied even though
+   * it is not sure.
+   */
+  const tryGuess = (tempo: boolean) => {
+    if (!matcher) return;
+    const fit = autoFit(model, matcher, { tempo });
+    const chosen = fit.kind === "unsure" ? fit.guess : fit;
+    if (chosen.kind === "fitted") apply(() => chosen.edit);
     setFitOutcome({
+      kind: "described",
       description:
-        fit.kind === "fitted" ? fit.description : { kind: "alreadyBest" },
-      suggestions: fit.suggestions,
+        chosen.kind === "fitted" ? chosen.description : { kind: "alreadyBest" },
+      suggestions: chosen.suggestions,
     });
   };
   /** Moves the playhead to drawn time `at` (the Song time heard there). */
@@ -785,6 +812,7 @@ function Editor({
           outcome={fitOutcome}
           song={timing.song}
           onFit={runFit}
+          onTryGuess={tryGuess}
           onGo={goToLine}
           onApply={applySuggestion}
         />

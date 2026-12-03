@@ -1,0 +1,453 @@
+{
+  "description": "A made-up phrase (7 Normal Notes, placeholder pitches) sung 8 times over: 8 Lines of one Voice, one every 36 Beats. Moved by one phrase, 7 of its 8 Lines still land on the same singing, so no fit can be sure of it. Fields as in melody.json.",
+  "notes": [
+    {
+      "voice": 0,
+      "line": 0,
+      "kind": "normal",
+      "start": 0,
+      "length": 4,
+      "pitch": 2
+    },
+    {
+      "voice": 0,
+      "line": 0,
+      "kind": "normal",
+      "start": 4,
+      "length": 3,
+      "pitch": 3
+    },
+    {
+      "voice": 0,
+      "line": 0,
+      "kind": "normal",
+      "start": 8,
+      "length": 2,
+      "pitch": 1
+    },
+    {
+      "voice": 0,
+      "line": 0,
+      "kind": "normal",
+      "start": 10,
+      "length": 2,
+      "pitch": -3
+    },
+    {
+      "voice": 0,
+      "line": 0,
+      "kind": "normal",
+      "start": 12,
+      "length": 6,
+      "pitch": -4
+    },
+    {
+      "voice": 0,
+      "line": 0,
+      "kind": "normal",
+      "start": 18,
+      "length": 3,
+      "pitch": -5
+    },
+    {
+      "voice": 0,
+      "line": 0,
+      "kind": "normal",
+      "start": 22,
+      "length": 6,
+      "pitch": -5
+    },
+    {
+      "voice": 0,
+      "line": 1,
+      "kind": "normal",
+      "start": 36,
+      "length": 4,
+      "pitch": 2
+    },
+    {
+      "voice": 0,
+      "line": 1,
+      "kind": "normal",
+      "start": 40,
+      "length": 3,
+      "pitch": 3
+    },
+    {
+      "voice": 0,
+      "line": 1,
+      "kind": "normal",
+      "start": 44,
+      "length": 2,
+      "pitch": 1
+    },
+    {
+      "voice": 0,
+      "line": 1,
+      "kind": "normal",
+      "start": 46,
+      "length": 2,
+      "pitch": -3
+    },
+    {
+      "voice": 0,
+      "line": 1,
+      "kind": "normal",
+      "start": 48,
+      "length": 6,
+      "pitch": -4
+    },
+    {
+      "voice": 0,
+      "line": 1,
+      "kind": "normal",
+      "start": 54,
+      "length": 3,
+      "pitch": -5
+    },
+    {
+      "voice": 0,
+      "line": 1,
+      "kind": "normal",
+      "start": 58,
+      "length": 6,
+      "pitch": -5
+    },
+    {
+      "voice": 0,
+      "line": 2,
+      "kind": "normal",
+      "start": 72,
+      "length": 4,
+      "pitch": 2
+    },
+    {
+      "voice": 0,
+      "line": 2,
+      "kind": "normal",
+      "start": 76,
+      "length": 3,
+      "pitch": 3
+    },
+    {
+      "voice": 0,
+      "line": 2,
+      "kind": "normal",
+      "start": 80,
+      "length": 2,
+      "pitch": 1
+    },
+    {
+      "voice": 0,
+      "line": 2,
+      "kind": "normal",
+      "start": 82,
+      "length": 2,
+      "pitch": -3
+    },
+    {
+      "voice": 0,
+      "line": 2,
+      "kind": "normal",
+      "start": 84,
+      "length": 6,
+      "pitch": -4
+    },
+    {
+      "voice": 0,
+      "line": 2,
+      "kind": "normal",
+      "start": 90,
+      "length": 3,
+      "pitch": -5
+    },
+    {
+      "voice": 0,
+      "line": 2,
+      "kind": "normal",
+      "start": 94,
+      "length": 6,
+      "pitch": -5
+    },
+    {
+      "voice": 0,
+      "line": 3,
+      "kind": "normal",
+      "start": 108,
+      "length": 4,
+      "pitch": 2
+    },
+    {
+      "voice": 0,
+      "line": 3,
+      "kind": "normal",
+      "start": 112,
+      "length": 3,
+      "pitch": 3
+    },
+    {
+      "voice": 0,
+      "line": 3,
+      "kind": "normal",
+      "start": 116,
+      "length": 2,
+      "pitch": 1
+    },
+    {
+      "voice": 0,
+      "line": 3,
+      "kind": "normal",
+      "start": 118,
+      "length": 2,
+      "pitch": -3
+    },
+    {
+      "voice": 0,
+      "line": 3,
+      "kind": "normal",
+      "start": 120,
+      "length": 6,
+      "pitch": -4
+    },
+    {
+      "voice": 0,
+      "line": 3,
+      "kind": "normal",
+      "start": 126,
+      "length": 3,
+      "pitch": -5
+    },
+    {
+      "voice": 0,
+      "line": 3,
+      "kind": "normal",
+      "start": 130,
+      "length": 6,
+      "pitch": -5
+    },
+    {
+      "voice": 0,
+      "line": 4,
+      "kind": "normal",
+      "start": 144,
+      "length": 4,
+      "pitch": 2
+    },
+    {
+      "voice": 0,
+      "line": 4,
+      "kind": "normal",
+      "start": 148,
+      "length": 3,
+      "pitch": 3
+    },
+    {
+      "voice": 0,
+      "line": 4,
+      "kind": "normal",
+      "start": 152,
+      "length": 2,
+      "pitch": 1
+    },
+    {
+      "voice": 0,
+      "line": 4,
+      "kind": "normal",
+      "start": 154,
+      "length": 2,
+      "pitch": -3
+    },
+    {
+      "voice": 0,
+      "line": 4,
+      "kind": "normal",
+      "start": 156,
+      "length": 6,
+      "pitch": -4
+    },
+    {
+      "voice": 0,
+      "line": 4,
+      "kind": "normal",
+      "start": 162,
+      "length": 3,
+      "pitch": -5
+    },
+    {
+      "voice": 0,
+      "line": 4,
+      "kind": "normal",
+      "start": 166,
+      "length": 6,
+      "pitch": -5
+    },
+    {
+      "voice": 0,
+      "line": 5,
+      "kind": "normal",
+      "start": 180,
+      "length": 4,
+      "pitch": 2
+    },
+    {
+      "voice": 0,
+      "line": 5,
+      "kind": "normal",
+      "start": 184,
+      "length": 3,
+      "pitch": 3
+    },
+    {
+      "voice": 0,
+      "line": 5,
+      "kind": "normal",
+      "start": 188,
+      "length": 2,
+      "pitch": 1
+    },
+    {
+      "voice": 0,
+      "line": 5,
+      "kind": "normal",
+      "start": 190,
+      "length": 2,
+      "pitch": -3
+    },
+    {
+      "voice": 0,
+      "line": 5,
+      "kind": "normal",
+      "start": 192,
+      "length": 6,
+      "pitch": -4
+    },
+    {
+      "voice": 0,
+      "line": 5,
+      "kind": "normal",
+      "start": 198,
+      "length": 3,
+      "pitch": -5
+    },
+    {
+      "voice": 0,
+      "line": 5,
+      "kind": "normal",
+      "start": 202,
+      "length": 6,
+      "pitch": -5
+    },
+    {
+      "voice": 0,
+      "line": 6,
+      "kind": "normal",
+      "start": 216,
+      "length": 4,
+      "pitch": 2
+    },
+    {
+      "voice": 0,
+      "line": 6,
+      "kind": "normal",
+      "start": 220,
+      "length": 3,
+      "pitch": 3
+    },
+    {
+      "voice": 0,
+      "line": 6,
+      "kind": "normal",
+      "start": 224,
+      "length": 2,
+      "pitch": 1
+    },
+    {
+      "voice": 0,
+      "line": 6,
+      "kind": "normal",
+      "start": 226,
+      "length": 2,
+      "pitch": -3
+    },
+    {
+      "voice": 0,
+      "line": 6,
+      "kind": "normal",
+      "start": 228,
+      "length": 6,
+      "pitch": -4
+    },
+    {
+      "voice": 0,
+      "line": 6,
+      "kind": "normal",
+      "start": 234,
+      "length": 3,
+      "pitch": -5
+    },
+    {
+      "voice": 0,
+      "line": 6,
+      "kind": "normal",
+      "start": 238,
+      "length": 6,
+      "pitch": -5
+    },
+    {
+      "voice": 0,
+      "line": 7,
+      "kind": "normal",
+      "start": 252,
+      "length": 4,
+      "pitch": 2
+    },
+    {
+      "voice": 0,
+      "line": 7,
+      "kind": "normal",
+      "start": 256,
+      "length": 3,
+      "pitch": 3
+    },
+    {
+      "voice": 0,
+      "line": 7,
+      "kind": "normal",
+      "start": 260,
+      "length": 2,
+      "pitch": 1
+    },
+    {
+      "voice": 0,
+      "line": 7,
+      "kind": "normal",
+      "start": 262,
+      "length": 2,
+      "pitch": -3
+    },
+    {
+      "voice": 0,
+      "line": 7,
+      "kind": "normal",
+      "start": 264,
+      "length": 6,
+      "pitch": -4
+    },
+    {
+      "voice": 0,
+      "line": 7,
+      "kind": "normal",
+      "start": 270,
+      "length": 3,
+      "pitch": -5
+    },
+    {
+      "voice": 0,
+      "line": 7,
+      "kind": "normal",
+      "start": 274,
+      "length": 6,
+      "pitch": -5
+    }
+  ]
+}
