@@ -1008,7 +1008,11 @@ export const en = {
   "admin.downloads.picker.searchFailed":
     "The video search failed, so only USDB's own links are shown.",
   "admin.downloads.picker.candidates": "Videos",
-  "admin.downloads.picker.source.videoTag": "From the text",
+  "admin.downloads.picker.source.audioTag": "From the text: its audio",
+  "admin.downloads.picker.source.audioTagWithPicture":
+    "From the text: its audio with its video",
+  "admin.downloads.picker.source.videoTag": "From the text: its video",
+  "admin.downloads.picker.soundFrom": "Sound from: {title}",
   "admin.downloads.picker.source.comment": "From a comment",
   "admin.downloads.picker.source.search": "Search result",
   "admin.downloads.picker.reading": "Reading the video…",

@@ -1,7 +1,9 @@
 // The video picker (v1 spec #47, #194): a sheet listing the videos a Song
-// can take its audio and video from, in the server's order. For a USDB song
-// before its Download (`GET /api/usdb/songs/{id}/videos`): the text's
-// `#VIDEO` tags, then comment links, then yt-dlp search hits. For a Song
+// can take its audio and video from, in the server's order, the media the
+// text was timed to first. For a USDB song before its Download
+// (`GET /api/usdb/songs/{id}/videos`): the text's `#VIDEO` tags (its `a=`
+// audio with its `v=` video as the picture, then the `v=` video alone),
+// then comment links and yt-dlp search hits. For a Song
 // already in the Library (`GET /api/songs/{id}/videos`): the same for a
 // USDB Song, else search hits; the video it has now is marked. Each shows
 // its thumbnail, title and duration next to the Song's length; a search
@@ -33,12 +35,20 @@ import {
 } from "../api/queries";
 import { LibraryReadOnlyNotice } from "../guarded/LibraryReadOnlyNotice";
 import type { VideoCandidate } from "../generated/VideoCandidate";
+import type { VideoPicture } from "../generated/VideoPicture";
 import type { VideoSource } from "../generated/VideoSource";
 import { userMessageText } from "../i18n/serverText";
 import { type MessageKey, t } from "../i18n/t";
 import { songLength } from "../phone/songs/SongTags";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
+
+/** What the picker sends: where the audio (and video) comes from, and the
+ * picture that plays beside it instead, when there is one. */
+export interface VideoPick {
+  url: string;
+  picture: VideoPicture | null;
+}
 
 /** Whose videos the picker lists. */
 export type PickerSong =
@@ -51,7 +61,7 @@ export interface VideoPickerProps {
   onOpenChange: (isOpen: boolean) => void;
   /** Sends the chosen video; until it is given, the button is disabled. A
    * rejection is shown as the refusal. */
-  onPick?: (url: string) => Promise<void>;
+  onPick?: (pick: VideoPick) => Promise<void>;
   /** The pick cannot be sent (the Library is read-only). */
   isPickDisabled?: boolean;
   /** The button's text. */
@@ -61,6 +71,7 @@ export interface VideoPickerProps {
 }
 
 const SOURCE_TEXT: Record<VideoSource, MessageKey> = {
+  audioTag: "admin.downloads.picker.source.audioTag",
   videoTag: "admin.downloads.picker.source.videoTag",
   comment: "admin.downloads.picker.source.comment",
   search: "admin.downloads.picker.source.search",
@@ -98,6 +109,12 @@ export function isWebLink(url: string): boolean {
   return /^https?:\/\/\S+$/i.test(url);
 }
 
+/** One radio value per pick: the audio's link and the picture's (links
+ * never hold a space). */
+function pickKey(url: string, picture: string | null | undefined): string {
+  return picture ? `${url} ${picture}` : url;
+}
+
 /** The candidates for `song`, from the one endpoint that lists them. */
 function useCandidates(song: PickerSong) {
   const usdbId = "usdbId" in song ? song.usdbId : null;
@@ -112,7 +129,11 @@ function useCandidates(song: PickerSong) {
   });
   const found = usdbId !== null ? usdb : library;
   const current =
-    library.data !== undefined && songId !== null ? library.data.current : null;
+    library.data !== undefined &&
+    songId !== null &&
+    library.data.current !== null
+      ? pickKey(library.data.current, library.data.currentPicture)
+      : null;
   return { found, current };
 }
 
@@ -123,7 +144,7 @@ function PickerBody({
   pickFailedText,
 }: {
   song: PickerSong;
-  onPick: ((url: string) => Promise<void>) | undefined;
+  onPick: ((pick: VideoPick) => Promise<void>) | undefined;
   pickLabel: string;
   pickFailedText: string;
 }) {
@@ -136,11 +157,22 @@ function PickerBody({
   const [pasted, setPasted] = useState("");
   const candidates = found.data?.candidates ?? [];
   const changing = "songId" in song;
-  const preselected = changing ? current : (candidates[0]?.url ?? null);
+  const keyOf = (c: VideoCandidate) => pickKey(c.url, c.picture?.url);
+  const first = candidates[0];
+  const preselected = changing ? current : first ? keyOf(first) : null;
   const listed = picked ?? preselected;
   const link = pasted.trim();
-  const chosen = link !== "" ? (isWebLink(link) ? link : null) : listed;
-  const canPick = chosen !== null && chosen !== current;
+  const listedPick = candidates.find((c) => keyOf(c) === listed);
+  const chosen: VideoPick | null =
+    link !== ""
+      ? isWebLink(link)
+        ? { url: link, picture: null }
+        : null
+      : listedPick
+        ? { url: listedPick.url, picture: listedPick.picture }
+        : null;
+  const canPick =
+    chosen !== null && pickKey(chosen.url, chosen.picture?.url) !== current;
 
   return (
     <div className="flex flex-col gap-3">
@@ -179,8 +211,8 @@ function PickerBody({
           ) : (
             <RadioGroup
               value={link === "" ? listed : null}
-              onChange={(url) => {
-                setPicked(url);
+              onChange={(key) => {
+                setPicked(key);
                 setPasted("");
               }}
               className="flex flex-col gap-2"
@@ -190,9 +222,10 @@ function PickerBody({
               </Label>
               {candidates.map((candidate) => (
                 <CandidateOption
-                  key={candidate.url}
+                  key={keyOf(candidate)}
+                  value={keyOf(candidate)}
                   candidate={candidate}
-                  isCurrent={candidate.url === current}
+                  isCurrent={keyOf(candidate) === current}
                 />
               ))}
             </RadioGroup>
@@ -246,9 +279,11 @@ function PickerBody({
 }
 
 function CandidateOption({
+  value,
   candidate,
   isCurrent,
 }: {
+  value: string;
   candidate: VideoCandidate;
   isCurrent: boolean;
 }) {
@@ -258,9 +293,22 @@ function CandidateOption({
   });
   const details = candidate.details ?? lookup.data ?? null;
   const unavailable = candidate.details === null && lookup.isError;
+  // With a picture, the row shows the picture's video; the length is the
+  // audio's, which the Notes are timed to.
+  const pictureLookup = useQuery({
+    ...videoDetailsQuery(candidate.picture?.url ?? ""),
+    enabled: candidate.picture !== null,
+  });
+  const shown = candidate.picture ? (pictureLookup.data ?? null) : details;
+  const shownUnavailable = candidate.picture
+    ? pictureLookup.isError
+    : unavailable;
+  const source: MessageKey = candidate.picture
+    ? "admin.downloads.picker.source.audioTagWithPicture"
+    : SOURCE_TEXT[candidate.source];
 
   return (
-    <RadioField value={candidate.url}>
+    <RadioField value={value}>
       <RadioButton
         className={[
           "flex min-w-0 cursor-pointer items-center gap-3 rounded-card-sm p-2 outline-none",
@@ -269,9 +317,9 @@ function CandidateOption({
         ].join(" ")}
       >
         <span className="aspect-video w-24 shrink-0 overflow-hidden rounded-card-sm bg-ledge">
-          {details?.thumbnail ? (
+          {shown?.thumbnail ? (
             <img
-              src={details.thumbnail}
+              src={shown.thumbnail}
               alt=""
               loading="lazy"
               referrerPolicy="no-referrer"
@@ -281,14 +329,22 @@ function CandidateOption({
         </span>
         <span className="flex min-w-0 grow flex-col">
           <span className="truncate text-lg leading-tight font-semibold">
-            {details?.title ||
-              (unavailable
+            {shown?.title ||
+              (shownUnavailable
                 ? t("admin.downloads.picker.unavailable")
                 : t("admin.downloads.picker.reading"))}
           </span>
-          <span className="truncate text-sm text-ink-2">{candidate.url}</span>
+          {candidate.picture ? (
+            <span className="truncate text-sm text-ink-2">
+              {t("admin.downloads.picker.soundFrom", {
+                title: details?.title || candidate.url,
+              })}
+            </span>
+          ) : (
+            <span className="truncate text-sm text-ink-2">{candidate.url}</span>
+          )}
           <span className="flex flex-wrap gap-x-3 text-sm text-ink-2">
-            <span>{t(SOURCE_TEXT[candidate.source])}</span>
+            <span>{t(source)}</span>
             {details ? (
               <span className="font-semibold text-ink">
                 {details.durationSeconds === null

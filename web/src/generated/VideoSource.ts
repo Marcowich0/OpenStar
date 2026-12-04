@@ -3,4 +3,4 @@
 /**
  * Where a video candidate came from.
  */
-export type VideoSource = "videoTag" | "comment" | "search";
+export type VideoSource = "audioTag" | "videoTag" | "comment" | "search";

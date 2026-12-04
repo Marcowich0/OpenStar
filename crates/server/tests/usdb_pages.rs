@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use openstar::usdb::{
-    Profile, SongListRow, UsdbPageError, comment_links, is_not_logged_in, parse_gettxt,
-    parse_profile, parse_song_list, parse_song_list_total, read_song_list, video_tag_links,
+    Profile, SongListRow, UsdbPageError, VideoTags, comment_links, is_not_logged_in, parse_gettxt,
+    parse_profile, parse_song_list, parse_song_list_total, read_song_list, video_tags,
 };
 
 fn page(name: &str) -> String {
@@ -160,27 +160,35 @@ fn the_video_header_gives_its_v_and_a_tags_as_links() {
     let text = parse_gettxt(&page("gettxt-1.html")).unwrap();
 
     assert_eq!(
-        video_tag_links(&text),
-        vec![
-            "https://www.youtube.com/watch?v=AAAAAAAAAAA".to_owned(),
-            "https://www.youtube.com/watch?v=BBBBBBBBBBB".to_owned(),
-        ]
+        video_tags(&text),
+        VideoTags {
+            audio: Some("https://www.youtube.com/watch?v=BBBBBBBBBBB".to_owned()),
+            video: Some("https://www.youtube.com/watch?v=AAAAAAAAAAA".to_owned()),
+        }
     );
 }
 
 #[test]
-fn video_tags_put_v_before_a_take_full_links_and_drop_repeats() {
+fn video_tags_take_full_links_and_their_links_put_a_first_without_repeats() {
     let text = "#TITLE:x\n#VIDEO:a=https://vimeo.com/123456,v=youtu.be/CCCCCCCCCCC,co=x.jpg,v-trim=1\n: 0 1 0 la\nE";
+    let tags = video_tags(text);
     assert_eq!(
-        video_tag_links(text),
+        tags,
+        VideoTags {
+            audio: Some("https://vimeo.com/123456".to_owned()),
+            video: Some("https://youtu.be/CCCCCCCCCCC".to_owned()),
+        }
+    );
+    assert_eq!(
+        tags.links(),
         vec![
+            "https://vimeo.com/123456".to_owned(),
             "https://youtu.be/CCCCCCCCCCC".to_owned(),
-            "https://vimeo.com/123456".to_owned()
         ]
     );
     let same = "#VIDEO:v=AAAAAAAAAAA,a=AAAAAAAAAAA\nE";
     assert_eq!(
-        video_tag_links(same),
+        video_tags(same).links(),
         vec!["https://www.youtube.com/watch?v=AAAAAAAAAAA".to_owned()]
     );
 }
@@ -188,8 +196,8 @@ fn video_tags_put_v_before_a_take_full_links_and_drop_repeats() {
 #[test]
 fn a_video_header_that_is_a_file_name_gives_no_links() {
     let text = parse_gettxt(&page("gettxt-2.html")).unwrap();
-    assert_eq!(video_tag_links(&text), Vec::<String>::new());
-    assert_eq!(video_tag_links("#VIDEO:clip.mp4\nE"), Vec::<String>::new());
+    assert_eq!(video_tags(&text), VideoTags::default());
+    assert_eq!(video_tags("#VIDEO:clip.mp4\nE"), VideoTags::default());
 }
 
 #[test]

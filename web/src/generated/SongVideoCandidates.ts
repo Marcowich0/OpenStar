@@ -14,13 +14,18 @@ export type SongVideoCandidates = { song: SongId,
  */
 current: string | null, 
 /**
+ * The video its picture was downloaded from when that is another link
+ * (`metadata.json`'s `picture`).
+ */
+currentPicture: string | null, 
+/**
  * The Song's length from its text (`#END`, else the end of its last
  * Note), to set beside each candidate's duration.
  */
 songLengthSeconds: number | null, 
 /**
- * For a Song with a USDB id, as for a Download: USDB's `#VIDEO` tags,
- * then comment links, then yt-dlp search hits. For any other Song, the
+ * For a Song with a USDB id, in a Download's order
+ * ([`crate::usdb::UsdbVideoCandidates::candidates`]). For any other Song, the
  * search hits for its artist and title. A link is offered once.
  */
 candidates: Array<VideoCandidate>, 

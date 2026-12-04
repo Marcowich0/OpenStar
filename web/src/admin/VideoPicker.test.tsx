@@ -41,8 +41,8 @@ function picker(
     usdbId: 11,
     songLengthSeconds: 213.4,
     candidates: [
-      { url: TAG, source: "videoTag", details: null },
-      { url: COMMENT, source: "comment", details: null },
+      { url: TAG, source: "videoTag", details: null, picture: null },
+      { url: COMMENT, source: "comment", details: null, picture: null },
       {
         url: HIT,
         source: "search",
@@ -51,6 +51,7 @@ function picker(
           durationSeconds: 215,
           thumbnail: "https://i.ytimg.com/vi/stubsearch1/hqdefault.jpg",
         },
+        picture: null,
       },
     ],
     searchFailure: null,
@@ -176,12 +177,64 @@ describe("the video picker", () => {
 
     const [tag, comment, hit] = options(dialog);
     expect(options(dialog)).toHaveLength(3);
-    expect(tag?.closest("label")).toHaveTextContent("From the text");
+    expect(tag?.closest("label")).toHaveTextContent("From the text: its video");
     expect(comment?.closest("label")).toHaveTextContent("From a comment");
     expect(hit?.closest("label")).toHaveTextContent("Search result");
     expect(calls.calls).toContain("GET /api/usdb/songs/11/videos");
     // Opening it asks for no PIN.
     expect(within(dialog).queryByText(/PIN/)).toBeNull();
+  });
+
+  it("shows the text's audio with its video as one pick, and sends both", async () => {
+    window.localStorage.setItem("openstar.phoneId", "this-browser");
+    const AUDIO = "https://www.youtube.com/watch?v=BBBBBBBBBBB";
+    server({
+      unlocked: true,
+      candidates: picker({
+        candidates: [
+          {
+            url: AUDIO,
+            source: "audioTag",
+            details: null,
+            picture: { url: TAG, gapMs: 3650 },
+          },
+          { url: TAG, source: "videoTag", details: null, picture: null },
+        ],
+      }),
+      details: (url) =>
+        url === AUDIO
+          ? {
+              title: "First Tune (audio)",
+              durationSeconds: 214,
+              thumbnail: null,
+            }
+          : TAG_DETAILS,
+    });
+    const dialog = await openPicker();
+
+    const [both, video] = options(dialog);
+    expect(both).toBeChecked();
+    const row = both?.closest("label") as HTMLElement;
+    expect(row).toHaveTextContent("First Tune (lyric video)");
+    expect(row).toHaveTextContent("Sound from: First Tune (audio)");
+    expect(row).toHaveTextContent("From the text: its audio with its video");
+    expect(row.querySelector("img")).toHaveAttribute(
+      "src",
+      TAG_DETAILS.thumbnail,
+    );
+    expect(video?.closest("label")).toHaveTextContent(
+      "From the text: its video",
+    );
+
+    await pressDownload(dialog);
+    expect(downloadsSent).toEqual([
+      {
+        usdbId: 11,
+        videoUrl: AUDIO,
+        picture: { url: TAG, gapMs: 3650 },
+        browser: "this-browser",
+      },
+    ]);
   });
 
   it("preselects the first candidate", async () => {
@@ -241,7 +294,9 @@ describe("the video picker", () => {
   it("says when the search failed and still offers USDB's own links", async () => {
     server({
       candidates: picker({
-        candidates: [{ url: TAG, source: "videoTag", details: null }],
+        candidates: [
+          { url: TAG, source: "videoTag", details: null, picture: null },
+        ],
         searchFailure: {
           code: "toolFailed",
           params: { tool: "yt-dlp", exitCode: 1 },
@@ -322,6 +377,7 @@ describe("starting a Download", () => {
     expect(downloadsSent.at(-1)).toEqual({
       usdbId: 11,
       videoUrl: COMMENT,
+      picture: null,
       browser: expect.any(String) as string,
     });
     // The picker closes (once its slide-in is over) and the row says the
@@ -345,7 +401,7 @@ describe("starting a Download", () => {
     expect(pad()).toBeNull();
     expect(calls.count("POST /api/downloads")).toBe(1);
     expect(downloadsSent).toEqual([
-      { usdbId: 11, videoUrl: TAG, browser: "this-browser" },
+      { usdbId: 11, videoUrl: TAG, picture: null, browser: "this-browser" },
     ]);
   });
 
@@ -392,6 +448,7 @@ describe("a tap on a USDB result", () => {
     expect(downloadsSent.at(-1)).toEqual({
       usdbId: 11,
       videoUrl: null,
+      picture: null,
       browser: expect.any(String) as string,
     });
     expect(screen.getByText("Download started")).toBeVisible();
@@ -441,6 +498,7 @@ describe("a pasted link", () => {
     await pressDownload(dialog);
     expect(downloadsSent.at(-1)).toMatchObject({
       videoUrl: "https://example.com/watch/42",
+      picture: null,
     });
   });
 });

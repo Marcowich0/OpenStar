@@ -45,6 +45,23 @@ pub enum UsdbCover {
     Absent,
 }
 
+/// The media files a Download writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UsdbMedia {
+    /// `video.mp4`, audio and video in one.
+    OneFile,
+    /// `audio.m4a`, the audio, and `video.mp4`, the picture shown beside it
+    /// at the text's `#VIDEOGAP`.
+    AudioAndPicture,
+}
+
+/// The file a Download's audio and video are in, as one.
+pub(crate) const VIDEO_FILE: &str = "video.mp4";
+
+/// The file a Download's audio is in when its picture comes from another
+/// link.
+pub(crate) const AUDIO_FILE: &str = "audio.m4a";
+
 /// What becomes of one header in the rewrite.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Rule {
@@ -68,7 +85,9 @@ impl Rule {
 /// Download writes:
 ///
 /// - `#MP3` and `#VIDEO` are set to `video.mp4`; when the text has a
-///   `#VERSION` header, `#AUDIO` is too (in 1.x `#AUDIO` wins over `#MP3`);
+///   `#VERSION` header, `#AUDIO` is too (in 1.x `#AUDIO` wins over `#MP3`).
+///   With [`UsdbMedia::AudioAndPicture`], `#MP3` (and `#AUDIO`) are set to
+///   `audio.m4a` instead, and `#VIDEOGAP` is kept as USDB has it;
 /// - `#COVER` is set to `cover.jpg` when USDB has a cover and removed when
 ///   it has none;
 /// - `#BACKGROUND` is removed, because no background is fetched;
@@ -79,18 +98,19 @@ impl Rule {
 /// at a colon, and no `#VERSION` is ever added. Keys are matched without
 /// regard to case. A leading BOM is dropped: the result is UTF-8 without
 /// one.
-pub fn rewrite_song_txt(text: &str, cover: UsdbCover) -> String {
+pub fn rewrite_song_txt(text: &str, cover: UsdbCover, media: UsdbMedia) -> String {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let has_version = header_lines(text)
         .iter()
         .any(|header| header.key.eq_ignore_ascii_case("VERSION"));
 
-    let mut rules = vec![
-        Rule::Set("MP3", "video.mp4"),
-        Rule::Set("VIDEO", "video.mp4"),
-    ];
+    let audio = match media {
+        UsdbMedia::OneFile => VIDEO_FILE,
+        UsdbMedia::AudioAndPicture => AUDIO_FILE,
+    };
+    let mut rules = vec![Rule::Set("MP3", audio), Rule::Set("VIDEO", VIDEO_FILE)];
     if has_version {
-        rules.push(Rule::Set("AUDIO", "video.mp4"));
+        rules.push(Rule::Set("AUDIO", audio));
     }
     rules.push(match cover {
         UsdbCover::Present => Rule::Set("COVER", "cover.jpg"),

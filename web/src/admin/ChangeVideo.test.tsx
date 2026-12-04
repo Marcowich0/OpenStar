@@ -29,17 +29,20 @@ const OTHER = "https://www.youtube.com/watch?v=stubsearch1";
 const CANDIDATES: SongVideoCandidates = {
   song: 5,
   current: NOW,
+  currentPicture: null,
   songLengthSeconds: 180,
   candidates: [
     {
       url: NOW,
       source: "videoTag",
       details: { title: "Now playing", durationSeconds: 181, thumbnail: null },
+      picture: null,
     },
     {
       url: OTHER,
       source: "search",
       details: { title: "Another one", durationSeconds: 182, thumbnail: null },
+      picture: null,
     },
   ],
   searchFailure: null,
@@ -95,7 +98,65 @@ describe("Video on a Song", () => {
       fireEvent.click(use);
     });
     await settle();
-    expect(sent).toEqual([{ videoUrl: OTHER, browser: "this-browser" }]);
+    expect(sent).toEqual([
+      { videoUrl: OTHER, picture: null, browser: "this-browser" },
+    ]);
+  });
+
+  it("tells the audio-only pick from the same audio with its video", async () => {
+    const PICTURE = "https://www.youtube.com/watch?v=CCCCCCCCCCC";
+    const sent: unknown[] = [];
+    fakeLibraryServer({
+      "GET /api/unlock": { unlocked: true },
+      "GET /api/songs/5/videos": {
+        ...CANDIDATES,
+        candidates: [
+          {
+            url: NOW,
+            source: "audioTag",
+            details: null,
+            picture: { url: PICTURE, gapMs: -500 },
+          },
+          ...CANDIDATES.candidates.slice(1),
+        ],
+      } satisfies SongVideoCandidates,
+      "GET /api/usdb/video-details": {
+        title: "A video",
+        durationSeconds: 181,
+        thumbnail: null,
+      },
+      "POST /api/songs/5/video": (_url: URL, init: RequestInit) => {
+        sent.push(JSON.parse(init.body as string));
+        return { jobId: 9 };
+      },
+    });
+    await renderLive(<ChangeVideo song={SONG} jobs={[]} />);
+    act(() => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Change the video of Waterloo" }),
+      );
+    });
+    await settle();
+    const dialog = screen.getByRole("dialog", {
+      name: "Choose the video for Waterloo",
+    });
+    // The Song has NOW's audio alone: the pick with a picture is not it.
+    const [both] = within(dialog).getAllByRole("radio");
+    expect(both).not.toBeChecked();
+    expect(both?.closest("label")).not.toHaveTextContent("Now");
+
+    act(() => {
+      fireEvent.click(both as HTMLElement);
+    });
+    act(() => {
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Use this video" }),
+      );
+    });
+    await settle();
+    expect(sent).toMatchObject([
+      { videoUrl: NOW, picture: { url: PICTURE, gapMs: -500 } },
+    ]);
   });
 
   it("follows the running change, which anyone may cancel", async () => {

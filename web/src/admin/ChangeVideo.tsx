@@ -19,7 +19,7 @@ import { userMessageText } from "../i18n/serverText";
 import { t } from "../i18n/t";
 import { browserStorage } from "../live/browserLive";
 import { phoneId } from "../live/phoneId";
-import { VideoPicker } from "./VideoPicker";
+import { type VideoPick, VideoPicker } from "./VideoPicker";
 
 /** The percent a Video change has once its video is fetched. */
 const FETCHED = 90;
@@ -82,12 +82,16 @@ export function ChangeVideo({
   const [startedHere, setStartedHere] = useState<JobId | null>(null);
   const [cancelling, setCancelling] = useState(false);
   // The video the guarded action sends: set just before it runs.
-  const chosen = useRef("");
+  const chosen = useRef<VideoPick>({ url: "", picture: null });
   const start = useGuardedAction(
     () =>
       api("POST /api/songs/{id}/video", {
         params: { id: String(song.id) },
-        body: { videoUrl: chosen.current, browser: phoneId(browserStorage()) },
+        body: {
+          videoUrl: chosen.current.url,
+          picture: chosen.current.picture,
+          browser: phoneId(browserStorage()),
+        },
       }),
     { writesLibrary: true },
   );
@@ -149,8 +153,8 @@ export function ChangeVideo({
         isPickDisabled={start.isDisabled}
         pickLabel={t("admin.songs.video.use")}
         pickFailedText={t("admin.songs.video.startFailed")}
-        onPick={async (url) => {
-          chosen.current = url;
+        onPick={async (pick) => {
+          chosen.current = pick;
           const outcome = await start.run();
           if (outcome.kind === "done") {
             setStartedHere(outcome.value.jobId);

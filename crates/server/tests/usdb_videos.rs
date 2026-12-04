@@ -16,7 +16,7 @@ use openstar::usdb::{UsdbTimer, VirtualTimer};
 use openstar_protocol::UserMessage;
 use openstar_protocol::jobs::{JobId, JobList, JobState};
 use openstar_protocol::usdb::{
-    UsdbMirrorState, UsdbMirrorStatus, UsdbVideoCandidates, VideoDetails, VideoSource,
+    UsdbMirrorState, UsdbMirrorStatus, UsdbVideoCandidates, VideoDetails, VideoPicture, VideoSource,
 };
 use openstar_test_harness::{
     AppFolders, FakeSong, FakeUsdb, TestApp, TestAppBuilder, YtDlpStub, YtDlpStubBehaviour,
@@ -83,7 +83,7 @@ fn is_search(call: &[String]) -> bool {
 }
 
 #[tokio::test]
-async fn candidates_come_tags_then_comments_then_search_hits_without_an_unlock() {
+async fn candidates_come_the_a_tag_with_its_picture_then_v_comments_and_hits_without_an_unlock() {
     let usdb = fake_usdb().await;
     let stub = YtDlpStub::new();
     let app = builder(&usdb, &stub).start().await;
@@ -101,11 +101,11 @@ async fn candidates_come_tags_then_comments_then_search_hits_without_an_unlock()
         listed,
         [
             (
-                "https://www.youtube.com/watch?v=AAAAAAAAAAA",
-                VideoSource::VideoTag
+                "https://www.youtube.com/watch?v=BBBBBBBBBBB",
+                VideoSource::AudioTag
             ),
             (
-                "https://www.youtube.com/watch?v=BBBBBBBBBBB",
+                "https://www.youtube.com/watch?v=AAAAAAAAAAA",
                 VideoSource::VideoTag
             ),
             (
@@ -153,6 +153,15 @@ async fn candidates_come_tags_then_comments_then_search_hits_without_an_unlock()
     assert!(hit.duration_seconds.is_some());
     assert!(hit.thumbnail.is_some());
     assert_eq!(found.candidates[0].details, None, "looked up one by one");
+    assert_eq!(
+        found.candidates[0].picture,
+        Some(VideoPicture {
+            url: "https://www.youtube.com/watch?v=AAAAAAAAAAA".to_owned(),
+            gap_ms: 0,
+        }),
+        "the text's audio plays with its v= video"
+    );
+    assert_eq!(found.candidates[1].picture, None);
 
     let calls = stub.calls();
     assert_eq!(calls.len(), 1, "only the search ran: {calls:?}");
