@@ -10,7 +10,11 @@
 #                     the weekly schedule on main; false for everything else,
 #                     pull requests above all
 #   release           true only for a pushed vX.Y.Z tag
-#   no_cache_runtime  true only for the weekly schedule
+#   no_cache_runtime  true exactly when publish is true: every image that is
+#                     pushed rebuilds the runtime stage (and its apt-get
+#                     upgrade) without the layer cache, so it carries Debian's
+#                     security fixes of the day and refreshes the cache pull
+#                     requests read
 #   tags              the image references to push, one per line (empty when
 #                     publish is false)
 #
@@ -42,12 +46,12 @@ publish=false release=false no_cache_runtime=false
 tags=()
 case "$event:$ref" in
     push:refs/heads/main)
-        publish=true
+        publish=true no_cache_runtime=true
         tags=("$repo:edge" "$repo:sha-$short")
         ;;
     push:refs/tags/v*)
         if [[ "$ref" =~ $version_re ]]; then
-            publish=true release=true
+            publish=true release=true no_cache_runtime=true
             major="${BASH_REMATCH[1]}" minor="${BASH_REMATCH[2]}"
             tags=("$repo:$build_id" "$repo:$major.$minor" "$repo:$major" "$repo:latest")
         fi

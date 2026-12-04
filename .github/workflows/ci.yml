@@ -15,8 +15,9 @@ on:
   push:
     branches: [main]
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
-  # Weekly: rebuilds the runtime stage without its layer cache, so Debian
-  # security fixes land even when no pin changed. Schedules run on `main` only.
+  # Weekly: rebuilds :edge, its runtime stage without the layer cache (as every
+  # publishing run does), so Debian security fixes land even in a week without
+  # a push. Schedules run on `main` only.
   schedule:
     - cron: "17 4 * * 1"
 

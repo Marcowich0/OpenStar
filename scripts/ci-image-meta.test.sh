@@ -41,19 +41,19 @@ expect "a pull request publishes nothing" pull_request refs/pull/12/merge "$(no_
 expect "a pull request from a branch named main publishes nothing" pull_request refs/heads/main "$(no_publish edge-0123abc)"
 expect "a pull request with a version-looking ref publishes nothing" pull_request refs/tags/v1.2.3 "$(no_publish 1.2.3)"
 
-expect "a push to main publishes :edge and :sha-<short>" push refs/heads/main "build_id=edge-0123abc
+expect "a push to main rebuilds the runtime stage and publishes :edge and :sha-<short>" push refs/heads/main "build_id=edge-0123abc
 publish=true
 release=false
-no_cache_runtime=false
+no_cache_runtime=true
 tags<<OPENSTAR_TAGS
 $repo:edge
 $repo:sha-0123abc
 OPENSTAR_TAGS"
 
-expect "a vX.Y.Z tag publishes X.Y.Z, X.Y, X and latest and makes a release" push refs/tags/v1.20.3 "build_id=1.20.3
+expect "a vX.Y.Z tag rebuilds the runtime stage, publishes X.Y.Z, X.Y, X and latest and makes a release" push refs/tags/v1.20.3 "build_id=1.20.3
 publish=true
 release=true
-no_cache_runtime=false
+no_cache_runtime=true
 tags<<OPENSTAR_TAGS
 $repo:1.20.3
 $repo:1.20

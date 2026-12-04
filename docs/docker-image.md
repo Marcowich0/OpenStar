@@ -114,18 +114,22 @@ just built and checks that the tarball's binary is the image's. It keeps them fo
 `release` job only for a `vX.Y.Z` tag: `:edge` and `:sha-…` builds publish the bridge
 inside the image alone. No server binary and no distro package is ever published.
 
-| Event                             | Build identifier | Pushes                               | Release |
-| --------------------------------- | ---------------- | ------------------------------------ | ------- |
-| pull request                      | `dev`            | nothing (steps 1 and 2 only)         | no      |
-| push to `main`                    | `edge-<sha>`     | `:edge`, `:sha-<short>`              | no      |
-| push of a `vX.Y.Z` tag            | `X.Y.Z`          | `:X.Y.Z`, `:X.Y`, `:X`, `:latest`    | yes     |
-| weekly schedule (Monday, on main) | `edge-<sha>`     | `:edge` only, runtime stage uncached | no      |
-| anything else (other branches)    | `dev`            | nothing                              | no      |
+| Event                             | Build identifier | Pushes                            | Release |
+| --------------------------------- | ---------------- | --------------------------------- | ------- |
+| pull request                      | `dev`            | nothing (steps 1 and 2 only)      | no      |
+| push to `main`                    | `edge-<sha>`     | `:edge`, `:sha-<short>`           | no      |
+| push of a `vX.Y.Z` tag            | `X.Y.Z`          | `:X.Y.Z`, `:X.Y`, `:X`, `:latest` | yes     |
+| weekly schedule (Monday, on main) | `edge-<sha>`     | `:edge` only                      | no      |
+| anything else (other branches)    | `dev`            | nothing                           | no      |
 
 `scripts/ci-image-meta.sh` makes this decision, and `scripts/ci-image-meta.test.sh`
 (`just ci-meta-check`, part of `just check`) tests it. The `publish` and `release` jobs
-check the event and ref again in their `if:`. The weekly run rebuilds the `runtime`
-stage without its layer cache, so Debian security fixes land even when no pin changed.
+check the event and ref again in their `if:`. Every run that publishes rebuilds the
+`runtime` stage without its layer cache, so the image it pushes has Debian's security
+fixes of the day even when no pin changed, and the cache it writes gives them to the
+pull requests that follow. Before, only the weekly run did, and a fix Debian shipped
+midweek failed every pull request's Trivy scan on the stale cached layer until Monday.
+The weekly run still rebuilds `:edge` in a week without a push.
 
 The package is created private on its first push. Make it public once, under the
 package's settings on GitHub.
