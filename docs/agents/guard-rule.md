@@ -18,11 +18,12 @@ Every new HTTP endpoint, in every area, is classified by this one rule.
 
 | Action                                                                                                                  | Where                                        | Needs                      | Writes the Library |
 | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | -------------------------- | ------------------ |
-| Starting a Download (the PIN is asked when the Download starts, after the video pick)                                   | Admin area, Downloads; Stage, Download songs | Unlock                     | yes                |
+| Starting a Download (the PIN is asked when the Download starts)                                                         | Admin area, Downloads; Stage, Download songs | Unlock                     | yes                |
 | Saving a Timing edit in the desktop Timing editor                                                                       | Admin area, Songs                            | Unlock                     | yes                |
 | Running "Fit to the singing" on a Phone, and accepting its proposal                                                     | Admin area, Songs                            | Unlock                     | yes                |
 | Restore Original                                                                                                        | Admin area, Songs                            | Unlock                     | yes                |
 | Changing a Song's video (a Video change)                                                                                | Admin area, Songs                            | Unlock                     | yes                |
+| Changing only a Song's picture (a picture-only Video change)                                                            | Admin area, Songs                            | Unlock                     | yes                |
 | Deleting a Song (to the 30-day trash); refused while it plays                                                           | Admin area, Songs                            | Unlock plus press and hold | yes                |
 | Restoring a Song from the trash                                                                                         | Admin area, Songs                            | Unlock plus press and hold | yes                |
 | Deleting a Profile (and its Score records); refused while that Profile sings                                            | Admin area, Profiles                         | Unlock plus press and hold | no                 |
@@ -41,6 +42,8 @@ Starting a Download is `POST /api/downloads`, classified `Guarded(Library::Write
 
 Changing a Song's video is `POST /api/songs/{id}/video`, classified `Guarded(Library::Writes)`: once yt-dlp has fetched the new video it replaces the Song's media file, or writes a new one beside the `.txt` and sets its media headers (keeping an Original). Cancelling it is the not-guarded `POST /api/downloads/{id}/cancel`, as for a Download.
 
+Changing only a Song's picture is `POST /api/songs/{id}/picture`, classified `Guarded(Library::Writes)`: once yt-dlp has fetched the video and its sound is lined up with the Song's audio, it writes the video beside the `.txt` and sets `#VIDEO` and `#VIDEOGAP` (keeping an Original). Cancelling it is the same not-guarded cancel.
+
 A Phone's Fit to the singing starts with `POST /api/songs/{id}/auto-fit`, classified `Guarded(Library::Writes)`: it is the Pitch track request behind the guard, refused at once while the Library is read-only because its Accept writes the Library. Accept is the guarded save `POST /api/songs/{id}/timing` with `autoFitFrom` (the Phone's id): it may change only `#GAP` and `#BPM`, and the Stage shows one `autoFitAccepted` toast for it. The desktop editor's own `POST /api/songs/{id}/pitch-track` stays not guarded.
 
 `POST /api/unlock/heartbeat` is also classified guarded (`Library::Untouched`). It does nothing but needs a live Unlock, and it resets the idle time like a guarded action.
@@ -49,7 +52,7 @@ A Phone's Fit to the singing starts with `POST /api/songs/{id}/auto-fit`, classi
 
 - opening the Admin area and looking at any section, and every read behind it (`GET /api/songs`, `/api/songs/{id}`, its media and High scores, `/api/library/trash`, `/api/profiles`, `/api/server-info`, `/healthz`);
 - Rescan and the Library problems list;
-- browsing and searching USDB (`GET /api/usdb/songs` and its filters' `GET /api/usdb/facets`, on the mirror alone), its covers (`GET /api/usdb/songs/{id}/cover`: a cover is fetched once into `/appdata/cache`, which is neither the Library nor kept data), and seeing the video candidates (`GET /api/usdb/songs/{id}/videos`, `GET /api/usdb/video-details`: they read USDB and run yt-dlp lookups, writing nothing);
+- browsing and searching USDB (`GET /api/usdb/songs` and its filters' `GET /api/usdb/facets`, on the mirror alone), its covers (`GET /api/usdb/songs/{id}/cover`: a cover is fetched once into `/appdata/cache`, which is neither the Library nor kept data), and what yt-dlp reads about a video candidate (`GET /api/usdb/video-details`: a lookup that writes nothing);
 - the USDB login status (`GET /api/usdb/status`);
 - cancelling a waiting or running Download (`POST /api/downloads/{id}/cancel`): it stops yt-dlp and removes only that Download's temporary folder under `/appdata`, never a Library file or kept data;
 - which USDB version of a text the Library holds (`GET /api/usdb/songs/{id}/version`), which reads only;

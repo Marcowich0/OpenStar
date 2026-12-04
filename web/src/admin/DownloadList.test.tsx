@@ -30,7 +30,6 @@ function download(
       usdbId: 100 + id,
       artist: title === null ? null : "Placeholder Band",
       title,
-      videoUrl: "https://www.youtube.com/watch?v=AAAAAAAAAAA",
       browser,
       rate,
       song,

@@ -292,38 +292,24 @@ describe("the Stage's Downloads overlay", () => {
     expect(document.activeElement).toBe(setupPill);
   });
 
-  it("leaves the video picker's keys to it, and asks for the Admin PIN to download", async () => {
+  it("asks for the Admin PIN to download a tapped result, and leaves the pad's keys to it", async () => {
     const { server } = await setup();
     const dialog = await openDownloads();
     const [first] = within(dialog).getAllByRole("listitem");
+    // No video to choose: the row downloads the text's own media.
+    expect(
+      within(first as HTMLElement).queryByRole("button", { name: /Choose/ }),
+    ).toBeNull();
     act(() => {
       fireEvent.click(
         within(first as HTMLElement).getByRole("button", {
-          name: "Choose the video for First Tune, then download",
+          name: "Download First Tune",
         }),
       );
     });
     await settle();
-    const picker = screen.getByRole("dialog", {
-      name: "Choose the video for First Tune",
-    });
-    expect(picker.closest("[data-stage-frame]")).toBeNull();
-
-    // The picker holds the focus: the frame neither moves it nor opens Songs.
-    const download = within(picker).getByRole("button", { name: "Download" });
-    act(() => {
-      download.focus();
-    });
-    key("ArrowUp");
-    key("s");
-    expect(document.activeElement).toBe(download);
-    expect(screen.queryByRole("dialog", { name: "Songs" })).toBeNull();
 
     // Starting the Download is guarded: without an Unlock the PIN pad opens.
-    act(() => {
-      fireEvent.click(download);
-    });
-    await settle();
     expect(server.count("POST /api/downloads")).toBe(1);
     const pad = screen.getByRole("dialog", { name: "Admin PIN" });
     expect(pad.closest("[data-stage-frame]")).toBeNull();
@@ -334,25 +320,16 @@ describe("the Stage's Downloads overlay", () => {
       one.focus();
     });
     key("ArrowDown");
+    key("s");
     expect(document.activeElement).toBe(one);
+    expect(screen.queryByRole("dialog", { name: "Songs" })).toBeNull();
 
-    // Esc closes the pad, then the picker, and only then the overlay.
+    // Esc closes the pad, and only then the overlay.
     key("Escape");
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Admin PIN" })).toBeNull();
     });
     expect(overlayOpen()).toBe(true);
-    act(() => {
-      within(picker).getByRole("button", { name: "Download" }).focus();
-    });
-    key("Escape");
-    await waitFor(() => {
-      expect(
-        screen.queryByRole("dialog", {
-          name: "Choose the video for First Tune",
-        }),
-      ).toBeNull();
-    });
     expect(overlay()).toBeInTheDocument();
   });
 });

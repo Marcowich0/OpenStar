@@ -19,6 +19,9 @@ pub enum YtDlpStubBehaviour {
     Hang,
     /// Waits this long, then succeeds as usual.
     Delay(std::time::Duration),
+    /// Succeeds, writing a copy of this file where a download is asked for
+    /// instead of generated media.
+    Copy(PathBuf),
 }
 
 /// A folder holding the `yt-dlp` stub, for the front of `PATH`. The folder is
@@ -77,6 +80,7 @@ impl YtDlpStub {
             }
             YtDlpStubBehaviour::Hang => "hang".to_owned(),
             YtDlpStubBehaviour::Delay(wait) => format!("delay {:.3}", wait.as_secs_f64()),
+            YtDlpStubBehaviour::Copy(file) => format!("copy {}", file.display()),
         };
         let mut file = fs::OpenOptions::new()
             .create(true)

@@ -18,12 +18,11 @@ use openstar::usdb::{UsdbTimer, VirtualTimer};
 use openstar_protocol::UserMessage;
 use openstar_protocol::jobs::{Job, JobId, JobKind, JobList, JobState};
 use openstar_protocol::library::{
-    ChangeVideo, SongDetail, SongId, SongList, SongVideo, SongVideoCandidates, VideoChangeStarted,
+    ChangePicture, ChangeVideo, SongDetail, SongId, SongList, SongVideo, SongVideoCandidates,
+    VideoChangeStarted,
 };
 use openstar_protocol::party::PhoneId;
-use openstar_protocol::usdb::{
-    DownloadStarted, StartDownload, UsdbMirrorState, UsdbMirrorStatus, VideoPicture, VideoSource,
-};
+use openstar_protocol::usdb::{UsdbMirrorState, UsdbMirrorStatus, VideoPicture, VideoSource};
 use openstar_test_harness::{
     AppFolders, FakeSong, FakeUsdb, Media, TestApp, YtDlpStub, YtDlpStubBehaviour,
 };
@@ -37,6 +36,9 @@ const SONG_1_FOLDER: &str = "Placeholder Artist - Re_ Stacks";
 
 /// A Song of the Library's own, with its audio in `song.m4a` and no video.
 const OWN_FOLDER: &str = "Someone - Own Song";
+
+/// A Song whose audio is noise, to line a picture's sound up with.
+const NOISE_FOLDER: &str = "Someone - Noise Song";
 
 async fn fake_usdb() -> FakeUsdb {
     let usdb = FakeUsdb::start().await;
@@ -125,25 +127,47 @@ async fn song(app: &TestApp, title: &str) -> SongId {
     }
 }
 
-/// Downloads USDB song 1 from [`FIRST`] and returns its Song.
-async fn downloaded(app: &TestApp, cookie: &str) -> SongId {
-    let response = app
-        .http()
-        .post(app.url("/api/downloads"))
-        .header("cookie", cookie)
-        .json(&StartDownload {
-            usdb_id: 1,
-            video_url: Some(FIRST.to_owned()),
-            picture: None,
-            browser: browser(),
-        })
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let id = response.json::<DownloadStarted>().await.unwrap().job_id;
-    assert_eq!(ended(app, id).await, JobState::Done);
-    song(app, "Re: Stacks").await
+/// A Library holding USDB song 1 ("Placeholder Artist - Re: Stacks") as a
+/// Download of [`FIRST`] alone would: one `video.mp4` for its audio and
+/// video, and a `metadata.json` with its id and link.
+fn with_usdb_song() -> AppFolders {
+    let folders = AppFolders::new();
+    let dir = folders.songs_dir().join(SONG_1_FOLDER);
+    std::fs::create_dir_all(&dir).unwrap();
+    let media = Media::new();
+    let video = media.tiny_video("video.mp4", 2.0).unwrap();
+    std::fs::copy(video, dir.join("video.mp4")).unwrap();
+    std::fs::write(
+        dir.join("song.txt"),
+        "#ARTIST:Placeholder Artist\n#TITLE:Re: Stacks\n#MP3:video.mp4\n#VIDEO:video.mp4\n#BPM:200\n: 0 4 0 La\nE\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("metadata.json"),
+        format!(r#"{{"apiId": 1, "video": "{FIRST}"}}"#),
+    )
+    .unwrap();
+    folders
+}
+
+/// A Library holding one Song whose audio, `song.m4a`, is `seconds` of noise
+/// (`noise`'s copy), with a `metadata.json` naming USDB song `usdb_id`.
+fn with_noise_song(usdb_id: u32, noise: &Path) -> AppFolders {
+    let folders = AppFolders::new();
+    let dir = folders.songs_dir().join(NOISE_FOLDER);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(noise, dir.join("song.m4a")).unwrap();
+    std::fs::write(
+        dir.join("song.txt"),
+        "#ARTIST:Someone\n#TITLE:Noise Song\n#MP3:song.m4a\n#BPM:200\n: 0 4 0 La\nE\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("metadata.json"),
+        format!(r#"{{"apiId": {usdb_id}, "video": "{FIRST}"}}"#),
+    )
+    .unwrap();
+    folders
 }
 
 async fn change(app: &TestApp, cookie: Option<&str>, song: SongId, url: &str) -> reqwest::Response {
@@ -186,9 +210,9 @@ fn metadata_video(folder: &Path) -> Option<String> {
 async fn changing_a_video_needs_an_unlock_but_its_candidates_do_not() {
     let usdb = fake_usdb().await;
     let stub = YtDlpStub::new();
-    let app = start(&usdb, &stub, AppFolders::new()).await;
+    let app = start(&usdb, &stub, with_usdb_song()).await;
     let cookie = app.unlock().await;
-    let song = downloaded(&app, &cookie).await;
+    let song = song(&app, "Re: Stacks").await;
 
     let found: SongVideoCandidates = app.get_json(&format!("/api/songs/{}/videos", song.0)).await;
     assert_eq!(found.song, song);
@@ -216,7 +240,7 @@ async fn changing_a_video_needs_an_unlock_but_its_candidates_do_not() {
     assert_eq!(job(&app, id).await.kind, JobKind::VideoChange);
     assert_eq!(ended(&app, id).await, JobState::Done);
 
-    assert_eq!(fetched(&stub), [FIRST, OTHER]);
+    assert_eq!(fetched(&stub), [OTHER]);
     assert_eq!(
         std::fs::read(folder.join("song.txt")).unwrap(),
         txt_before,
@@ -251,9 +275,9 @@ async fn changing_a_video_needs_an_unlock_but_its_candidates_do_not() {
 async fn a_pick_with_a_picture_gets_its_audio_beside_the_picture_at_its_gap() {
     let usdb = fake_usdb().await;
     let stub = YtDlpStub::new();
-    let app = start(&usdb, &stub, AppFolders::new()).await;
+    let app = start(&usdb, &stub, with_usdb_song()).await;
     let cookie = app.unlock().await;
-    let song = downloaded(&app, &cookie).await;
+    let song = song(&app, "Re: Stacks").await;
     let folder = app.songs_dir().join(SONG_1_FOLDER);
     let txt_before = std::fs::read_to_string(folder.join("song.txt")).unwrap();
 
@@ -308,6 +332,141 @@ async fn a_pick_with_a_picture_gets_its_audio_beside_the_picture_at_its_gap() {
     let found: SongVideoCandidates = app.get_json(&format!("/api/songs/{}/videos", song.0)).await;
     assert_eq!(found.current.as_deref(), Some(FIRST));
     assert_eq!(found.current_picture, None);
+}
+
+async fn change_picture(
+    app: &TestApp,
+    cookie: Option<&str>,
+    song: SongId,
+    url: &str,
+) -> reqwest::Response {
+    let mut request = app
+        .http()
+        .post(app.url(&format!("/api/songs/{}/picture", song.0)))
+        .json(&ChangePicture {
+            video_url: url.to_owned(),
+            browser: browser(),
+        });
+    if let Some(cookie) = cookie {
+        request = request.header("cookie", cookie);
+    }
+    request.send().await.unwrap()
+}
+
+async fn picture_changed(app: &TestApp, cookie: &str, song: SongId, url: &str) -> Job {
+    let response = change_picture(app, Some(cookie), song, url).await;
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "starting a picture change"
+    );
+    let id = response.json::<VideoChangeStarted>().await.unwrap().job_id;
+    assert_eq!(ended(app, id).await, JobState::Done);
+    job(app, id).await
+}
+
+/// The Song's picture and its gap, once the media pass has probed it.
+async fn picture_of(app: &TestApp, song: SongId) -> f64 {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        let detail: SongDetail = app.get_json(&format!("/api/songs/{}", song.0)).await;
+        if let Some(SongVideo::File { gap_seconds, .. }) = detail.media.video {
+            return gap_seconds;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "{:?}", detail.media);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test]
+async fn changing_a_picture_needs_an_unlock_and_lines_it_up_by_its_sound() {
+    let usdb = fake_usdb().await;
+    let stub = YtDlpStub::new();
+    let media = Media::new();
+    let noise = media.noise("song.m4a", 0.5, 20.0, 44_100).unwrap();
+    // The video's sound is the Song's audio after a 3 s intro.
+    let video = media
+        .video_with_sound("music-video.mp4", &noise, 3.0, 20.0)
+        .unwrap();
+    let app = start(&usdb, &stub, with_noise_song(1, &noise)).await;
+    let song = song(&app, "Noise Song").await;
+    let folder = app.songs_dir().join(NOISE_FOLDER);
+    let txt_before = std::fs::read_to_string(folder.join("song.txt")).unwrap();
+
+    let refused = change_picture(&app, None, song, OTHER).await;
+    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+    let cookie = app.unlock().await;
+    let not_a_link = change_picture(&app, Some(&cookie), song, "file:///etc/passwd").await;
+    assert_eq!(not_a_link.status(), StatusCode::BAD_REQUEST);
+
+    stub.script(YtDlpStubBehaviour::Copy(video), 1);
+    let job = picture_changed(&app, &cookie, song, OTHER).await;
+    let details = job.video_change.expect("a Video change's details");
+    assert!(details.picture_only);
+    assert_eq!(details.aligned, Some(true), "lined up by its sound");
+
+    // The video is fetched with its sound, to line it up.
+    let calls: Vec<Vec<String>> = stub
+        .calls()
+        .into_iter()
+        .filter(|call| call.iter().any(|arg| arg == "-o"))
+        .collect();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert!(
+        !calls[0].iter().any(|arg| arg == "-x" || arg == "-f"),
+        "{calls:?}"
+    );
+    assert_eq!(calls[0].last().unwrap(), OTHER);
+
+    let txt = std::fs::read_to_string(folder.join("song.txt")).unwrap();
+    assert!(txt.contains("\n#MP3:song.m4a\n"), "the audio stays: {txt}");
+    assert!(txt.contains("\n#VIDEO:video.mp4\n"), "{txt}");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("song.txt.orig")).unwrap(),
+        txt_before,
+        "an Original is kept"
+    );
+    let gap = picture_of(&app, song).await;
+    assert!((gap - 3.0).abs() <= 0.03, "the gap is the intro: {gap}");
+    let found: SongVideoCandidates = app.get_json(&format!("/api/songs/{}/videos", song.0)).await;
+    assert_eq!(
+        found.current.as_deref(),
+        Some(FIRST),
+        "the audio's link stays"
+    );
+    assert_eq!(found.current_picture.as_deref(), Some(OTHER));
+}
+
+#[tokio::test]
+async fn a_picture_that_does_not_line_up_starts_at_the_text_s_video_gap() {
+    let usdb = FakeUsdb::start().await;
+    let stub = YtDlpStub::new();
+    let media = Media::new();
+    let noise = media.noise("song.m4a", 0.5, 20.0, 44_100).unwrap();
+    // USDB song 4's text: `v=AAAAAAAAAAA` ([`FIRST`]) and `#VIDEOGAP:2.5`.
+    let app = start(&usdb, &stub, with_noise_song(4, &noise)).await;
+    let song = song(&app, "Noise Song").await;
+    let cookie = app.unlock().await;
+
+    // The stub's video sounds a 1 s tone: nothing to line up.
+    let job = picture_changed(&app, &cookie, song, FIRST).await;
+    assert_eq!(job.video_change.unwrap().aligned, Some(false));
+    let gap = picture_of(&app, song).await;
+    assert!(
+        (gap - 2.5).abs() < 1e-9,
+        "the text's own video: its gap: {gap}"
+    );
+
+    // Any other video starts with the audio.
+    let job = picture_changed(&app, &cookie, song, OTHER).await;
+    assert_eq!(job.video_change.unwrap().aligned, Some(false));
+    let folder = app.songs_dir().join(NOISE_FOLDER);
+    let txt = std::fs::read_to_string(folder.join("song.txt")).unwrap();
+    assert!(
+        txt.contains("\n#VIDEO:video-2.mp4\n"),
+        "older files are kept: {txt}"
+    );
+    assert!(txt.contains("\n#VIDEOGAP:0\n"), "{txt}");
 }
 
 #[tokio::test]

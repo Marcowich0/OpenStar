@@ -4,8 +4,14 @@ import type { VideoPicture } from "./VideoPicture";
 import type { VideoSource } from "./VideoSource";
 
 /**
- * One video the admin can download a USDB song's audio and video from. Any
- * host yt-dlp supports.
+ * One video a Song can take its audio and video from. Any host yt-dlp
+ * supports.
+ *
+ * Candidates come in this order, and the first is the media the text was
+ * timed to, which a Download takes: the `a=` tag of the text's `#VIDEO`
+ * header (with a different `v=` tag as its picture), then the `v=` tag,
+ * then comment links (newest first) and yt-dlp search hits; without a
+ * tag, those at least as long as the text come first, shortest first.
  */
 export type VideoCandidate = { 
 /**

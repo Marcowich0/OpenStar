@@ -98,6 +98,14 @@ pub struct VideoChangeDetails {
     pub video_url: String,
     /// The browser that started it.
     pub browser: PhoneId,
+    /// Only the picture changes (`POST /api/songs/{id}/picture`): the
+    /// Song keeps its audio.
+    pub picture_only: bool,
+    /// For a picture-only change once it is done: whether the new picture
+    /// was lined up with the Song's audio by its sound (`true`), or could
+    /// not be and starts at the text's `#VIDEOGAP` for its own video, else 0
+    /// (`false`). `None` before, for other changes, and after a restart.
+    pub aligned: Option<bool>,
 }
 
 /// A Download job's details, for the Downloads list and the browser that
@@ -111,9 +119,6 @@ pub struct DownloadDetails {
     /// Download started; `None` when the mirror did not hold the song.
     pub artist: Option<String>,
     pub title: Option<String>,
-    /// The chosen video; `None` when the Download takes the first video
-    /// candidate, chosen when it runs.
-    pub video_url: Option<String>,
     /// The browser that started it.
     pub browser: PhoneId,
     /// How fast yt-dlp is fetching the video, while it runs; `None` before

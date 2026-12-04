@@ -2,7 +2,8 @@
 import type { JobId } from "./JobId";
 
 /**
- * Answer of `POST /api/songs/{id}/video`: the Video change's job, whose
+ * Answer of `POST /api/songs/{id}/video` and `POST /api/songs/{id}/picture`:
+ * the Video change's job, whose
  * progress and end reach every browser as `JobChanged`.
  */
 export type VideoChangeStarted = { jobId: JobId, };

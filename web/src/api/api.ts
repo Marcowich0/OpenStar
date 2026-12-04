@@ -6,6 +6,7 @@
 import type { DownloadStarted } from "../generated/DownloadStarted";
 import type { StartDownload } from "../generated/StartDownload";
 import type { AvOffset } from "../generated/AvOffset";
+import type { ChangePicture } from "../generated/ChangePicture";
 import type { ChangeVideo } from "../generated/ChangeVideo";
 import type { AvOffsetQuery } from "../generated/AvOffsetQuery";
 import type { JobList } from "../generated/JobList";
@@ -45,7 +46,6 @@ import type { UsdbTextVersion } from "../generated/UsdbTextVersion";
 import type { UsdbSearchQuery } from "../generated/UsdbSearchQuery";
 import type { UsdbSearchResults } from "../generated/UsdbSearchResults";
 import type { UsdbStatus } from "../generated/UsdbStatus";
-import type { UsdbVideoCandidates } from "../generated/UsdbVideoCandidates";
 import type { VideoDetails } from "../generated/VideoDetails";
 import type { VideoChangeStarted } from "../generated/VideoChangeStarted";
 import type { VideoDetailsQuery } from "../generated/VideoDetailsQuery";
@@ -106,6 +106,11 @@ export interface Endpoints {
     body: ChangeVideo;
     response: VideoChangeStarted;
   };
+  /** Guarded, writes the Library: starts a picture-only Video change. */
+  "POST /api/songs/{id}/picture": {
+    body: ChangePicture;
+    response: VideoChangeStarted;
+  };
   /** Guarded, writes the Library: moves the Song's folder to the trash; `204`. */
   "DELETE /api/songs/{id}": { response: null };
   "GET /api/library/originals": { response: SongId[] };
@@ -126,7 +131,6 @@ export interface Endpoints {
   "POST /api/usdb/mirror/refresh": { response: UsdbMirrorStatus };
   "POST /api/usdb/mirror/update": { response: UsdbMirrorStatus };
   "POST /api/usdb/mirror/refetch": { response: UsdbMirrorStatus };
-  "GET /api/usdb/songs/{id}/videos": { response: UsdbVideoCandidates };
   "GET /api/usdb/video-details": {
     query: VideoDetailsQuery;
     response: VideoDetails;

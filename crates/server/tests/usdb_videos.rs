@@ -1,9 +1,10 @@
-//! The video picker (#194) against the fake USDB and the yt-dlp stub first
-//! on `PATH`: nothing here reaches the network, and nothing needs an Unlock.
+//! The video picker of a Library Song with a USDB id (#194) against the
+//! fake USDB and the yt-dlp stub first on `PATH`: nothing here reaches the
+//! network, and nothing needs an Unlock.
 //!
-//! The candidates are the `#VIDEO` tags of USDB's text, then the links in
-//! its comments (newest first), then the yt-dlp search hits, without
-//! repeats. Picker lookups run one at a time in their own queue, outside the
+//! The candidates are the `#VIDEO` tags of USDB's text (`a=` with its `v=`
+//! video as the picture, then `v=`), then the links in its comments (newest
+//! first), then the yt-dlp search hits, without repeats. Picker lookups run one at a time in their own queue, outside the
 //! Download lane, and every yt-dlp call goes through the resolver that
 //! prefers `/appdata/bin/yt-dlp` when it runs.
 
@@ -15,11 +16,12 @@ use openstar::jobs::{Lane, TestJob};
 use openstar::usdb::{UsdbTimer, VirtualTimer};
 use openstar_protocol::UserMessage;
 use openstar_protocol::jobs::{JobId, JobList, JobState};
+use openstar_protocol::library::{SongList, SongVideoCandidates};
 use openstar_protocol::usdb::{
-    UsdbMirrorState, UsdbMirrorStatus, UsdbVideoCandidates, VideoDetails, VideoPicture, VideoSource,
+    UsdbMirrorState, UsdbMirrorStatus, VideoDetails, VideoPicture, VideoSource,
 };
 use openstar_test_harness::{
-    AppFolders, FakeSong, FakeUsdb, TestApp, TestAppBuilder, YtDlpStub, YtDlpStubBehaviour,
+    AppFolders, FakeSong, FakeUsdb, Media, TestApp, TestAppBuilder, YtDlpStub, YtDlpStubBehaviour,
 };
 
 /// The yt-dlp self-update is on, so the resolver may pick the own copy in
@@ -58,14 +60,47 @@ async fn wait_for_fresh_mirror(app: &TestApp) {
     }
 }
 
-async fn candidates(app: &TestApp, id: u32) -> UsdbVideoCandidates {
+/// A Library holding one Song, "Someone - Library Song", whose
+/// `metadata.json` names USDB song `usdb_id`.
+fn with_usdb_song(usdb_id: u32) -> AppFolders {
+    let folders = AppFolders::new();
+    let dir = folders.songs_dir().join("Someone - Library Song");
+    std::fs::create_dir_all(&dir).unwrap();
+    // The tone lives in `media`'s folder until `media` is dropped.
+    let media = Media::new();
+    let audio = media.tone("song.m4a", 440.0, 1.0, 44_100).unwrap();
+    std::fs::copy(audio, dir.join("song.m4a")).unwrap();
+    std::fs::write(
+        dir.join("song.txt"),
+        "#ARTIST:Someone\n#TITLE:Library Song\n#MP3:song.m4a\n#BPM:200\n: 0 4 0 La\nE\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("metadata.json"),
+        format!(r#"{{"apiId": {usdb_id}}}"#),
+    )
+    .unwrap();
+    folders
+}
+
+/// The Library Song's candidates, once the start-up scan has it.
+async fn candidates(app: &TestApp) -> SongVideoCandidates {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    let song = loop {
+        let list: SongList = app.get_json("/api/songs").await;
+        if let Some(song) = list.songs.first() {
+            break song.id;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "no Song");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
     let response = app
         .http()
-        .get(app.url(&format!("/api/usdb/songs/{id}/videos")))
+        .get(app.url(&format!("/api/songs/{}/videos", song.0)))
         .send()
         .await
         .unwrap();
-    assert_eq!(response.status(), 200, "opening the picker for {id}");
+    assert_eq!(response.status(), 200, "opening the picker");
     response.json().await.unwrap()
 }
 
@@ -86,11 +121,14 @@ fn is_search(call: &[String]) -> bool {
 async fn candidates_come_the_a_tag_with_its_picture_then_v_comments_and_hits_without_an_unlock() {
     let usdb = fake_usdb().await;
     let stub = YtDlpStub::new();
-    let app = builder(&usdb, &stub).start().await;
+    let app = builder(&usdb, &stub)
+        .folders(with_usdb_song(1))
+        .start()
+        .await;
     wait_for_fresh_mirror(&app).await;
 
     // No Unlock cookie: the picker is free to open.
-    let found = candidates(&app, 1).await;
+    let found = candidates(&app).await;
 
     let listed: Vec<(&str, VideoSource)> = found
         .candidates
@@ -141,9 +179,9 @@ async fn candidates_come_the_a_tag_with_its_picture_then_v_comments_and_hits_wit
         ]
     );
     assert_eq!(found.search_failure, None);
-    // gettxt-1: BPM 300 (0.05 s a beat), GAP 1 s, last Note ends at beat 22.
+    // The Library's own text: BPM 200 (0.075 s a beat), its Note ends at beat 4.
     let length = found.song_length_seconds.expect("a length");
-    assert!((length - 2.1).abs() < 1e-9, "{length}");
+    assert!((length - 0.3).abs() < 1e-9, "{length}");
 
     let hit = found.candidates[5]
         .details
@@ -223,7 +261,10 @@ async fn each_candidate_s_details_come_from_yt_dlp_and_a_failure_is_unavailable(
 async fn a_failed_search_still_offers_the_other_candidates() {
     let usdb = fake_usdb().await;
     let stub = YtDlpStub::new();
-    let app = builder(&usdb, &stub).start().await;
+    let app = builder(&usdb, &stub)
+        .folders(with_usdb_song(1))
+        .start()
+        .await;
     stub.script(
         YtDlpStubBehaviour::Fail {
             exit_code: 1,
@@ -232,7 +273,7 @@ async fn a_failed_search_still_offers_the_other_candidates() {
         1,
     );
 
-    let found = candidates(&app, 1).await;
+    let found = candidates(&app).await;
 
     assert_eq!(found.candidates.len(), 5);
     assert!(
@@ -255,9 +296,12 @@ async fn a_song_not_mirrored_is_searched_by_its_text_headers() {
     let usdb = FakeUsdb::start().await;
     usdb.set_songs(Vec::new());
     let stub = YtDlpStub::new();
-    let app = builder(&usdb, &stub).start().await;
+    let app = builder(&usdb, &stub)
+        .folders(with_usdb_song(1))
+        .start()
+        .await;
 
-    candidates(&app, 1).await;
+    candidates(&app).await;
 
     let search = stub
         .calls()

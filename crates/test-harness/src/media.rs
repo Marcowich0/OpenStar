@@ -180,6 +180,36 @@ impl Media {
         self.run(name, args)
     }
 
+    /// A tiny video (as [`Media::tiny_video`]) whose sound is `sound`
+    /// starting `delay_seconds` in, after silence: `delay_seconds` plus
+    /// `seconds` long.
+    pub fn video_with_sound(
+        &self,
+        name: &str,
+        sound: &Path,
+        delay_seconds: f64,
+        seconds: f64,
+    ) -> anyhow::Result<PathBuf> {
+        let total = delay_seconds + seconds;
+        let mut args = lavfi(&format!("testsrc=size=64x36:rate=10:duration={total}"));
+        args.extend(["-i".to_owned(), sound.display().to_string()]);
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a test delay"
+        )]
+        let delay_ms = (delay_seconds * 1000.0).round() as u64;
+        args.extend([
+            "-af".to_owned(),
+            format!("adelay={delay_ms}:all=1,apad"),
+            "-t".to_owned(),
+            total.to_string(),
+            "-pix_fmt".to_owned(),
+            "yuv420p".to_owned(),
+        ]);
+        self.run(name, args)
+    }
+
     /// Runs ffmpeg with `args` and the output file `name` in the media folder.
     fn run(&self, name: &str, args: Vec<String>) -> anyhow::Result<PathBuf> {
         let output = self.output_path(name)?;

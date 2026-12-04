@@ -1,5 +1,5 @@
-//! A Download: one USDB song's text and cover, and the chosen video with
-//! yt-dlp, written into a temporary folder under `/appdata` and moved into
+//! A Download: one USDB song's text and cover, and the media the text was
+//! timed to with yt-dlp, written into a temporary folder under `/appdata` and moved into
 //! the Library as a new Song folder (see [`crate::library::Scanner::publish`]).
 //!
 //! The job's steps, in order:
@@ -14,7 +14,7 @@
 //!    1080p; for a pick with a picture (the text's `a=` audio with its `v=`
 //!    video), the audio alone as `audio.m4a` and the picture's video alone
 //!    as `video.mp4`, and the text points `#MP3` at the audio;
-//! 5. `metadata.json` (`{"apiId": <USDB id>, "video": "<chosen URL>"}`,
+//! 5. `metadata.json` (`{"apiId": <USDB id>, "video": "<the URL>"}`,
 //!    with `"picture": "<its URL>"` for a pick with a picture);
 //! 6. the USDB id checked again, then the folder moved in and applied to the
 //!    index, so the Song is in the Library at once (one Download at a time
@@ -88,14 +88,6 @@ pub(crate) const FORMAT_SORT: &str = "vcodec:h264,res:1080,ext:mp4:m4a";
 #[serde(rename_all = "camelCase")]
 pub struct DownloadJob {
     pub usdb_id: u32,
-    /// The video picked in the picker, an `http(s)://` link; `None`: the
-    /// first video candidate, chosen when the Download runs.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub video_url: Option<String>,
-    /// The picked video's picture, when its video comes from another link;
-    /// only with `video_url`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub picture: Option<VideoPicture>,
     /// The browser that started it (its Phone id).
     pub browser: PhoneId,
     /// The song's artist and title in the USDB mirror when it started,
@@ -222,7 +214,6 @@ impl DownloadJob {
             usdb_id: self.usdb_id,
             artist: self.artist.clone(),
             title: self.title.clone(),
-            video_url: self.video_url.clone(),
             browser: self.browser.clone(),
             rate: None,
             song: None,
@@ -299,11 +290,16 @@ impl DownloadJob {
         } else {
             UsdbCover::Absent
         };
+        // A rejected text fails the Download before anything else is
+        // fetched; the media headers the pick sets do not change that.
+        let parsed = crate::txt::parse(
+            rewrite_song_txt(&text, has_cover, UsdbMedia::OneFile).as_bytes(),
+            "",
+        )
+        .map_err(|rejection| UserMessage::UsdbTextRejected { rejection })?;
+        let headers = parsed.song.headers;
         // 2. The pick: what the media is fetched from.
-        let (video_url, picture) = match &self.video_url {
-            Some(url) => (url.clone(), self.picture.clone()),
-            None => unless_cancelled(ctx, first_pick(usdb, id, &text)).await?,
-        };
+        let (video_url, picture) = unless_cancelled(ctx, first_pick(usdb, id, &text)).await?;
         let media = if picture.is_some() {
             UsdbMedia::AudioAndPicture
         } else {
@@ -311,9 +307,6 @@ impl DownloadJob {
         };
         let song_txt = rewrite_song_txt(&text, has_cover, media).into_bytes();
         let sha256 = hex(&Sha256::digest(&song_txt));
-        let parsed = crate::txt::parse(&song_txt, "")
-            .map_err(|rejection| UserMessage::UsdbTextRejected { rejection })?;
-        let headers = parsed.song.headers;
         let folder = write_files(folder, song_txt, cover).await?;
         ctx.progress.report(TEXT_DONE);
 
@@ -389,9 +382,17 @@ async fn first_pick(
             ..Sources::default()
         }
     };
+    // A link from USDB's text or comments goes to yt-dlp only when it is a
+    // web link, never as an option or a local file.
     candidates(sources)
         .into_iter()
-        .next()
+        .find(|candidate| {
+            is_web_link(&candidate.url)
+                && candidate
+                    .picture
+                    .as_ref()
+                    .is_none_or(|picture| is_web_link(&picture.url))
+        })
         .map(|candidate| (candidate.url, candidate.picture))
         .ok_or(UserMessage::NoVideoFound)
 }
@@ -736,16 +737,6 @@ pub(crate) async fn start(
     State(state): State<AppState>,
     Json(body): Json<StartDownload>,
 ) -> Response {
-    let picture_url = body.picture.as_ref().map(|picture| picture.url.as_str());
-    if body
-        .video_url
-        .as_deref()
-        .into_iter()
-        .chain(picture_url)
-        .any(|url| !is_web_link(url))
-    {
-        return refused(StatusCode::BAD_REQUEST, UserMessage::InvalidMessage);
-    }
     if state.config.usdb.is_none() {
         return refused(StatusCode::CONFLICT, UserMessage::UsdbCredentialsMissing);
     }
@@ -782,8 +773,6 @@ pub(crate) async fn start(
     };
     let job = DownloadJob {
         usdb_id: body.usdb_id,
-        picture: body.picture.filter(|_| body.video_url.is_some()),
-        video_url: body.video_url,
         browser: body.browser,
         artist,
         title,
@@ -871,16 +860,15 @@ mod tests {
     fn stored_parameters_are_camel_case() {
         let job = JobParams::Download(DownloadJob {
             usdb_id: 7,
-            video_url: Some("https://example.com/v".into()),
-            picture: None,
             browser: PhoneId("p".into()),
             artist: None,
             title: None,
         });
         assert_eq!(
             serde_json::to_string(&job).unwrap(),
-            r#"{"kind":"download","usdbId":7,"videoUrl":"https://example.com/v","browser":"p"}"#
+            r#"{"kind":"download","usdbId":7,"browser":"p"}"#
         );
+        // A job stored before Downloads lost their choice of video still reads.
         let named: JobParams = serde_json::from_str(
             r#"{"kind":"download","usdbId":7,"videoUrl":"https://example.com/v","browser":"p","artist":"A","title":"T"}"#,
         )

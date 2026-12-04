@@ -77,7 +77,7 @@ What the Stage's documents load, audited for this change:
   (Fredoka is bundled from `@fontsource`, never Google Fonts).
 - **Song media and covers:** OpenStar's own `/api/…` (same origin). USDB covers go
   through the server's cache (`/api/usdb/songs/{id}/cover`).
-- **A video's thumbnail in the video picker** (Downloads on the Stage): an `<img>` from
+- **A video's thumbnail in the video picker** (a Song's Video and Picture pickers): an `<img>` from
   the video host's origin, with no credentials and no CORP header. `credentialless` loads
   it; `require-corp` would not. Covered by `e2e/tests/cross-origin-isolation.spec.ts`.
 - **Popups and openers:** the frontend opens no windows and reads no `window.opener`. The

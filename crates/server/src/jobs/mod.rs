@@ -298,6 +298,19 @@ impl Progress {
         });
     }
 
+    /// Reports whether a picture-only Video change lined its picture up
+    /// with the Song's audio ([`VideoChangeDetails::aligned`]). Waits for
+    /// the runner: the job's end must not overtake it.
+    pub(crate) async fn report_aligned(&self, aligned: bool) {
+        let _ = self
+            .commands
+            .send(Command::Aligned {
+                id: self.id,
+                aligned,
+            })
+            .await;
+    }
+
     /// Another reporter for the same job, owned, for work the job hands to
     /// a thread of its own (the Pitch track's detector).
     pub(crate) fn detached(&self) -> Self {
@@ -321,6 +334,10 @@ enum Command {
         percent: u8,
         /// A Download's rate, when yt-dlp reported one.
         rate: Option<DownloadRate>,
+    },
+    Aligned {
+        id: JobId,
+        aligned: bool,
     },
     Finished {
         id: JobId,
@@ -554,6 +571,13 @@ impl Runner {
                             },
                         )
                         .await;
+                    }
+                }
+                Command::Aligned { id, aligned } => {
+                    if let Some(entry) = self.jobs.get_mut(&id)
+                        && let Some(change) = entry.job.video_change.as_mut()
+                    {
+                        change.aligned = Some(aligned);
                     }
                 }
                 Command::Finished { id, result } => self.finished(id, result).await,

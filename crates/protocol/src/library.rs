@@ -27,7 +27,16 @@
 //!   (once the Song is not playing) it replaces the Song's one audio and
 //!   video file, or is written beside the `.txt` as a new file that `#MP3`,
 //!   `#AUDIO` and `#VIDEO` then name (keeping an Original). `#VIDEOGAP` is
-//!   set to 0, and a `metadata.json` records the new video.
+//!   set to 0, and a `metadata.json` records the new video. A pick with a
+//!   picture takes its audio from `videoUrl` and its video from the
+//!   picture, at the picture's `#VIDEOGAP`.
+//! - `POST /api/songs/{id}/picture` with a [`ChangePicture`]: starts a
+//!   picture-only Video change (**guarded**, writes the Library), answered
+//!   and refused as `POST /api/songs/{id}/video` is. The Song keeps its
+//!   audio: yt-dlp fetches the video with its sound, the server lines that
+//!   sound up with the Song's audio to set `#VIDEOGAP`, and the video is
+//!   written beside the `.txt` as a new file that `#VIDEO` names (keeping
+//!   an Original).
 //! - `GET /api/library/problems`: every [`LibraryProblem`].
 //! - `GET /api/library/scan`: the [`ScanStatus`].
 //! - `POST /api/library/rescan`: starts a Rescan unless one is running, and
@@ -457,8 +466,8 @@ pub struct SongVideoCandidates {
     /// The Song's length from its text (`#END`, else the end of its last
     /// Note), to set beside each candidate's duration.
     pub song_length_seconds: Option<f64>,
-    /// For a Song with a USDB id, in a Download's order
-    /// ([`crate::usdb::UsdbVideoCandidates::candidates`]). For any other Song, the
+    /// For a Song with a USDB id, in a Download's order (see
+    /// [`crate::usdb::VideoCandidate`]). For any other Song, the
     /// search hits for its artist and title. A link is offered once.
     pub candidates: Vec<crate::usdb::VideoCandidate>,
     /// Why USDB or the yt-dlp search could not be asked, when one failed
@@ -481,7 +490,20 @@ pub struct ChangeVideo {
     pub browser: crate::party::PhoneId,
 }
 
-/// Answer of `POST /api/songs/{id}/video`: the Video change's job, whose
+/// Body of `POST /api/songs/{id}/picture`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ChangePicture {
+    /// The video to show: an `http://` or `https://` link on any host
+    /// yt-dlp supports.
+    pub video_url: String,
+    /// The browser that starts it (its Phone id).
+    pub browser: crate::party::PhoneId,
+}
+
+/// Answer of `POST /api/songs/{id}/video` and `POST /api/songs/{id}/picture`:
+/// the Video change's job, whose
 /// progress and end reach every browser as `JobChanged`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]

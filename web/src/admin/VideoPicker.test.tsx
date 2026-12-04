@@ -1,46 +1,51 @@
-import {
-  act,
-  fireEvent,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { SongSummary } from "../generated/SongSummary";
+import type { SongVideoCandidates } from "../generated/SongVideoCandidates";
 import type { UsdbSong } from "../generated/UsdbSong";
-import type { UsdbVideoCandidates } from "../generated/UsdbVideoCandidates";
 import type { VideoDetails } from "../generated/VideoDetails";
 import { fakeLibraryServer, renderLive, settle } from "./adminTestKit";
+import { ChangeVideo } from "./ChangeVideo";
 import { Downloads } from "./Downloads";
 
-const SONG: UsdbSong = {
-  usdbId: 11,
+const SONG = {
+  id: 5,
+  path: "Placeholder Band - First Tune/song.txt",
   artist: "Placeholder Band",
   title: "First Tune",
-  genre: "Pop",
-  year: 1999,
-  edition: "",
-  golden: false,
-  language: "English",
-  creator: "someone",
-  rating: 4.5,
-  views: 1234,
-  inLibrary: false,
-  cover: "/api/usdb/songs/11/cover",
+  duet: false,
+  identity: { kind: "usdb", usdbId: 11 },
+  lengthSeconds: 213,
+  hasVideo: true,
+  preparing: false,
+  cover: null,
   tileColour: "sky",
-};
+  topHighScore: null,
+  year: null,
+} satisfies SongSummary;
 
+/** The text's `a=` audio, its `v=` music video, a comment and a search hit. */
+const AUDIO = "https://www.youtube.com/watch?v=BBBBBBBBBBB";
 const TAG = "https://www.youtube.com/watch?v=AAAAAAAAAAA";
 const COMMENT = "https://vimeo.com/123456";
 const HIT = "https://www.youtube.com/watch?v=stubsearch1";
 
-function picker(
-  overrides: Partial<UsdbVideoCandidates> = {},
-): UsdbVideoCandidates {
+function candidates(
+  overrides: Partial<SongVideoCandidates> = {},
+): SongVideoCandidates {
   return {
-    usdbId: 11,
+    song: 5,
+    current: AUDIO,
+    currentPicture: null,
     songLengthSeconds: 213.4,
     candidates: [
+      {
+        url: AUDIO,
+        source: "audioTag",
+        details: null,
+        picture: { url: TAG, gapMs: 3650 },
+      },
       { url: TAG, source: "videoTag", details: null, picture: null },
       { url: COMMENT, source: "comment", details: null, picture: null },
       {
@@ -59,13 +64,23 @@ function picker(
   };
 }
 
-const TAG_DETAILS: VideoDetails = {
-  title: "First Tune (lyric video)",
-  durationSeconds: 214,
-  thumbnail: "https://i.ytimg.com/vi/AAAAAAAAAAA/hqdefault.jpg",
+const DETAILS: Record<string, VideoDetails> = {
+  [AUDIO]: {
+    title: "First Tune (audio)",
+    durationSeconds: 214,
+    thumbnail: null,
+  },
+  [TAG]: {
+    title: "First Tune (music video)",
+    durationSeconds: 240,
+    thumbnail: "https://i.ytimg.com/vi/AAAAAAAAAAA/hqdefault.jpg",
+  },
+  [COMMENT]: {
+    title: "A comment's video",
+    durationSeconds: 213,
+    thumbnail: null,
+  },
 };
-
-const PIN = "1234";
 
 const answer = (code: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), {
@@ -73,19 +88,28 @@ const answer = (code: number, body?: unknown) =>
     headers: { "Content-Type": "application/json" },
   });
 
+function unavailable() {
+  return answer(502, {
+    code: "toolFailed",
+    params: { tool: "yt-dlp", exitCode: 1 },
+  });
+}
+
+/** What the server was sent, by route. */
+let sent: Partial<Record<string, unknown[]>> = {};
+
 function server(
   answers: {
-    candidates?: UsdbVideoCandidates | Response;
+    candidates?: SongVideoCandidates | Response;
     details?: (url: string) => VideoDetails | Response;
-    /** Whether the browser has an Unlock to start with. */
-    unlocked?: boolean;
     libraryReadOnly?: boolean;
-    /** The answer to `POST /api/downloads` once unlocked. */
-    download?: () => unknown;
   } = {},
 ) {
-  let hasUnlock = answers.unlocked ?? false;
-  downloadsSent = [];
+  sent = {};
+  const record = (route: string) => (_url: URL, init: RequestInit) => {
+    (sent[route] ??= []).push(JSON.parse(init.body as string));
+    return { jobId: 9 };
+  };
   return fakeLibraryServer({
     "GET /api/server-info": {
       version: "dev",
@@ -95,141 +119,92 @@ function server(
         : null,
       publicUrl: null,
     },
-    "POST /api/unlock": (_url: URL, init: RequestInit) => {
-      const { pin } = JSON.parse(init.body as string) as { pin: string };
-      if (pin !== PIN) return answer(403, { code: "wrongPin" });
-      hasUnlock = true;
-      return { unlocked: true };
+    "GET /api/unlock": { unlocked: true },
+    "GET /api/songs/5/videos": () => answers.candidates ?? candidates(),
+    "GET /api/usdb/video-details": (url: URL) => {
+      const link = url.searchParams.get("url") ?? "";
+      return answers.details ? answers.details(link) : DETAILS[link];
     },
-    "POST /api/downloads": (_url: URL, init: RequestInit) => {
-      downloadsSent.push(JSON.parse(init.body as string) as unknown);
-      if (answers.libraryReadOnly)
-        return answer(409, { code: "libraryReadOnly" });
-      if (!hasUnlock) return answer(401, { code: "unlockRequired" });
-      return (answers.download ?? (() => ({ jobId: 7 })))();
-    },
-    "GET /api/usdb/status": { state: "loggedIn" },
-    "GET /api/usdb/mirror": {
-      state: { type: "fresh" },
-      songs: 1,
-      lastRefreshedMs: null,
-      lastFullMs: null,
-      nextFullMs: null,
-      usdbSongs: null,
-      newestChangeMs: null,
-      lastFailure: null,
-    },
-    "POST /api/usdb/mirror/refresh": {
-      state: { type: "fresh" },
-      songs: 1,
-      lastRefreshedMs: null,
-      lastFullMs: null,
-      nextFullMs: null,
-      usdbSongs: null,
-      newestChangeMs: null,
-      lastFailure: null,
-    },
-    "GET /api/usdb/songs": { songs: [SONG], total: 1, offset: 0 },
-    "GET /api/usdb/facets": { languages: [], genres: [], decades: [] },
-    "GET /api/usdb/songs/11/videos": () => answers.candidates ?? picker(),
-    "GET /api/usdb/video-details": (url: URL) =>
-      (answers.details ?? (() => TAG_DETAILS))(
-        url.searchParams.get("url") ?? "",
-      ),
+    "POST /api/songs/5/video": record("video"),
+    "POST /api/songs/5/picture": record("picture"),
   });
 }
 
-function unavailable() {
-  return new Response(
-    JSON.stringify({
-      code: "toolFailed",
-      params: { tool: "yt-dlp", exitCode: 1 },
-    }),
-    { status: 502, headers: { "Content-Type": "application/json" } },
-  );
-}
-
-async function openPicker() {
-  await renderLive((store) => <Downloads store={store} />);
+async function openPicker(mode: "media" | "picture" = "media") {
+  window.localStorage.setItem("openstar.phoneId", "this-browser");
+  await renderLive(<ChangeVideo song={SONG} jobs={[]} mode={mode} />);
   act(() => {
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Choose the video for First Tune, then download",
+        name:
+          mode === "picture"
+            ? "Change only the picture of First Tune"
+            : "Change the video of First Tune",
       }),
     );
   });
   await settle();
   return screen.getByRole("dialog", {
-    name: "Choose the video for First Tune",
+    name:
+      mode === "picture"
+        ? "Choose the picture for First Tune"
+        : "Choose the video for First Tune",
   });
 }
 
 const options = (dialog: HTMLElement) => within(dialog).getAllByRole("radio");
+const labelOf = (radio: HTMLElement | undefined) =>
+  radio?.closest("label") as HTMLElement;
+
+async function press(dialog: HTMLElement, name: string) {
+  act(() => {
+    fireEvent.click(within(dialog).getByRole("button", { name }));
+  });
+  await settle();
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("the video picker", () => {
-  it("opens from a USDB result and lists the candidates in the server's order", async () => {
+describe("the video picker of a Song", () => {
+  it("lists the media the text was timed to first, then the rest, with the current one marked", async () => {
     const calls = server();
     const dialog = await openPicker();
 
-    const [tag, comment, hit] = options(dialog);
-    expect(options(dialog)).toHaveLength(3);
-    expect(tag?.closest("label")).toHaveTextContent("From the text: its video");
-    expect(comment?.closest("label")).toHaveTextContent("From a comment");
-    expect(hit?.closest("label")).toHaveTextContent("Search result");
-    expect(calls.calls).toContain("GET /api/usdb/songs/11/videos");
-    // Opening it asks for no PIN.
-    expect(within(dialog).queryByText(/PIN/)).toBeNull();
+    const [both, tag, comment, hit] = options(dialog);
+    expect(options(dialog)).toHaveLength(4);
+    expect(labelOf(both)).toHaveTextContent(
+      "From the text: its audio with its video",
+    );
+    expect(labelOf(tag)).toHaveTextContent("From the text: its video");
+    expect(labelOf(comment)).toHaveTextContent("From a comment");
+    expect(labelOf(hit)).toHaveTextContent("Search result");
+    expect(calls.calls).toContain("GET /api/songs/5/videos");
+    // The Song has the text's audio alone: the pick with its picture is
+    // another one.
+    expect(both).not.toBeChecked();
   });
 
-  it("shows the text's audio with its video as one pick, and sends both", async () => {
-    window.localStorage.setItem("openstar.phoneId", "this-browser");
-    const AUDIO = "https://www.youtube.com/watch?v=BBBBBBBBBBB";
-    server({
-      unlocked: true,
-      candidates: picker({
-        candidates: [
-          {
-            url: AUDIO,
-            source: "audioTag",
-            details: null,
-            picture: { url: TAG, gapMs: 3650 },
-          },
-          { url: TAG, source: "videoTag", details: null, picture: null },
-        ],
-      }),
-      details: (url) =>
-        url === AUDIO
-          ? {
-              title: "First Tune (audio)",
-              durationSeconds: 214,
-              thumbnail: null,
-            }
-          : TAG_DETAILS,
-    });
+  it("shows the text's audio with its video as one row, and sends both", async () => {
+    server();
     const dialog = await openPicker();
 
-    const [both, video] = options(dialog);
-    expect(both).toBeChecked();
-    const row = both?.closest("label") as HTMLElement;
-    expect(row).toHaveTextContent("First Tune (lyric video)");
+    const row = labelOf(options(dialog)[0]);
+    expect(row).toHaveTextContent("First Tune (music video)");
     expect(row).toHaveTextContent("Sound from: First Tune (audio)");
-    expect(row).toHaveTextContent("From the text: its audio with its video");
+    expect(row).toHaveTextContent("3:34");
     expect(row.querySelector("img")).toHaveAttribute(
       "src",
-      TAG_DETAILS.thumbnail,
-    );
-    expect(video?.closest("label")).toHaveTextContent(
-      "From the text: its video",
+      DETAILS[TAG]?.thumbnail,
     );
 
-    await pressDownload(dialog);
-    expect(downloadsSent).toEqual([
+    act(() => {
+      fireEvent.click(options(dialog)[0] as HTMLElement);
+    });
+    await press(dialog, "Use this video");
+    expect(sent.video).toEqual([
       {
-        usdbId: 11,
         videoUrl: AUDIO,
         picture: { url: TAG, gapMs: 3650 },
         browser: "this-browser",
@@ -237,33 +212,12 @@ describe("the video picker", () => {
     ]);
   });
 
-  it("preselects the first candidate", async () => {
-    server();
-    const dialog = await openPicker();
-
-    const [first, second] = options(dialog);
-    expect(first).toBeChecked();
-    expect(second).not.toBeChecked();
-
-    act(() => {
-      fireEvent.click(second as HTMLElement);
-    });
-    expect(second).toBeChecked();
-  });
-
   it("shows each candidate's thumbnail, title and duration beside the Song's length", async () => {
     const calls = server();
     const dialog = await openPicker();
 
     expect(within(dialog).getByText("Song length 3:33")).toBeVisible();
-    const tag = options(dialog)[0]?.closest("label") as HTMLElement;
-    expect(tag).toHaveTextContent("First Tune (lyric video)");
-    expect(tag).toHaveTextContent("3:34");
-    expect(tag.querySelector("img")).toHaveAttribute(
-      "src",
-      TAG_DETAILS.thumbnail,
-    );
-    const hit = options(dialog)[2]?.closest("label") as HTMLElement;
+    const hit = labelOf(options(dialog)[3]);
     expect(hit).toHaveTextContent("First Tune (official video)");
     expect(hit).toHaveTextContent("3:35");
     // A search hit's details came with it; the others are looked up.
@@ -271,29 +225,29 @@ describe("the video picker", () => {
       calls.calls.filter((call) =>
         call.startsWith("GET /api/usdb/video-details"),
       ),
-    ).toEqual([
-      `GET /api/usdb/video-details?url=${encodeURIComponent(TAG)}`,
-      `GET /api/usdb/video-details?url=${encodeURIComponent(COMMENT)}`,
-    ]);
+    ).not.toContain(
+      `GET /api/usdb/video-details?url=${encodeURIComponent(HIT)}`,
+    );
   });
 
   it("shows a candidate yt-dlp cannot read as unavailable, and the rest as usual", async () => {
     server({
-      details: (url) => (url === COMMENT ? unavailable() : TAG_DETAILS),
+      details: (url) =>
+        url === COMMENT ? unavailable() : (DETAILS[url] ?? unavailable()),
     });
     const dialog = await openPicker();
 
-    const [tag, comment] = options(dialog).map(
-      (radio) => radio.closest("label") as HTMLElement,
-    );
+    const comment = labelOf(options(dialog)[2]);
     expect(comment).toHaveTextContent("Unavailable");
     expect(comment).toHaveTextContent(COMMENT);
-    expect(tag).toHaveTextContent("First Tune (lyric video)");
+    expect(labelOf(options(dialog)[1])).toHaveTextContent(
+      "First Tune (music video)",
+    );
   });
 
   it("says when the search failed and still offers USDB's own links", async () => {
     server({
-      candidates: picker({
+      candidates: candidates({
         candidates: [
           { url: TAG, source: "videoTag", details: null, picture: null },
         ],
@@ -311,7 +265,7 @@ describe("the video picker", () => {
 
   it("says when the Song's length is unknown and when no video was found", async () => {
     server({
-      candidates: picker({ songLengthSeconds: null, candidates: [] }),
+      candidates: candidates({ songLengthSeconds: null, candidates: [] }),
     });
     const dialog = await openPicker();
 
@@ -320,172 +274,24 @@ describe("the video picker", () => {
   });
 
   it("says why the picker could not open", async () => {
-    server({
-      candidates: new Response(JSON.stringify({ code: "usdbUnreachable" }), {
-        status: 502,
-        headers: { "Content-Type": "application/json" },
-      }),
-    });
+    server({ candidates: answer(502, { code: "usdbUnreachable" }) });
     const dialog = await openPicker();
 
     expect(within(dialog).getByRole("alert")).toHaveTextContent(/USDB/);
   });
-});
 
-const pad = () => screen.queryByRole("dialog", { name: "Admin PIN" });
-
-async function enterPin(pin: string) {
-  for (const digit of pin)
-    act(() => {
-      fireEvent.click(screen.getByRole("button", { name: digit }));
-    });
-  act(() => {
-    fireEvent.click(screen.getByRole("button", { name: "OK" }));
-  });
-  await settle();
-}
-
-function downloadButton(dialog: HTMLElement) {
-  return within(dialog).getByRole("button", { name: "Download" });
-}
-
-async function pressDownload(dialog: HTMLElement) {
-  act(() => {
-    fireEvent.click(downloadButton(dialog));
-  });
-  await settle();
-}
-
-/** The body of every `POST /api/downloads` sent, in order. */
-let downloadsSent: unknown[] = [];
-
-describe("starting a Download", () => {
-  it("asks for the Admin PIN without an Unlock, then starts the chosen video's Download", async () => {
-    const calls = server();
-    const dialog = await openPicker();
-    act(() => {
-      fireEvent.click(options(dialog)[1] as HTMLElement);
-    });
-
-    await pressDownload(dialog);
-    expect(pad()).not.toBeNull();
-    expect(calls.count("POST /api/downloads")).toBe(1);
-
-    await enterPin(PIN);
-    expect(pad()).toBeNull();
-    expect(calls.count("POST /api/downloads")).toBe(2);
-    expect(downloadsSent.at(-1)).toEqual({
-      usdbId: 11,
-      videoUrl: COMMENT,
-      picture: null,
-      browser: expect.any(String) as string,
-    });
-    // The picker closes (once its slide-in is over) and the row says the
-    // Download started.
-    await waitFor(() => {
-      expect(
-        screen.queryByRole("dialog", {
-          name: "Choose the video for First Tune",
-        }),
-      ).toBeNull();
-    });
-    expect(screen.getByText("Download started")).toBeVisible();
-  });
-
-  it("starts at once with an Unlock, from this browser's Phone id", async () => {
-    window.localStorage.setItem("openstar.phoneId", "this-browser");
-    const calls = server({ unlocked: true });
-    const dialog = await openPicker();
-
-    await pressDownload(dialog);
-    expect(pad()).toBeNull();
-    expect(calls.count("POST /api/downloads")).toBe(1);
-    expect(downloadsSent).toEqual([
-      { usdbId: 11, videoUrl: TAG, picture: null, browser: "this-browser" },
-    ]);
-  });
-
-  it("says why when the server refuses, and keeps the picker open", async () => {
-    server({
-      unlocked: true,
-      download: () => answer(409, { code: "usdbSongInLibrary" }),
-    });
-    const dialog = await openPicker();
-
-    await pressDownload(dialog);
-    expect(within(dialog).getByRole("alert")).toHaveTextContent(
-      "This song is already in the Library",
-    );
-  });
-
-  it("is disabled on a read-only Library, with a notice that says why", async () => {
-    const calls = server({ unlocked: true, libraryReadOnly: true });
-    const dialog = await openPicker();
-
-    expect(downloadButton(dialog)).toHaveAttribute("aria-disabled", "true");
-    expect(within(dialog).getByText(/\/songs/)).toBeVisible();
-    await pressDownload(dialog);
-    expect(calls.count("POST /api/downloads")).toBe(0);
-  });
-});
-
-describe("a tap on a USDB result", () => {
-  it("downloads it from the first video, which the server picks, after the PIN", async () => {
-    const calls = server();
-    await renderLive((store) => <Downloads store={store} />);
-    act(() => {
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: "Download First Tune with the first video",
-        }),
-      );
-    });
-    await settle();
-    expect(calls.calls).not.toContain("GET /api/usdb/songs/11/videos");
-    expect(pad()).not.toBeNull();
-
-    await enterPin(PIN);
-    expect(downloadsSent.at(-1)).toEqual({
-      usdbId: 11,
-      videoUrl: null,
-      picture: null,
-      browser: expect.any(String) as string,
-    });
-    expect(screen.getByText("Download started")).toBeVisible();
-  });
-
-  it("says why under the row when the server refuses", async () => {
-    server({
-      unlocked: true,
-      download: () => answer(409, { code: "usdbSongDownloading" }),
-    });
-    await renderLive((store) => <Downloads store={store} />);
-    act(() => {
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: "Download First Tune with the first video",
-        }),
-      );
-    });
-    await settle();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "This song is already downloading",
-    );
-  });
-});
-
-describe("a pasted link", () => {
-  it("is downloaded instead of the listed videos once it is a web link", async () => {
-    server({ unlocked: true });
+  it("takes a pasted link instead of the listed videos once it is a web link", async () => {
+    server();
     const dialog = await openPicker();
     const field = within(dialog).getByRole("textbox", {
       name: "Or paste a video link",
     });
+    const use = within(dialog).getByRole("button", { name: "Use this video" });
 
     act(() => {
       fireEvent.change(field, { target: { value: "not a link" } });
     });
-    expect(downloadButton(dialog)).toHaveAttribute("aria-disabled", "true");
+    expect(use).toHaveAttribute("aria-disabled", "true");
     expect(
       options(dialog).some((radio) => (radio as HTMLInputElement).checked),
     ).toBe(false);
@@ -495,10 +301,133 @@ describe("a pasted link", () => {
         target: { value: " https://example.com/watch/42 " },
       });
     });
-    await pressDownload(dialog);
-    expect(downloadsSent.at(-1)).toMatchObject({
-      videoUrl: "https://example.com/watch/42",
-      picture: null,
+    await press(dialog, "Use this video");
+    expect(sent.video).toEqual([
+      {
+        videoUrl: "https://example.com/watch/42",
+        picture: null,
+        browser: "this-browser",
+      },
+    ]);
+  });
+
+  it("is disabled on a read-only Library, with a notice that says why", async () => {
+    server({ libraryReadOnly: true });
+    const dialog = await openPicker();
+
+    act(() => {
+      fireEvent.click(options(dialog)[3] as HTMLElement);
     });
+    expect(
+      within(dialog).getByRole("button", { name: "Use this video" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(within(dialog).getByText(/\/songs/)).toBeVisible();
+  });
+});
+
+describe("the picture picker of a Song", () => {
+  it("offers each candidate as the video it shows, once, with the one the Song has marked", async () => {
+    server({
+      candidates: candidates({ current: AUDIO, currentPicture: TAG }),
+    });
+    const dialog = await openPicker("picture");
+
+    expect(within(dialog).getByText(/The Song keeps its audio/)).toBeVisible();
+    // The text's audio with its video shows as that video, the text's own.
+    const [tag, comment, hit] = options(dialog);
+    expect(options(dialog)).toHaveLength(3);
+    expect(labelOf(tag)).toHaveTextContent("First Tune (music video)");
+    expect(labelOf(tag)).toHaveTextContent("From the text: its video");
+    expect(labelOf(tag)).toHaveTextContent("Now");
+    expect(tag).toBeChecked();
+    expect(labelOf(comment)).toHaveTextContent("From a comment");
+    expect(labelOf(hit)).toHaveTextContent("Search result");
+  });
+
+  it("sends the chosen video alone to change the picture", async () => {
+    server();
+    const dialog = await openPicker("picture");
+
+    act(() => {
+      fireEvent.click(options(dialog)[0] as HTMLElement);
+    });
+    await press(dialog, "Use this picture");
+    expect(sent.picture).toEqual([{ videoUrl: TAG, browser: "this-browser" }]);
+    expect(sent.video).toBeUndefined();
+  });
+});
+
+describe("a USDB result", () => {
+  const RESULT: UsdbSong = {
+    usdbId: 11,
+    artist: "Placeholder Band",
+    title: "First Tune",
+    genre: "Pop",
+    year: 1999,
+    edition: "",
+    golden: false,
+    language: "English",
+    creator: "someone",
+    rating: 4.5,
+    views: 1234,
+    inLibrary: false,
+    cover: "/api/usdb/songs/11/cover",
+    tileColour: "sky",
+  };
+  const MIRROR = {
+    state: { type: "fresh" },
+    songs: 1,
+    lastRefreshedMs: null,
+    lastFullMs: null,
+    nextFullMs: null,
+    usdbSongs: null,
+    newestChangeMs: null,
+    lastFailure: null,
+  };
+
+  function usdbServer(download: () => unknown = () => ({ jobId: 7 })) {
+    sent = {};
+    return fakeLibraryServer({
+      "GET /api/unlock": { unlocked: true },
+      "POST /api/downloads": (_url: URL, init: RequestInit) => {
+        (sent.download ??= []).push(JSON.parse(init.body as string));
+        return download();
+      },
+      "GET /api/usdb/status": { state: "loggedIn" },
+      "GET /api/usdb/mirror": MIRROR,
+      "POST /api/usdb/mirror/refresh": MIRROR,
+      "GET /api/usdb/songs": { songs: [RESULT], total: 1, offset: 0 },
+      "GET /api/usdb/facets": { languages: [], genres: [], decades: [] },
+    });
+  }
+
+  it("downloads at a tap with no choice of video: the server takes the text's own", async () => {
+    window.localStorage.setItem("openstar.phoneId", "this-browser");
+    usdbServer();
+    await renderLive((store) => <Downloads store={store} />);
+
+    expect(screen.queryByRole("button", { name: /Choose/ })).toBeNull();
+    act(() => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Download First Tune" }),
+      );
+    });
+    await settle();
+    expect(sent.download).toEqual([{ usdbId: 11, browser: "this-browser" }]);
+    expect(screen.getByText("Download started")).toBeVisible();
+  });
+
+  it("says why under the row when the server refuses", async () => {
+    usdbServer(() => answer(409, { code: "usdbSongDownloading" }));
+    await renderLive((store) => <Downloads store={store} />);
+    act(() => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Download First Tune" }),
+      );
+    });
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This song is already downloading",
+    );
   });
 });

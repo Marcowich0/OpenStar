@@ -48,12 +48,21 @@ const CANDIDATES: SongVideoCandidates = {
   searchFailure: null,
 };
 
-function job(state: Job["state"]): Job {
+function job(
+  state: Job["state"],
+  picture: { aligned: boolean | null } | null = null,
+): Job {
   return {
     id: 9,
     kind: "videoChange",
     state,
-    videoChange: { song: 5, videoUrl: OTHER, browser: "b" },
+    videoChange: {
+      song: 5,
+      videoUrl: OTHER,
+      browser: "b",
+      pictureOnly: picture !== null,
+      aligned: picture?.aligned ?? null,
+    },
   };
 }
 
@@ -194,6 +203,53 @@ describe("Video on a Song", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "The new video goes in once the Song stops playing",
     );
+  });
+
+  it("follows a picture change on its own button while it fetches", async () => {
+    fakeLibraryServer({});
+    await renderLive(
+      <ChangeVideo
+        song={SONG}
+        mode="picture"
+        jobs={[job({ type: "running", percent: 42 }, { aligned: null })]}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Fetching the new picture · 42%",
+    );
+    expect(
+      screen.getByRole("button", { name: "Cancel picture change" }),
+    ).toBeVisible();
+  });
+
+  it("says a fetched picture is being lined up with the audio", async () => {
+    fakeLibraryServer({});
+    await renderLive(
+      <ChangeVideo
+        song={SONG}
+        mode="picture"
+        jobs={[job({ type: "running", percent: 85 }, { aligned: null })]}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Lining the picture up with the audio…",
+    );
+  });
+
+  it("keeps a picture change off the Video button, and a Video change off the Picture button", async () => {
+    fakeLibraryServer({});
+    await renderLive(
+      <>
+        <ChangeVideo
+          song={SONG}
+          jobs={[job({ type: "running", percent: 42 }, { aligned: null })]}
+        />
+      </>,
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Change the video of Waterloo" }),
+    ).toBeVisible();
   });
 
   it("shows no finished change it did not start", async () => {

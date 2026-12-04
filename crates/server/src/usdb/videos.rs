@@ -1,5 +1,5 @@
-//! The video picker: the video candidates for a USDB song, and what yt-dlp
-//! reads about each one.
+//! The video candidates for a USDB song (a Library Song's video picker, and
+//! the pick a Download takes), and what yt-dlp reads about each one.
 //!
 //! Candidates come in a fixed order, and the first is the pick a Download
 //! takes by default: the media the text was timed to.
@@ -26,13 +26,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Json;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use openstar_protocol::UserMessage;
 use openstar_protocol::usdb::{
-    UsdbVideoCandidates, VIDEO_SEARCH_HITS, VideoCandidate, VideoDetails, VideoDetailsQuery,
-    VideoPicture, VideoSource,
+    VIDEO_SEARCH_HITS, VideoCandidate, VideoDetails, VideoDetailsQuery, VideoPicture, VideoSource,
 };
 use rusqlite::OptionalExtension;
 use serde::Deserialize;
@@ -361,16 +360,16 @@ pub(crate) fn query_from_text(text: &str) -> Option<String> {
     Some(format!("{} - {}", value("ARTIST")?, value("TITLE")?))
 }
 
-/// `GET /api/usdb/songs/{id}/videos`: the candidates, `502` with the code
-/// when USDB could not be asked.
-pub(crate) async fn candidates_for(State(state): State<AppState>, Path(id): Path<u32>) -> Response {
-    match picker(&state, id).await {
-        Ok(found) => Json(found).into_response(),
-        Err(message) => (StatusCode::BAD_GATEWAY, Json(message)).into_response(),
-    }
+/// A USDB song's video candidates, for a Library Song's picker.
+#[derive(Debug)]
+pub(crate) struct Picked {
+    pub candidates: Vec<VideoCandidate>,
+    /// Why the yt-dlp search found nothing, when it failed.
+    pub search_failure: Option<UserMessage>,
 }
 
-pub(crate) async fn picker(state: &AppState, id: u32) -> Result<UsdbVideoCandidates, UserMessage> {
+/// The candidates for USDB song `id` (see the module docs).
+pub(crate) async fn picker(state: &AppState, id: u32) -> Result<Picked, UserMessage> {
     let text = parse_gettxt(&state.usdb.song_text_page(id).await?).ok();
     let detail = state.usdb.detail_page(id).await?;
 
@@ -415,9 +414,7 @@ pub(crate) async fn picker(state: &AppState, id: u32) -> Result<UsdbVideoCandida
     } else {
         comments.into_iter().map(|url| (url, None)).collect()
     };
-    Ok(UsdbVideoCandidates {
-        usdb_id: id,
-        song_length_seconds: song_length,
+    Ok(Picked {
         candidates: candidates(Sources {
             tags,
             gap_ms: parsed.as_ref().map_or(0, gap_ms_of),

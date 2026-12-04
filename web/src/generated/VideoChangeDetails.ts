@@ -13,4 +13,16 @@ videoUrl: string,
 /**
  * The browser that started it.
  */
-browser: PhoneId, };
+browser: PhoneId, 
+/**
+ * Only the picture changes (`POST /api/songs/{id}/picture`): the
+ * Song keeps its audio.
+ */
+pictureOnly: boolean, 
+/**
+ * For a picture-only change once it is done: whether the new picture
+ * was lined up with the Song's audio by its sound (`true`), or could
+ * not be and starts at the text's `#VIDEOGAP` for its own video, else 0
+ * (`false`). `None` before, for other changes, and after a restart.
+ */
+aligned: boolean | null, };

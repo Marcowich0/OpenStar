@@ -4,8 +4,9 @@
 // change notice, like every Song list. Each row is where the Song's admin
 // actions attach: Restore Original (#188, on a Song with an Original), Delete (#190,
 // press and hold, to the trash), the Timing editor
-// (#218), Fit to the singing (#223) and Video (another video for the Song,
-// `ChangeVideo.tsx`), passed as the row's `children`.
+// (#218), Fit to the singing (#223), Video (another audio and video for the
+// Song) and Picture (another video only, the audio kept), both
+// `ChangeVideo.tsx`, passed as the row's `children`.
 // Below the list, the trash (#191) lists the deleted Songs to restore. The
 // editor's link shows only with a fine pointer and room for it
 // (`useFullTimingEditor`); any other browser gets Fit to the singing instead.
@@ -106,11 +107,19 @@ export function Songs({
                   />
                 ) : undefined;
                 const video = (
-                  <ChangeVideo
-                    song={song}
-                    jobs={jobs}
-                    playing={playing === song.id}
-                  />
+                  <>
+                    <ChangeVideo
+                      song={song}
+                      jobs={jobs}
+                      playing={playing === song.id}
+                    />
+                    <ChangeVideo
+                      mode="picture"
+                      song={song}
+                      jobs={jobs}
+                      playing={playing === song.id}
+                    />
+                  </>
                 );
                 return fullEditor ? (
                   <AdminSongRow key={song.id} song={song}>

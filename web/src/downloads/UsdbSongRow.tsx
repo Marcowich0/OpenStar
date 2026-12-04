@@ -1,18 +1,16 @@
 // One USDB song in the Downloads page's results: its cover, title and
 // artist, what USDB says about it (language, year, genre, edition), its
 // rating and views, and badges for Golden Notes and "In Library". Tapping
-// it starts a Download from the first video candidate, which the server
-// picks when the Download runs (the one the picker would preselect); the
-// Song's video can be changed later in the Admin area's Songs. "Choose
-// video" beside it opens the video picker (`admin/VideoPicker.tsx`) to
-// pick another first. Starting is guarded: without an Unlock the PIN pad
-// opens then, and a refusal shows under the row.
+// it starts a Download. There is no choice of video: the server takes the
+// media the text was timed to when the Download runs. The Song's video, or
+// its picture alone, can be changed later in the Admin area's Songs.
+// Starting is guarded: without an Unlock the PIN pad opens then, and a
+// refusal shows under the row.
 
 import { useRef, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 
 import { ApiFailure, api } from "../api/api";
-import { type VideoPick, VideoPicker } from "../admin/VideoPicker";
 import type { UsdbSong } from "../generated/UsdbSong";
 import { useGuardedAction } from "../guarded/useGuardedAction";
 import { userMessageText } from "../i18n/serverText";
@@ -39,26 +37,16 @@ export function UsdbSongRow({ song }: { song: UsdbSong }) {
   const row = useRef<HTMLLIElement>(null);
   // The tile until the cover has loaded, a few at a time (`coverQueue.ts`).
   const cover = useQueuedCover(song.cover, row);
-  const [picking, setPicking] = useState(false);
   const [started, setStarted] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  // The video the guarded action sends, set just before it runs: `null`
-  // for the first candidate.
-  const chosen = useRef<VideoPick | null>(null);
   const start = useGuardedAction(
     () =>
       api("POST /api/downloads", {
-        body: {
-          usdbId: song.usdbId,
-          videoUrl: chosen.current?.url ?? null,
-          picture: chosen.current?.picture ?? null,
-          browser: phoneId(browserStorage()),
-        },
+        body: { usdbId: song.usdbId, browser: phoneId(browserStorage()) },
       }),
     { writesLibrary: true },
   );
-  const downloadFirst = () => {
-    chosen.current = null;
+  const download = () => {
     setRefusal(null);
     start.run().then(
       (outcome) => {
@@ -73,9 +61,9 @@ export function UsdbSongRow({ song }: { song: UsdbSong }) {
     <li ref={row} className="flex min-w-0 flex-col gap-1">
       <div className="flex min-w-0 items-center gap-2">
         <AriaButton
-          aria-label={t("admin.downloads.downloadFirst", { title: song.title })}
+          aria-label={t("admin.downloads.download", { title: song.title })}
           isDisabled={start.isDisabled || started || song.inLibrary}
-          onPress={downloadFirst}
+          onPress={download}
           className="flex min-w-0 grow cursor-pointer items-center gap-4 rounded-card-sm p-2 text-left outline-none transition-colors duration-150 hover:bg-cream data-disabled:cursor-default data-disabled:hover:bg-transparent data-focus-visible:outline-6 data-focus-visible:outline-yellow data-pressed:bg-cream"
         >
           <Cover
@@ -120,41 +108,12 @@ export function UsdbSongRow({ song }: { song: UsdbSong }) {
             </span>
           </div>
         </AriaButton>
-        {song.inLibrary || started ? null : (
-          <AriaButton
-            aria-label={t("admin.downloads.chooseVideoFor", {
-              title: song.title,
-            })}
-            onPress={() => {
-              setPicking(true);
-            }}
-            className="inline-flex min-h-12 shrink-0 cursor-pointer items-center rounded-full bg-cream px-4 text-base font-semibold text-ink shadow-ledge-sm outline-none transition-transform duration-200 data-focus-visible:outline-6 data-focus-visible:outline-yellow data-pressed:scale-95"
-          >
-            {t("admin.downloads.chooseVideo")}
-          </AriaButton>
-        )}
       </div>
       {refusal === null ? null : (
         <p role="alert" className="px-2 text-sm font-semibold text-warn-fg">
           {refusal}
         </p>
       )}
-      <VideoPicker
-        song={song}
-        isOpen={picking}
-        onOpenChange={setPicking}
-        isPickDisabled={start.isDisabled}
-        pickLabel={t("admin.downloads.picker.download")}
-        pickFailedText={t("admin.downloads.picker.downloadFailed")}
-        onPick={async (pick) => {
-          chosen.current = pick;
-          const outcome = await start.run();
-          if (outcome.kind === "done") {
-            setPicking(false);
-            setStarted(true);
-          }
-        }}
-      />
       {start.dialog}
     </li>
   );
@@ -163,5 +122,5 @@ export function UsdbSongRow({ song }: { song: UsdbSong }) {
 function refusalText(error: unknown): string {
   return error instanceof ApiFailure && error.failure.kind === "refused"
     ? userMessageText(error.failure.error)
-    : t("admin.downloads.picker.downloadFailed");
+    : t("admin.downloads.downloadFailed");
 }

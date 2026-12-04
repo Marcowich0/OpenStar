@@ -605,10 +605,7 @@ const V1_ACTIONS: &[Action] = {
             needs: Unlock(Writes),
             via: &[Http("POST", "/api/downloads")],
             proofs: &[
-                (
-                    "usdb_downloads.rs",
-                    "starting_a_download_needs_an_unlock_but_the_picker_does_not",
-                ),
+                ("usdb_downloads.rs", "starting_a_download_needs_an_unlock"),
                 (
                     "usdb_downloads.rs",
                     "a_download_writes_the_song_into_the_library_and_records_its_version",
@@ -631,6 +628,21 @@ const V1_ACTIONS: &[Action] = {
                 (
                     "video_change.rs",
                     "a_song_with_its_own_audio_gets_a_new_video_file_and_keeps_an_original",
+                ),
+            ],
+        },
+        Action {
+            name: "Changing only a Song's picture (a picture-only Video change)",
+            needs: Unlock(Writes),
+            via: &[Http("POST", "/api/songs/{id}/picture")],
+            proofs: &[
+                (
+                    "video_change.rs",
+                    "changing_a_picture_needs_an_unlock_and_lines_it_up_by_its_sound",
+                ),
+                (
+                    "video_change.rs",
+                    "a_picture_that_does_not_line_up_starts_at_the_text_s_video_gap",
                 ),
             ],
         },
@@ -837,7 +849,7 @@ const V1_ACTIONS: &[Action] = {
             ],
         },
         Action {
-            name: "Browsing and searching USDB, and seeing the video candidates",
+            name: "Browsing and searching USDB, and reading a video candidate's details",
             needs: Nothing,
             via: &[
                 Http("GET", "/api/usdb/status"),
@@ -846,14 +858,10 @@ const V1_ACTIONS: &[Action] = {
                 Http("GET", "/api/usdb/songs"),
                 Http("GET", "/api/usdb/facets"),
                 Http("GET", "/api/usdb/songs/{id}/cover"),
-                Http("GET", "/api/usdb/songs/{id}/videos"),
                 Http("GET", "/api/usdb/video-details"),
                 Http("GET", "/api/usdb/songs/{id}/version"),
             ],
-            proofs: &[(
-                "usdb_downloads.rs",
-                "starting_a_download_needs_an_unlock_but_the_picker_does_not",
-            )],
+            proofs: &[("usdb_downloads.rs", "starting_a_download_needs_an_unlock")],
         },
         Action {
             name: "Checking USDB for new songs by hand",
