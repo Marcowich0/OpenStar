@@ -13,7 +13,9 @@
 //!
 //! 1. yt-dlp fetches the video as `video.mp4` into a temporary folder under
 //!    `/appdata` (as a Download does: retries, the 403 fallback, a cancel
-//!    kills yt-dlp and drops the folder);
+//!    kills yt-dlp and drops the folder); for a pick with a picture, the
+//!    audio alone as `audio.m4a` and the picture's video alone as
+//!    `video.mp4`;
 //! 2. it waits while the Song plays on the Stage (a cancel still ends it);
 //! 3. holding the scanner's `index_writes` lock, with the `.txt` on disk
 //!    still the one the index loaded:
@@ -26,8 +28,15 @@
 //!      it;
 //!    - a non-zero `#VIDEOGAP` is set to 0, since audio and video now come
 //!      from one file;
+//!    - for a pick with a picture, the picture takes the place of a `.mp4`
+//!      that served as audio and video, else is written as `video.mp4`
+//!      (`video-2.mp4`, ...); the audio is written as `audio.m4a`
+//!      (`audio-2.m4a`, ...); `#MP3` and `#AUDIO` (when the file has one)
+//!      are set to the audio, `#VIDEO` to the picture, and `#VIDEOGAP` to
+//!      the picture's gap;
 //!    - a `.txt` change keeps an Original first, as a Timing edit does;
-//!    - an existing `metadata.json` gets the new link as its `video`;
+//!    - an existing `metadata.json` gets the new link as its `video`, and
+//!      the picture's link as its `picture` (or loses its `picture`);
 //! 4. the `.txt` is read into the index again, and the media pass probes the
 //!    new file; its loudness, conversion and Pitch track follow, since they
 //!    are keyed by the file's size and mtime.
@@ -46,6 +55,7 @@ use openstar_protocol::UserMessage;
 use openstar_protocol::jobs::{JobKind, JobState, VideoChangeDetails};
 use openstar_protocol::library::{ChangeVideo, SongId, SongVideoCandidates, VideoChangeStarted};
 use openstar_protocol::party::PhoneId;
+use openstar_protocol::usdb::VideoPicture;
 use serde::{Deserialize, Serialize};
 
 use super::timing::{self, Refused};
@@ -60,8 +70,7 @@ const FETCHED: u8 = 90;
 /// How often the job looks again whether the Song still plays.
 const PLAYING_POLL: Duration = Duration::from_secs(2);
 
-/// The file a Download writes and a Video change writes beside the `.txt`.
-const VIDEO_FILE: &str = "video.mp4";
+use crate::usdb::download::Fetch;
 
 /// Held from the "already changing?" check until the job is queued.
 static STARTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -73,6 +82,9 @@ pub struct VideoChangeJob {
     pub song: SongId,
     /// An `http(s)://` link.
     pub video_url: String,
+    /// The picked video's picture, when its video comes from another link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<VideoPicture>,
     /// The browser that started it (its Phone id).
     pub browser: PhoneId,
 }
@@ -106,11 +118,12 @@ impl VideoChangeJob {
         .await
         .map_err(|e| server_error(e, "creating a Video change's temporary folder"))?
         .map_err(|e| server_error(e, "creating a Video change's temporary folder"))?;
-        crate::usdb::download::fetch_video(
+        crate::usdb::download::fetch_pick(
             ctx,
             &usdb,
             folder.path(),
             &self.video_url,
+            self.picture.as_ref(),
             (0, FETCHED),
         )
         .await?;
@@ -124,7 +137,13 @@ impl VideoChangeJob {
             if !ctx.env.live.song_playing(self.song).await {
                 // 3. The swap; past this point a cancel waits for the end.
                 match scanner
-                    .change_video(self.song, &folder, &self.video_url, &ctx.env.live)
+                    .change_video(
+                        self.song,
+                        &folder,
+                        &self.video_url,
+                        self.picture.as_ref(),
+                        &ctx.env.live,
+                    )
                     .await
                 {
                     Err(Swap::Playing) => {}
@@ -170,63 +189,89 @@ impl<E: Into<anyhow::Error>> From<E> for Swap {
     }
 }
 
-/// Where the new video goes, and what the `.txt` needs for it.
+/// Where the new media goes, and what the `.txt` needs for it.
 #[derive(Debug, PartialEq)]
 struct Plan {
-    /// The file the new video becomes, relative to the Song's folder.
+    /// The file the fetched `video.mp4` becomes, relative to the Song's
+    /// folder.
     file: String,
+    /// The file the fetched `audio.m4a` becomes, for a pick with a picture.
+    audio: Option<String>,
     operations: Vec<Operation>,
 }
 
-/// Decides where the new video goes for a `.txt` whose audio and video
+/// The first of `stem.ext`, `stem-2.ext`, ... that is not `taken`.
+fn free_name(stem: &str, ext: &str, taken: impl Fn(&str) -> bool) -> String {
+    (1u32..)
+        .map(|n| {
+            if n == 1 {
+                format!("{stem}.{ext}")
+            } else {
+                format!("{stem}-{n}.{ext}")
+            }
+        })
+        .find(|name| !taken(name))
+        .expect("a free name is found")
+}
+
+/// Decides where the new media goes for a `.txt` whose audio and video
 /// resolve to `audio` and `video` (file names in the Song's folder, `None`
 /// when there is none), given which names the folder holds already.
+/// `picture_gap_ms` is the picture's gap for a pick with a picture.
 fn plan(
     headers: &openstar_protocol::song::SongHeaders,
     audio: Option<&str>,
     video: Option<&str>,
+    picture_gap_ms: Option<i32>,
     taken: impl Fn(&str) -> bool,
 ) -> Plan {
     let mut operations = Vec::new();
-    if headers.video_gap_seconds.is_some_and(|gap| gap != 0.0) {
-        operations.push(Operation::SetVideoGap { seconds: 0.0 });
+    let gap = picture_gap_ms.map_or(0.0, |ms| f64::from(ms) / 1000.0);
+    if headers.video_gap_seconds.unwrap_or(0.0) != gap {
+        operations.push(Operation::SetVideoGap { seconds: gap });
     }
-    if let (Some(audio), Some(video)) = (audio, video)
-        && audio == video
-        && Path::new(audio)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("mp4"))
+    let one_mp4 = match (audio, video) {
+        (Some(audio), Some(video))
+            if audio == video
+                && Path::new(audio)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("mp4")) =>
+        {
+            Some(audio.to_owned())
+        }
+        _ => None,
+    };
+    if picture_gap_ms.is_none()
+        && let Some(file) = one_mp4
     {
         return Plan {
-            file: audio.to_owned(),
+            file,
+            audio: None,
             operations,
         };
     }
-    let file = (1u32..)
-        .map(|n| {
-            if n == 1 {
-                VIDEO_FILE.to_owned()
-            } else {
-                format!("video-{n}.mp4")
-            }
-        })
-        .find(|name| !taken(name))
-        .expect("a free name is found");
+    let file = one_mp4.unwrap_or_else(|| free_name("video", "mp4", &taken));
+    let audio_file = picture_gap_ms.map(|_| free_name("audio", "m4a", &taken));
+    let sound = audio_file.clone().unwrap_or_else(|| file.clone());
     operations.push(Operation::SetFileHeader {
         header: FileHeader::Mp3,
-        name: file.clone(),
+        name: sound.clone(),
     });
     if headers.audio.is_some() {
         operations.push(Operation::SetFileHeader {
             header: FileHeader::Audio,
-            name: file.clone(),
+            name: sound,
         });
     }
     operations.push(Operation::SetFileHeader {
         header: FileHeader::Video,
         name: file.clone(),
     });
-    Plan { file, operations }
+    Plan {
+        file,
+        audio: audio_file,
+        operations,
+    }
 }
 
 /// The name of `path` (relative to the Library) when it lies directly in
@@ -243,6 +288,7 @@ impl Scanner {
         id: SongId,
         folder: &NewSongFolder,
         video_url: &str,
+        picture: Option<&VideoPicture>,
         live: &crate::live::LiveHandle,
     ) -> Result<(), Swap> {
         let _writes = self.inner.index_writes.lock().await;
@@ -269,6 +315,7 @@ impl Scanner {
             &on_disk.parsed.song.headers,
             in_folder(audio, &song_folder).as_deref(),
             in_folder(video, &song_folder).as_deref(),
+            picture.map(|picture| picture.gap_ms),
             |name| std::fs::symlink_metadata(absolute_folder.join(name)).is_ok(),
         );
         let written = if plan.operations.is_empty() {
@@ -280,16 +327,30 @@ impl Scanner {
             )
         };
 
-        let source = folder.path().join(VIDEO_FILE);
-        let target = absolute_folder.join(&plan.file);
+        let mut moves = vec![(
+            folder.path().join(Fetch::AudioAndVideo.file()),
+            absolute_folder.join(&plan.file),
+        )];
+        if let Some(audio) = &plan.audio {
+            moves.insert(
+                0,
+                (
+                    folder.path().join(Fetch::Audio.file()),
+                    absolute_folder.join(audio),
+                ),
+            );
+        }
         let video_url = video_url.to_owned();
+        let picture_url = picture.map(|picture| picture.url.clone());
         let txt_path = on_disk.path.clone();
         tokio::task::spawn_blocking(move || -> Result<(), Swap> {
-            move_media(&source, &target)?;
+            for (source, target) in &moves {
+                move_media(source, target)?;
+            }
             if let Some(written) = &written {
                 timing::write_edit(&on_disk, &written.bytes)?;
             }
-            record_video(&on_disk.file, &video_url)?;
+            record_video(&on_disk.file, &video_url, picture_url.as_deref())?;
             Ok(())
         })
         .await??;
@@ -320,9 +381,10 @@ fn move_media(source: &Path, target: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Sets `video` in the `metadata.json` beside `txt`, when there is one that
-/// is a JSON object; any other file is left alone.
-fn record_video(txt: &Path, video_url: &str) -> std::io::Result<()> {
+/// Sets `video` (and `picture`, or removes it) in the `metadata.json` beside
+/// `txt`, when there is one that is a JSON object; any other file is left
+/// alone.
+fn record_video(txt: &Path, video_url: &str, picture_url: Option<&str>) -> std::io::Result<()> {
     let path = txt.with_file_name(identity::METADATA_FILE);
     let Ok(bytes) = std::fs::read(&path) else {
         return Ok(());
@@ -335,19 +397,45 @@ fn record_video(txt: &Path, video_url: &str) -> std::io::Result<()> {
         "video".to_owned(),
         serde_json::Value::String(video_url.to_owned()),
     );
+    match picture_url {
+        Some(url) => {
+            fields.insert(
+                "picture".to_owned(),
+                serde_json::Value::String(url.to_owned()),
+            );
+        }
+        None => {
+            fields.remove("picture");
+        }
+    }
     let new = serde_json::Value::Object(fields).to_string();
     timing::replace_atomically(&path, new.as_bytes())
 }
 
-/// `metadata.json`'s `video` and USDB id beside `txt`, when it has them.
-fn metadata(txt: &Path) -> (Option<String>, Option<u32>) {
+/// What `metadata.json` beside `txt` says, as far as it has it.
+#[derive(Debug, Default)]
+struct Metadata {
+    video: Option<String>,
+    picture: Option<String>,
+    usdb_id: Option<u32>,
+}
+
+/// `metadata.json`'s `video`, `picture` and USDB id beside `txt`.
+fn metadata(txt: &Path) -> Metadata {
     let Ok(bytes) = std::fs::read(txt.with_file_name(identity::METADATA_FILE)) else {
-        return (None, None);
+        return Metadata::default();
     };
-    let video = serde_json::from_slice::<serde_json::Value>(&bytes)
-        .ok()
-        .and_then(|value| value.get("video")?.as_str().map(str::to_owned));
-    (video, identity::usdb_id(&bytes).ok().flatten())
+    let value = serde_json::from_slice::<serde_json::Value>(&bytes).ok();
+    let field = |key: &str| {
+        value
+            .as_ref()
+            .and_then(|value| value.get(key)?.as_str().map(str::to_owned))
+    };
+    Metadata {
+        video: field("video"),
+        picture: field("picture"),
+        usdb_id: identity::usdb_id(&bytes).ok().flatten(),
+    }
 }
 
 /// Whether `url` may be handed to yt-dlp: only `http://` and `https://`
@@ -390,9 +478,13 @@ pub(crate) async fn candidates(
     let Ok(parsed) = crate::txt::parse(&bytes, "") else {
         return refused(StatusCode::NOT_FOUND, UserMessage::SongNotInLibrary);
     };
-    let (current, usdb_id) = tokio::task::spawn_blocking(move || metadata(&file))
+    let Metadata {
+        video: current,
+        picture: current_picture,
+        usdb_id,
+    } = tokio::task::spawn_blocking(move || metadata(&file))
         .await
-        .unwrap_or((None, None));
+        .unwrap_or_default();
     let song_length_seconds = crate::usdb::videos::song_length_of(&parsed);
     let headers = &parsed.song.headers;
 
@@ -407,7 +499,11 @@ pub(crate) async fn candidates(
             let query = format!("{} - {}", headers.artist.trim(), headers.title.trim());
             match state.video_lookups.search(&query).await {
                 Ok(hits) => (
-                    crate::usdb::videos::candidates(Vec::new(), Vec::new(), hits),
+                    crate::usdb::videos::candidates(crate::usdb::videos::Sources {
+                        hits,
+                        song_length: song_length_seconds,
+                        ..crate::usdb::videos::Sources::default()
+                    }),
                     usdb_failure,
                 ),
                 Err(message) => (Vec::new(), Some(message)),
@@ -417,6 +513,7 @@ pub(crate) async fn candidates(
     Json(SongVideoCandidates {
         song: id,
         current,
+        current_picture,
         song_length_seconds,
         candidates,
         search_failure,
@@ -432,7 +529,8 @@ pub(crate) async fn start(
     Json(body): Json<ChangeVideo>,
 ) -> Response {
     let id = SongId(id);
-    if !is_web_link(&body.video_url) {
+    let picture_url = body.picture.as_ref().map(|picture| picture.url.as_str());
+    if !is_web_link(&body.video_url) || picture_url.is_some_and(|url| !is_web_link(url)) {
         return refused(StatusCode::BAD_REQUEST, UserMessage::InvalidMessage);
     }
     match state.db.call(move |conn| index::loaded(conn, id)).await {
@@ -461,6 +559,7 @@ pub(crate) async fn start(
     let job = VideoChangeJob {
         song: id,
         video_url: body.video_url,
+        picture: body.picture,
         browser: body.browser,
     };
     match state.jobs.enqueue(JobParams::VideoChange(job)).await {
@@ -488,13 +587,18 @@ mod tests {
 
     #[test]
     fn one_mp4_for_audio_and_video_is_replaced_in_place() {
-        let plan = plan(&headers(SONG), Some("video.mp4"), Some("video.mp4"), |_| {
-            true
-        });
+        let plan = plan(
+            &headers(SONG),
+            Some("video.mp4"),
+            Some("video.mp4"),
+            None,
+            |_| true,
+        );
         assert_eq!(
             plan,
             Plan {
                 file: "video.mp4".to_owned(),
+                audio: None,
                 operations: Vec::new(),
             }
         );
@@ -507,6 +611,7 @@ mod tests {
             &headers(&text),
             Some("video.mp4"),
             Some("video.mp4"),
+            None,
             |_| true,
         );
         assert_eq!(plan.operations, [Operation::SetVideoGap { seconds: 0.0 }]);
@@ -515,9 +620,13 @@ mod tests {
     #[test]
     fn separate_files_get_a_new_video_named_by_every_media_header() {
         let text = "#VERSION:1.1.0\n#ARTIST:A\n#TITLE:T\n#AUDIO:song.mp3\n#MP3:song.mp3\n#VIDEO:clip.avi\n#BPM:100\n#GAP:0\n: 0 1 0 la\nE\n";
-        let plan = plan(&headers(text), Some("song.mp3"), Some("clip.avi"), |name| {
-            name == "video.mp4"
-        });
+        let plan = plan(
+            &headers(text),
+            Some("song.mp3"),
+            Some("clip.avi"),
+            None,
+            |name| name == "video.mp4",
+        );
         assert_eq!(plan.file, "video-2.mp4");
         let set = |header| Operation::SetFileHeader {
             header,
@@ -535,9 +644,61 @@ mod tests {
 
     #[test]
     fn a_song_without_audio_gets_one() {
-        let plan = plan(&headers(SONG), None, None, |_| false);
+        let plan = plan(&headers(SONG), None, None, None, |_| false);
         assert_eq!(plan.file, "video.mp4");
         assert_eq!(plan.operations.len(), 2, "#MP3 and #VIDEO, no #AUDIO");
+    }
+
+    #[test]
+    fn a_picture_takes_the_place_of_one_mp4_beside_a_new_audio_at_its_gap() {
+        let text = "#VERSION:1.1.0\n#ARTIST:A\n#TITLE:T\n#AUDIO:video.mp4\n#MP3:video.mp4\n#VIDEO:video.mp4\n#BPM:100\n#GAP:0\n: 0 1 0 la\nE\n";
+        let plan = plan(
+            &headers(text),
+            Some("video.mp4"),
+            Some("video.mp4"),
+            Some(3650),
+            |name| name == "video.mp4" || name == "audio.m4a",
+        );
+        let set = |header, name: &str| Operation::SetFileHeader {
+            header,
+            name: name.to_owned(),
+        };
+        assert_eq!(
+            plan,
+            Plan {
+                file: "video.mp4".to_owned(),
+                audio: Some("audio-2.m4a".to_owned()),
+                operations: vec![
+                    Operation::SetVideoGap { seconds: 3.65 },
+                    set(FileHeader::Mp3, "audio-2.m4a"),
+                    set(FileHeader::Audio, "audio-2.m4a"),
+                    set(FileHeader::Video, "video.mp4"),
+                ],
+            }
+        );
+    }
+
+    #[test]
+    fn a_picture_beside_separate_files_gets_new_names_and_keeps_an_equal_gap() {
+        let text = SONG
+            .replace("#MP3:video.mp4", "#MP3:song.mp3")
+            .replace("#BPM", "#VIDEOGAP:-1.5\n#BPM");
+        let plan = plan(
+            &headers(&text),
+            Some("song.mp3"),
+            Some("video.mp4"),
+            Some(-1500),
+            |name| name == "video.mp4",
+        );
+        assert_eq!(plan.file, "video-2.mp4");
+        assert_eq!(plan.audio.as_deref(), Some("audio.m4a"));
+        assert!(
+            !plan
+                .operations
+                .iter()
+                .any(|op| matches!(op, Operation::SetVideoGap { .. })),
+            "the gap is already the picture's"
+        );
     }
 
     #[test]

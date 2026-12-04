@@ -15,8 +15,12 @@ export type UsdbVideoCandidates = { usdbId: number,
  */
 songLengthSeconds: number | null, 
 /**
- * `#VIDEO` tags first, then comment links (newest comment first), then
- * yt-dlp search hits; a link already offered is not offered again.
+ * The `#VIDEO` tags first: `a=` (with the `v=` video as its picture
+ * when the two differ), then `v=`. Then comment links (newest comment
+ * first) and yt-dlp search hits; without a tag, those whose length fits
+ * the text come first, shortest first (see [`VideoCandidate`]). A link
+ * already offered is not offered again. The first is the pick a
+ * Download without a `video_url` takes.
  */
 candidates: Array<VideoCandidate>, 
 /**

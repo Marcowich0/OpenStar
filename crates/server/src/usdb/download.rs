@@ -11,8 +11,11 @@
 //! 3. the finished `song.txt` through the Library's parser: a rejected text
 //!    fails the Download with the rejection before any video is fetched;
 //! 4. the video with yt-dlp as `video.mp4`, H.264 MP4 and M4A preferred up to
-//!    1080p;
-//! 5. `metadata.json` (`{"apiId": <USDB id>, "video": "<chosen URL>"}`);
+//!    1080p; for a pick with a picture (the text's `a=` audio with its `v=`
+//!    video), the audio alone as `audio.m4a` and the picture's video alone
+//!    as `video.mp4`, and the text points `#MP3` at the audio;
+//! 5. `metadata.json` (`{"apiId": <USDB id>, "video": "<chosen URL>"}`,
+//!    with `"picture": "<its URL>"` for a pick with a picture);
 //! 6. the USDB id checked again, then the folder moved in and applied to the
 //!    index, so the Song is in the Library at once (one Download at a time
 //!    from that check to the end of the move);
@@ -42,15 +45,15 @@ use openstar_protocol::UserMessage;
 use openstar_protocol::jobs::{DownloadDetails, DownloadRate, JobId, JobKind, JobState};
 use openstar_protocol::library::SongIdentity;
 use openstar_protocol::party::PhoneId;
-use openstar_protocol::usdb::{DownloadStarted, StartDownload, UsdbTextVersion};
+use openstar_protocol::usdb::{DownloadStarted, StartDownload, UsdbTextVersion, VideoPicture};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::detail::normalise_video_link;
+use super::song_txt::{AUDIO_FILE, VIDEO_FILE};
 use super::ytdlp_progress::{PROGRESS_TEMPLATE, parse_progress_line};
 use super::{
-    UsdbClient, UsdbCover, comment_links, parse_gettxt, rewrite_song_txt, video_tag_links,
+    UsdbClient, UsdbCover, UsdbMedia, comment_links, parse_gettxt, rewrite_song_txt, video_tags,
 };
 use crate::AppState;
 use crate::db::Database;
@@ -80,9 +83,6 @@ const VIDEO_DONE: u8 = 90;
 /// taken; the Library's codec check decides how it plays.
 pub(crate) const FORMAT_SORT: &str = "vcodec:h264,res:1080,ext:mp4:m4a";
 
-/// The one media file a Download writes, audio and video in one.
-const VIDEO_FILE: &str = "video.mp4";
-
 /// A stored Download job's parameters.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,6 +92,10 @@ pub struct DownloadJob {
     /// first video candidate, chosen when the Download runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video_url: Option<String>,
+    /// The picked video's picture, when its video comes from another link;
+    /// only with `video_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<VideoPicture>,
     /// The browser that started it (its Phone id).
     pub browser: PhoneId,
     /// The song's artist and title in the USDB mirror when it started,
@@ -295,7 +299,17 @@ impl DownloadJob {
         } else {
             UsdbCover::Absent
         };
-        let song_txt = rewrite_song_txt(&text, has_cover).into_bytes();
+        // 2. The pick: what the media is fetched from.
+        let (video_url, picture) = match &self.video_url {
+            Some(url) => (url.clone(), self.picture.clone()),
+            None => unless_cancelled(ctx, first_pick(usdb, id, &text)).await?,
+        };
+        let media = if picture.is_some() {
+            UsdbMedia::AudioAndPicture
+        } else {
+            UsdbMedia::OneFile
+        };
+        let song_txt = rewrite_song_txt(&text, has_cover, media).into_bytes();
         let sha256 = hex(&Sha256::digest(&song_txt));
         let parsed = crate::txt::parse(&song_txt, "")
             .map_err(|rejection| UserMessage::UsdbTextRejected { rejection })?;
@@ -303,20 +317,18 @@ impl DownloadJob {
         let folder = write_files(folder, song_txt, cover).await?;
         ctx.progress.report(TEXT_DONE);
 
-        // 2. The video: a cancel kills yt-dlp (and waits for it to end).
-        let video_url = match &self.video_url {
-            Some(url) => url.clone(),
-            None => unless_cancelled(ctx, first_video(usdb, id, &text)).await?,
-        };
-        fetch_video(
+        // 3. The media: a cancel kills yt-dlp (and waits for it to end).
+        fetch_pick(
             ctx,
             usdb,
             folder.path(),
             &video_url,
+            picture.as_ref(),
             (TEXT_DONE, VIDEO_DONE),
         )
         .await?;
-        let folder = write_metadata(folder, id, video_url).await?;
+        let picture_url = picture.map(|picture| picture.url);
+        let folder = write_metadata(folder, id, video_url, picture_url).await?;
         ctx.progress.report(VIDEO_DONE);
         Ok(Prepared {
             folder,
@@ -328,39 +340,131 @@ impl DownloadJob {
 }
 
 /// The first video candidate for USDB song `id`, as the picker would
-/// preselect it: the text's first `#VIDEO` tag, else the newest comment
-/// link, else the top yt-dlp search hit for `Artist - Title`.
-async fn first_video(
+/// preselect it, with its picture: the text's `a=` tag (with a different
+/// `v=` tag as its picture), else its `v=` tag; without a tag, the comment
+/// link or search hit for `Artist - Title` whose length fits the text best
+/// (see [`super::videos`]).
+async fn first_pick(
     usdb: &crate::jobs::UsdbEnv,
     id: u32,
     text: &str,
-) -> Result<String, UserMessage> {
-    if let Some(url) = video_tag_links(text).into_iter().next() {
-        return Ok(normalise_video_link(&url));
-    }
-    let client = &usdb.usdb;
-    let detail = with_retries(client, "detail page", || client.detail_page(id)).await?;
-    if let Some(url) = comment_links(&detail).into_iter().next() {
-        return Ok(normalise_video_link(&url));
-    }
-    let query = super::videos::query_from_text(text).ok_or(UserMessage::NoVideoFound)?;
-    let hits = with_retries(client, "video search", || usdb.video_lookups.search(&query)).await?;
-    hits.into_iter()
+) -> Result<(String, Option<VideoPicture>), UserMessage> {
+    use super::videos::{Sources, candidates, comments_with_details, gap_ms_of, song_length_of};
+
+    let parsed = crate::txt::parse(text.as_bytes(), "").ok();
+    let song_length = parsed.as_ref().and_then(song_length_of);
+    let gap_ms = parsed.as_ref().map_or(0, gap_ms_of);
+    let tags = video_tags(text);
+    let sources = if tags.links().is_empty() {
+        let client = &usdb.usdb;
+        let detail = with_retries(client, "detail page", || client.detail_page(id)).await?;
+        let comments = comments_with_details(&usdb.video_lookups, comment_links(&detail)).await;
+        let hits = match super::videos::query_from_text(text) {
+            Some(query) => {
+                with_retries(client, "video search", || usdb.video_lookups.search(&query))
+                    .await
+                    // A comment link is still a pick when the search fails.
+                    .or_else(|message| {
+                        if comments.is_empty() {
+                            Err(message)
+                        } else {
+                            Ok(Vec::new())
+                        }
+                    })?
+            }
+            None => Vec::new(),
+        };
+        Sources {
+            tags,
+            gap_ms,
+            comments,
+            hits,
+            song_length,
+        }
+    } else {
+        Sources {
+            tags,
+            gap_ms,
+            song_length,
+            ..Sources::default()
+        }
+    };
+    candidates(sources)
+        .into_iter()
         .next()
-        .map(|hit| hit.url)
+        .map(|candidate| (candidate.url, candidate.picture))
         .ok_or(UserMessage::NoVideoFound)
 }
 
-/// Fetches `url` with yt-dlp into `folder` as `video.mp4`, reporting its
-/// progress between `span.0` and `span.1` percent. A failure that may pass
-/// is tried [`RETRIES`] more times; once yt-dlp says YouTube refused the
-/// video, later attempts ask as other player clients. Every file but
-/// `song.txt` and `cover.jpg` is removed between attempts.
-pub(crate) async fn fetch_video(
+/// What one yt-dlp run fetches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Fetch {
+    /// Audio and video in one `video.mp4`.
+    AudioAndVideo,
+    /// The audio alone, as `audio.m4a`.
+    Audio,
+    /// The video alone (any sound left out when the host offers it apart),
+    /// as `video.mp4`.
+    Picture,
+}
+
+impl Fetch {
+    /// The file the run leaves.
+    pub(crate) fn file(self) -> &'static str {
+        match self {
+            Fetch::Audio => AUDIO_FILE,
+            Fetch::AudioAndVideo | Fetch::Picture => VIDEO_FILE,
+        }
+    }
+
+    /// The file's name without its extension: every file yt-dlp writes on
+    /// the way starts with it.
+    fn stem(self) -> &'static str {
+        match self {
+            Fetch::Audio => "audio",
+            Fetch::AudioAndVideo | Fetch::Picture => "video",
+        }
+    }
+}
+
+/// Fetches a pick into `folder`, reporting its progress across `span`:
+/// `url` as `video.mp4`, or, with a picture, `url`'s audio as `audio.m4a`
+/// (the first third of the span) and the picture's video as `video.mp4`.
+pub(crate) async fn fetch_pick(
     ctx: &JobContext,
     usdb: &crate::jobs::UsdbEnv,
     folder: &Path,
     url: &str,
+    picture: Option<&VideoPicture>,
+    span: (u8, u8),
+) -> Result<(), UserMessage> {
+    let Some(picture) = picture else {
+        return fetch_media(ctx, usdb, folder, url, Fetch::AudioAndVideo, span).await;
+    };
+    let middle = span.0 + (span.1 - span.0) / 3;
+    fetch_media(ctx, usdb, folder, url, Fetch::Audio, (span.0, middle)).await?;
+    fetch_media(
+        ctx,
+        usdb,
+        folder,
+        &picture.url,
+        Fetch::Picture,
+        (middle, span.1),
+    )
+    .await
+}
+
+/// Fetches `url` with yt-dlp into `folder` as `fetch` says, reporting its
+/// progress between `span.0` and `span.1` percent. A failure that may pass
+/// is tried [`RETRIES`] more times; once yt-dlp says YouTube refused the
+/// video, later attempts ask as other player clients. What a failed
+/// attempt wrote is removed before the next.
+pub(crate) async fn fetch_media(
+    ctx: &JobContext,
+    usdb: &crate::jobs::UsdbEnv,
+    folder: &Path,
+    url: &str,
+    fetch: Fetch,
     span: (u8, u8),
 ) -> Result<(), UserMessage> {
     let ytdlp = usdb.ytdlp.program().await;
@@ -368,9 +472,18 @@ pub(crate) async fn fetch_video(
     let mut highest = span.0;
     let mut retry = 0;
     loop {
-        let attempt = fetch_video_once(ctx, &ytdlp, folder, url, forbidden, span, &mut highest)
-            .await
-            .and_then(|()| check_video(folder).map_err(Into::into));
+        let attempt = fetch_once(
+            ctx,
+            &ytdlp,
+            folder,
+            url,
+            fetch,
+            forbidden,
+            span,
+            &mut highest,
+        )
+        .await
+        .and_then(|()| check_file(folder, fetch.file()).map_err(Into::into));
         match attempt {
             Ok(()) => return Ok(()),
             Err(failure) => {
@@ -386,7 +499,7 @@ pub(crate) async fn fetch_video(
                 }
                 let wait = retry_wait(retry);
                 tracing::info!(?wait, forbidden, "a video fetch failed: trying again");
-                remove_partial_video(folder).await;
+                remove_partial(folder, fetch.stem()).await;
                 unless_cancelled(ctx, async {
                     usdb.usdb.wait(wait).await;
                     Ok(())
@@ -399,11 +512,13 @@ pub(crate) async fn fetch_video(
 }
 
 /// One yt-dlp run into `folder`, reporting its progress lines.
-async fn fetch_video_once(
+#[expect(clippy::too_many_arguments, reason = "one run's whole context")]
+async fn fetch_once(
     ctx: &JobContext,
     ytdlp: &str,
     folder: &Path,
     url: &str,
+    fetch: Fetch,
     forbidden: bool,
     span: (u8, u8),
     highest: &mut u8,
@@ -414,17 +529,32 @@ async fn fetch_video_once(
         .arg("--newline")
         .arg("--progress-template")
         .arg(PROGRESS_TEMPLATE)
-        .arg("--no-playlist")
-        .arg("-S")
-        .arg(FORMAT_SORT)
-        .arg("--merge-output-format")
-        .arg("mp4")
-        .arg("--remux-video")
-        .arg("mp4")
+        .arg("--no-playlist");
+    command = match fetch {
+        Fetch::AudioAndVideo | Fetch::Picture => {
+            if fetch == Fetch::Picture {
+                command = command.arg("-f").arg("bv*/b");
+            }
+            command
+                .arg("-S")
+                .arg(FORMAT_SORT)
+                .arg("--merge-output-format")
+                .arg("mp4")
+                .arg("--remux-video")
+                .arg("mp4")
+        }
+        Fetch::Audio => command
+            .arg("-f")
+            .arg("ba[ext=m4a]/ba/b")
+            .arg("-x")
+            .arg("--audio-format")
+            .arg("m4a"),
+    };
+    command = command
         .arg("-P")
         .arg(folder)
         .arg("-o")
-        .arg("video.%(ext)s");
+        .arg(format!("{}.%(ext)s", fetch.stem()));
     if forbidden {
         for arg in FORBIDDEN_FALLBACK {
             command = command.arg(arg);
@@ -452,8 +582,9 @@ async fn fetch_video_once(
 }
 
 /// Removes what a failed yt-dlp run left in the temporary folder, so the
-/// next attempt starts afresh: every file but the text and the cover.
-async fn remove_partial_video(folder: &Path) {
+/// next attempt starts afresh: every file whose name starts with `stem`
+/// (`video.mp4`, `video.f137.mp4.part`, ...).
+async fn remove_partial(folder: &Path, stem: &'static str) {
     let folder = folder.to_owned();
     let _ = tokio::task::spawn_blocking(move || {
         let Ok(entries) = std::fs::read_dir(&folder) else {
@@ -461,7 +592,7 @@ async fn remove_partial_video(folder: &Path) {
         };
         for entry in entries.flatten() {
             let name = entry.file_name();
-            if name != "song.txt" && name != "cover.jpg" {
+            if name.to_string_lossy().starts_with(stem) {
                 let path = entry.path();
                 let removed = if path.is_dir() {
                     std::fs::remove_dir_all(&path)
@@ -477,12 +608,12 @@ async fn remove_partial_video(folder: &Path) {
     .await;
 }
 
-/// Whether yt-dlp left a `video.mp4`.
-fn check_video(folder: &Path) -> Result<(), UserMessage> {
-    if has_video(folder) {
+/// Whether yt-dlp left `file`.
+fn check_file(folder: &Path, file: &str) -> Result<(), UserMessage> {
+    if has_file(folder, file) {
         Ok(())
     } else {
-        tracing::warn!(folder = %folder.display(), "yt-dlp left no video.mp4");
+        tracing::warn!(folder = %folder.display(), file, "yt-dlp left no file");
         Err(UserMessage::VideoDownloadFailed)
     }
 }
@@ -505,18 +636,24 @@ async fn write_files(
     .map_err(|e| server_error(e, "writing a Download's text"))
 }
 
-/// Checks that yt-dlp left a `video.mp4`, then writes `metadata.json`.
+/// Checks that yt-dlp left a `video.mp4` (and `audio.m4a` for a pick with
+/// a picture), then writes `metadata.json`.
 async fn write_metadata(
     folder: NewSongFolder,
     usdb_id: u32,
     video_url: String,
+    picture_url: Option<String>,
 ) -> Result<NewSongFolder, UserMessage> {
     tokio::task::spawn_blocking(move || {
-        if !has_video(folder.path()) {
-            tracing::warn!(usdb_id, "yt-dlp left no video.mp4");
+        let audio_missing = picture_url.is_some() && !has_file(folder.path(), AUDIO_FILE);
+        if !has_file(folder.path(), VIDEO_FILE) || audio_missing {
+            tracing::warn!(usdb_id, "yt-dlp left no media");
             return Err(UserMessage::VideoDownloadFailed);
         }
-        let metadata = serde_json::json!({ "apiId": usdb_id, "video": video_url });
+        let mut metadata = serde_json::json!({ "apiId": usdb_id, "video": video_url });
+        if let Some(picture_url) = picture_url {
+            metadata["picture"] = serde_json::Value::String(picture_url);
+        }
         std::fs::write(folder.path().join("metadata.json"), metadata.to_string())
             .map_err(|e| server_error(e, "writing a Download's metadata.json"))?;
         Ok(folder)
@@ -525,8 +662,8 @@ async fn write_metadata(
     .map_err(|e| server_error(e, "writing a Download's metadata.json"))?
 }
 
-fn has_video(folder: &Path) -> bool {
-    std::fs::metadata(folder.join(VIDEO_FILE)).is_ok_and(|m| m.is_file() && m.len() > 0)
+fn has_file(folder: &Path, file: &str) -> bool {
+    std::fs::metadata(folder.join(file)).is_ok_and(|m| m.is_file() && m.len() > 0)
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -599,10 +736,13 @@ pub(crate) async fn start(
     State(state): State<AppState>,
     Json(body): Json<StartDownload>,
 ) -> Response {
+    let picture_url = body.picture.as_ref().map(|picture| picture.url.as_str());
     if body
         .video_url
         .as_deref()
-        .is_some_and(|url| !is_web_link(url))
+        .into_iter()
+        .chain(picture_url)
+        .any(|url| !is_web_link(url))
     {
         return refused(StatusCode::BAD_REQUEST, UserMessage::InvalidMessage);
     }
@@ -642,6 +782,7 @@ pub(crate) async fn start(
     };
     let job = DownloadJob {
         usdb_id: body.usdb_id,
+        picture: body.picture.filter(|_| body.video_url.is_some()),
         video_url: body.video_url,
         browser: body.browser,
         artist,
@@ -731,6 +872,7 @@ mod tests {
         let job = JobParams::Download(DownloadJob {
             usdb_id: 7,
             video_url: Some("https://example.com/v".into()),
+            picture: None,
             browser: PhoneId("p".into()),
             artist: None,
             title: None,

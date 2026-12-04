@@ -26,5 +26,5 @@ pub use detail::comment_links;
 pub use download::DownloadJob;
 pub use list::{SongListPage, SongListRow, parse_song_list, parse_song_list_total, read_song_list};
 pub use login::{Profile, is_not_logged_in, parse_profile};
-pub use song_txt::{UsdbCover, rewrite_song_txt};
-pub use text::{UsdbPageError, parse_gettxt, video_tag_links};
+pub use song_txt::{UsdbCover, UsdbMedia, rewrite_song_txt};
+pub use text::{UsdbPageError, VideoTags, parse_gettxt, video_tags};

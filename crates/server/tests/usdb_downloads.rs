@@ -117,6 +117,7 @@ async fn start_download(app: &TestApp, cookie: Option<&str>, id: u32) -> reqwest
         .json(&StartDownload {
             usdb_id: id,
             video_url: Some(VIDEO.to_owned()),
+            picture: None,
             browser: browser(),
         });
     if let Some(cookie) = cookie {
@@ -286,7 +287,7 @@ async fn starting_a_download_needs_an_unlock_but_the_picker_does_not() {
 }
 
 #[tokio::test]
-async fn without_a_chosen_video_a_download_takes_the_first_candidate() {
+async fn without_a_chosen_video_a_download_takes_the_text_s_audio_with_its_picture() {
     let usdb = fake_usdb().await;
     let stub = YtDlpStub::new();
     let app = started(&usdb, &stub).await;
@@ -294,6 +295,7 @@ async fn without_a_chosen_video_a_download_takes_the_first_candidate() {
     let picker: openstar_protocol::usdb::UsdbVideoCandidates =
         app.get_json("/api/usdb/songs/1/videos").await;
     let first = picker.candidates[0].url.clone();
+    let picture = picker.candidates[0].picture.clone().expect("a picture").url;
 
     let response = app
         .http()
@@ -308,17 +310,33 @@ async fn without_a_chosen_video_a_download_takes_the_first_candidate() {
     assert_eq!(job(&app, id).await.download.unwrap().video_url, None);
     assert_eq!(ended(&app, id).await, JobState::Done);
 
-    let fetched: Vec<String> = downloads_run(&stub)
+    let fetched: Vec<(bool, String)> = downloads_run(&stub)
         .into_iter()
-        .filter(|call| call.iter().any(|arg| arg == "--remux-video"))
-        .map(|call| call.last().unwrap().clone())
+        .filter(|call| call.iter().any(|arg| arg == "-o"))
+        .map(|call| {
+            let audio = call.iter().any(|arg| arg == "-x");
+            (audio, call.last().unwrap().clone())
+        })
         .collect();
-    assert_eq!(fetched, std::slice::from_ref(&first));
-    let metadata: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(app.songs_dir().join(SONG_1_FOLDER).join("metadata.json")).unwrap(),
-    )
-    .unwrap();
+    assert_eq!(fetched, [(true, first.clone()), (false, picture.clone())]);
+    let folder = app.songs_dir().join(SONG_1_FOLDER);
+    assert_eq!(
+        files_in(&folder),
+        vec![
+            "audio.m4a",
+            "cover.jpg",
+            "metadata.json",
+            "song.txt",
+            "video.mp4"
+        ]
+    );
+    let song_txt = std::fs::read_to_string(folder.join("song.txt")).unwrap();
+    assert!(song_txt.contains("\n#MP3:audio.m4a\n"), "{song_txt}");
+    assert!(song_txt.contains("\n#VIDEO:video.mp4\n"), "{song_txt}");
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(folder.join("metadata.json")).unwrap()).unwrap();
     assert_eq!(metadata["video"], first.as_str());
+    assert_eq!(metadata["picture"], picture.as_str());
 }
 
 #[tokio::test]
@@ -611,6 +629,7 @@ async fn a_link_that_is_not_http_is_refused() {
         .json(&StartDownload {
             usdb_id: 1,
             video_url: Some("--exec=rm -rf /".to_owned()),
+            picture: None,
             browser: browser(),
         })
         .send()

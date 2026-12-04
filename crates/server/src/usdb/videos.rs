@@ -1,10 +1,21 @@
 //! The video picker: the video candidates for a USDB song, and what yt-dlp
 //! reads about each one.
 //!
-//! Candidates come in a fixed order: the `v=` and `a=` tags of the `#VIDEO`
-//! header in USDB's text, then the links in the song's comments (newest
-//! first), then the top yt-dlp search hits for `Artist - Title` with Shorts
-//! excluded. A link already offered is not offered again.
+//! Candidates come in a fixed order, and the first is the pick a Download
+//! takes by default: the media the text was timed to.
+//!
+//! 1. The `a=` tag of the `#VIDEO` header in USDB's text: the audio the
+//!    text was timed to. When a different `v=` tag is there too, that
+//!    video is its picture, shifted by the text's `#VIDEOGAP`.
+//! 2. The `v=` tag, on its own: audio and video in one.
+//! 3. The links in the song's comments (newest first), then the top yt-dlp
+//!    search hits for `Artist - Title` with Shorts excluded. Without a tag,
+//!    nothing says which of them the text was timed to, so those at least
+//!    as long as the text come first, shortest first (a music video's
+//!    extra scenes only make it longer), then those of unknown length,
+//!    then those too short to hold every Note.
+//!
+//! A link already offered is not offered again.
 //!
 //! The picker's yt-dlp lookups (the search and each candidate's details) run
 //! one at a time through [`VideoLookups`], their own queue: they take no
@@ -21,7 +32,7 @@ use axum::response::{IntoResponse, Response};
 use openstar_protocol::UserMessage;
 use openstar_protocol::usdb::{
     UsdbVideoCandidates, VIDEO_SEARCH_HITS, VideoCandidate, VideoDetails, VideoDetailsQuery,
-    VideoSource,
+    VideoPicture, VideoSource,
 };
 use rusqlite::OptionalExtension;
 use serde::Deserialize;
@@ -29,7 +40,7 @@ use tokio::sync::watch;
 
 use super::detail::normalise_video_link;
 use super::song_txt::header_lines;
-use super::{comment_links, parse_gettxt, video_tag_links};
+use super::{VideoTags, comment_links, parse_gettxt, video_tags};
 use crate::AppState;
 use crate::jobs::Slot;
 use crate::ytdlp::{IMAGE_PROGRAM, YtDlp};
@@ -181,43 +192,143 @@ impl VideoLookups {
     }
 }
 
-/// The candidate list, in the picker's order, without repeats: `tags` (from
-/// `#VIDEO`), then `comments`, then search `hits`.
-pub(crate) fn candidates(
-    tags: Vec<String>,
-    comments: Vec<String>,
-    hits: Vec<SearchHit>,
-) -> Vec<VideoCandidate> {
+/// How much shorter than the text a video may be and still hold it: a
+/// little, for a last Note that rings to the very end.
+const LENGTH_SLACK_SECONDS: f64 = 1.0;
+
+/// How many comment links (newest first) have their length looked up when
+/// the text has no `#VIDEO` tag.
+const COMMENT_LOOKUPS: usize = 3;
+
+/// What the candidate list is made from.
+#[derive(Debug, Default)]
+pub(crate) struct Sources {
+    pub tags: VideoTags,
+    /// The text's `#VIDEOGAP`, in milliseconds.
+    pub gap_ms: i32,
+    /// Comment links, newest first, with their details when looked up.
+    pub comments: Vec<(String, Option<VideoDetails>)>,
+    pub hits: Vec<SearchHit>,
+    /// The text's length (see [`song_length_of`]).
+    pub song_length: Option<f64>,
+}
+
+/// The candidate list, in the picker's order (see the module docs), without
+/// repeats.
+pub(crate) fn candidates(sources: Sources) -> Vec<VideoCandidate> {
+    let Sources {
+        tags,
+        gap_ms,
+        comments,
+        hits,
+        song_length,
+    } = sources;
+    let tagged = !tags.links().is_empty();
     let mut list: Vec<VideoCandidate> = Vec::new();
-    let tagged = tags
+    let push = |list: &mut Vec<VideoCandidate>, candidate: VideoCandidate| {
+        if !list.iter().any(|c| c.url == candidate.url) {
+            list.push(candidate);
+        }
+    };
+    let audio = tags.audio.as_deref().map(normalise_video_link);
+    let video = tags.video.as_deref().map(normalise_video_link);
+    if let Some(audio) = &audio {
+        let picture = video
+            .as_ref()
+            .filter(|video| *video != audio)
+            .map(|video| VideoPicture {
+                url: video.clone(),
+                gap_ms,
+            });
+        push(
+            &mut list,
+            VideoCandidate {
+                url: audio.clone(),
+                source: VideoSource::AudioTag,
+                details: None,
+                picture,
+            },
+        );
+    }
+    if let Some(video) = video {
+        push(
+            &mut list,
+            VideoCandidate {
+                url: video,
+                source: VideoSource::VideoTag,
+                details: None,
+                picture: None,
+            },
+        );
+    }
+    let mut rest: Vec<VideoCandidate> = Vec::new();
+    let others = comments
         .into_iter()
-        .map(|url| (url, VideoSource::VideoTag, None))
-        .chain(
-            comments
-                .into_iter()
-                .map(|url| (url, VideoSource::Comment, None)),
-        )
+        .map(|(url, details)| (url, VideoSource::Comment, details))
         .chain(
             hits.into_iter()
                 .map(|hit| (hit.url, VideoSource::Search, Some(hit.details))),
         );
-    for (url, source, details) in tagged {
+    for (url, source, details) in others {
         let url = normalise_video_link(&url);
-        if !list.iter().any(|candidate| candidate.url == url) {
-            list.push(VideoCandidate {
-                url,
-                source,
-                details,
-            });
+        if !list.iter().any(|c| c.url == url) {
+            push(
+                &mut rest,
+                VideoCandidate {
+                    url,
+                    source,
+                    details,
+                    picture: None,
+                },
+            );
         }
     }
+    if !tagged && let Some(length) = song_length {
+        // A stable sort: equal keys keep the comments-then-search order.
+        rest.sort_by(|a, b| fit_key(a, length).total_cmp(&fit_key(b, length)));
+    }
+    list.extend(rest);
     list
 }
 
-/// The Song's length from its text: `#END`, else the end of its last Note;
-/// `None` when the text does not parse or has no Notes.
-pub(crate) fn song_length_seconds(text: &str) -> Option<f64> {
-    song_length_of(&crate::txt::parse(text.as_bytes(), "").ok()?)
+/// Sorts a candidate without a tag by how well its length fits a text of
+/// `length` seconds: long enough first, shortest first; then unknown; then
+/// too short.
+fn fit_key(candidate: &VideoCandidate, length: f64) -> f64 {
+    match candidate.details.as_ref().and_then(|d| d.duration_seconds) {
+        Some(duration) if duration >= length - LENGTH_SLACK_SECONDS => duration,
+        None => f64::MAX / 2.0,
+        Some(_) => f64::MAX,
+    }
+}
+
+/// The text's `#VIDEOGAP` in milliseconds, 0 when it has none.
+pub(crate) fn gap_ms_of(file: &crate::txt::TxtFile) -> i32 {
+    let gap = file.song.headers.video_gap_seconds.unwrap_or(0.0) * 1000.0;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "clamped to the i32 range first"
+    )]
+    let ms = gap.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32;
+    ms
+}
+
+/// The newest [`COMMENT_LOOKUPS`] comment links with their details (looked
+/// up one at a time; a failed lookup gives none), then the rest without.
+pub(crate) async fn comments_with_details(
+    lookups: &VideoLookups,
+    comments: Vec<String>,
+) -> Vec<(String, Option<VideoDetails>)> {
+    let mut out = Vec::with_capacity(comments.len());
+    for (i, url) in comments.into_iter().enumerate() {
+        let details = if i < COMMENT_LOOKUPS {
+            lookups.details(&url).await.ok()
+        } else {
+            None
+        };
+        out.push((url, details));
+    }
+    out
 }
 
 /// The Song's length from a parsed text: `#END`, else the end of its last
@@ -293,11 +404,27 @@ pub(crate) async fn picker(state: &AppState, id: u32) -> Result<UsdbVideoCandida
         },
         None => (Vec::new(), None),
     };
-    let tags = text.as_deref().map(video_tag_links).unwrap_or_default();
+    let tags = text.as_deref().map(video_tags).unwrap_or_default();
+    let parsed = text
+        .as_deref()
+        .and_then(|text| crate::txt::parse(text.as_bytes(), "").ok());
+    let song_length = parsed.as_ref().and_then(song_length_of);
+    let comments = comment_links(&detail);
+    let comments = if tags.links().is_empty() {
+        comments_with_details(&state.video_lookups, comments).await
+    } else {
+        comments.into_iter().map(|url| (url, None)).collect()
+    };
     Ok(UsdbVideoCandidates {
         usdb_id: id,
-        song_length_seconds: text.as_deref().and_then(song_length_seconds),
-        candidates: candidates(tags, comment_links(&detail), hits),
+        song_length_seconds: song_length,
+        candidates: candidates(Sources {
+            tags,
+            gap_ms: parsed.as_ref().map_or(0, gap_ms_of),
+            comments,
+            hits,
+            song_length,
+        }),
         search_failure,
     })
 }
@@ -323,91 +450,218 @@ pub(crate) async fn details(
 mod tests {
     use super::*;
 
-    fn hit(url: &str, title: &str) -> SearchHit {
+    fn hit(url: &str, duration: Option<f64>) -> SearchHit {
         SearchHit {
             url: url.to_owned(),
-            details: VideoDetails {
-                title: title.to_owned(),
-                duration_seconds: Some(200.0),
-                thumbnail: None,
-            },
+            details: details(duration),
         }
     }
 
-    fn urls_and_sources(list: &[VideoCandidate]) -> Vec<(&str, VideoSource)> {
+    fn details(duration: Option<f64>) -> VideoDetails {
+        VideoDetails {
+            title: "Hit".to_owned(),
+            duration_seconds: duration,
+            thumbnail: None,
+        }
+    }
+
+    fn yt(id: char) -> String {
+        format!(
+            "https://www.youtube.com/watch?v={}",
+            id.to_string().repeat(11)
+        )
+    }
+
+    fn urls_and_sources(list: &[VideoCandidate]) -> Vec<(String, VideoSource)> {
         list.iter()
-            .map(|candidate| (candidate.url.as_str(), candidate.source))
+            .map(|candidate| (candidate.url.clone(), candidate.source))
             .collect()
     }
 
     #[test]
-    fn tags_come_first_then_comments_then_search_hits() {
-        let list = candidates(
-            vec!["https://www.youtube.com/watch?v=AAAAAAAAAAA".to_owned()],
-            vec!["https://vimeo.com/123456".to_owned()],
-            vec![hit("https://www.youtube.com/watch?v=CCCCCCCCCCC", "Hit")],
-        );
+    fn the_a_tag_comes_first_with_the_v_tag_as_its_picture() {
+        let list = candidates(Sources {
+            tags: VideoTags {
+                audio: Some(yt('A')),
+                video: Some("https://youtu.be/VVVVVVVVVVV".to_owned()),
+            },
+            gap_ms: 3650,
+            comments: vec![("https://vimeo.com/123456".to_owned(), None)],
+            hits: vec![hit(&yt('C'), Some(150.0))],
+            song_length: Some(153.0),
+        });
         assert_eq!(
             urls_and_sources(&list),
             [
-                (
-                    "https://www.youtube.com/watch?v=AAAAAAAAAAA",
-                    VideoSource::VideoTag
-                ),
-                ("https://vimeo.com/123456", VideoSource::Comment),
-                (
-                    "https://www.youtube.com/watch?v=CCCCCCCCCCC",
-                    VideoSource::Search
-                ),
+                (yt('A'), VideoSource::AudioTag),
+                (yt('V'), VideoSource::VideoTag),
+                ("https://vimeo.com/123456".to_owned(), VideoSource::Comment),
+                (yt('C'), VideoSource::Search),
             ]
         );
-        assert_eq!(list[2].details.as_ref().unwrap().title, "Hit");
         assert_eq!(
-            list[0].details, None,
-            "tags and comments are looked up later"
+            list[0].picture,
+            Some(VideoPicture {
+                url: yt('V'),
+                gap_ms: 3650
+            })
+        );
+        assert_eq!(list[1].picture, None, "the v= tag alone has no picture");
+        assert_eq!(list[0].details, None, "tags are looked up later");
+        assert_eq!(list[3].details.as_ref().unwrap().title, "Hit");
+    }
+
+    #[test]
+    fn one_tag_or_the_same_link_twice_has_no_picture() {
+        for tags in [
+            VideoTags {
+                audio: Some(yt('A')),
+                video: Some("https://youtu.be/AAAAAAAAAAA".to_owned()),
+            },
+            VideoTags {
+                audio: Some(yt('A')),
+                video: None,
+            },
+        ] {
+            let list = candidates(Sources {
+                tags,
+                ..Sources::default()
+            });
+            assert_eq!(urls_and_sources(&list), [(yt('A'), VideoSource::AudioTag)]);
+            assert_eq!(list[0].picture, None);
+        }
+        let list = candidates(Sources {
+            tags: VideoTags {
+                audio: None,
+                video: Some(yt('V')),
+            },
+            ..Sources::default()
+        });
+        assert_eq!(urls_and_sources(&list), [(yt('V'), VideoSource::VideoTag)]);
+    }
+
+    #[test]
+    fn with_a_tag_comments_and_hits_keep_their_order_whatever_their_length() {
+        let list = candidates(Sources {
+            tags: VideoTags {
+                audio: None,
+                video: Some(yt('V')),
+            },
+            hits: vec![hit(&yt('C'), Some(400.0)), hit(&yt('D'), Some(160.0))],
+            song_length: Some(153.0),
+            ..Sources::default()
+        });
+        assert_eq!(
+            urls_and_sources(&list),
+            [
+                (yt('V'), VideoSource::VideoTag),
+                (yt('C'), VideoSource::Search),
+                (yt('D'), VideoSource::Search),
+            ]
+        );
+    }
+
+    #[test]
+    fn without_a_tag_the_shortest_video_that_holds_the_text_comes_first() {
+        // The text ends at 153 s: the 234 s music video, the 157 s audio,
+        // a 120 s cut, a comment of unknown length and a 152.5 s upload.
+        let list = candidates(Sources {
+            comments: vec![
+                (yt('M'), Some(details(Some(234.0)))),
+                ("https://vimeo.com/1".to_owned(), None),
+            ],
+            hits: vec![
+                hit(&yt('S'), Some(120.0)),
+                hit(&yt('A'), Some(157.0)),
+                hit(&yt('M'), Some(234.0)),
+                hit(&yt('E'), Some(152.5)),
+                hit(&yt('U'), None),
+            ],
+            song_length: Some(153.0),
+            ..Sources::default()
+        });
+        assert_eq!(
+            urls_and_sources(&list),
+            [
+                (yt('E'), VideoSource::Search),
+                (yt('A'), VideoSource::Search),
+                (yt('M'), VideoSource::Comment),
+                ("https://vimeo.com/1".to_owned(), VideoSource::Comment),
+                (yt('U'), VideoSource::Search),
+                (yt('S'), VideoSource::Search),
+            ]
+        );
+    }
+
+    #[test]
+    fn without_the_text_length_the_order_is_kept() {
+        let list = candidates(Sources {
+            hits: vec![hit(&yt('M'), Some(234.0)), hit(&yt('A'), Some(157.0))],
+            ..Sources::default()
+        });
+        assert_eq!(
+            urls_and_sources(&list),
+            [
+                (yt('M'), VideoSource::Search),
+                (yt('A'), VideoSource::Search)
+            ]
         );
     }
 
     #[test]
     fn a_link_already_offered_is_not_offered_again_in_any_shape() {
-        let list = candidates(
-            vec!["https://youtu.be/AAAAAAAAAAA".to_owned()],
-            vec![
-                "https://www.youtube.com/watch?v=AAAAAAAAAAA".to_owned(),
-                "https://vimeo.com/1".to_owned(),
-                "https://vimeo.com/1".to_owned(),
+        let list = candidates(Sources {
+            tags: VideoTags {
+                audio: None,
+                video: Some("https://youtu.be/AAAAAAAAAAA".to_owned()),
+            },
+            comments: vec![
+                (yt('A'), None),
+                ("https://vimeo.com/1".to_owned(), None),
+                ("https://vimeo.com/1".to_owned(), None),
             ],
-            vec![
-                hit("https://www.youtube.com/watch?v=AAAAAAAAAAA", "Same"),
-                hit("https://vimeo.com/1", "Same"),
-                hit("https://www.youtube.com/watch?v=EEEEEEEEEEE", "New"),
+            hits: vec![
+                hit(&yt('A'), None),
+                hit("https://vimeo.com/1", None),
+                hit(&yt('E'), None),
             ],
-        );
+            ..Sources::default()
+        });
         assert_eq!(
             urls_and_sources(&list),
             [
-                (
-                    "https://www.youtube.com/watch?v=AAAAAAAAAAA",
-                    VideoSource::VideoTag
-                ),
-                ("https://vimeo.com/1", VideoSource::Comment),
-                (
-                    "https://www.youtube.com/watch?v=EEEEEEEEEEE",
-                    VideoSource::Search
-                ),
+                (yt('A'), VideoSource::VideoTag),
+                ("https://vimeo.com/1".to_owned(), VideoSource::Comment),
+                (yt('E'), VideoSource::Search),
             ]
         );
     }
 
     #[test]
     fn hosts_other_than_youtube_are_offered() {
-        let list = candidates(
-            vec!["https://example.bandcamp.com/track/song".to_owned()],
-            vec!["https://www.dailymotion.com/video/x7abc".to_owned()],
-            Vec::new(),
-        );
+        let list = candidates(Sources {
+            tags: VideoTags {
+                audio: None,
+                video: Some("https://example.bandcamp.com/track/song".to_owned()),
+            },
+            comments: vec![("https://www.dailymotion.com/video/x7abc".to_owned(), None)],
+            ..Sources::default()
+        });
         assert_eq!(list.len(), 2);
         assert_eq!(list[0].url, "https://example.bandcamp.com/track/song");
+    }
+
+    #[test]
+    fn the_video_gap_is_whole_milliseconds() {
+        let text = "#ARTIST:A\n#TITLE:T\n#BPM:15\n#GAP:0\n#VIDEOGAP:3,65\n: 0 2 0 la\nE\n";
+        let parsed = crate::txt::parse(text.as_bytes(), "").unwrap();
+        assert_eq!(gap_ms_of(&parsed), 3650);
+        let none = crate::txt::parse(text.replace("#VIDEOGAP:3,65\n", "").as_bytes(), "").unwrap();
+        assert_eq!(gap_ms_of(&none), 0);
+    }
+
+    fn song_length_seconds(text: &str) -> Option<f64> {
+        song_length_of(&crate::txt::parse(text.as_bytes(), "").ok()?)
     }
 
     #[test]

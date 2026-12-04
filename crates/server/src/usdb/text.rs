@@ -36,43 +36,60 @@ pub fn parse_gettxt(html: &str) -> Result<String, UsdbPageError> {
     Ok(decode_entities(raw))
 }
 
-/// The links in the `v=` (video) and `a=` (audio) tags of the `#VIDEO`
-/// header, in that order and without repeats: the first video candidates
-/// of a Download.
+/// The links in the `a=` (audio) and `v=` (video) tags of the `#VIDEO`
+/// header: the audio the text was timed to, and the video that goes with
+/// it (also the audio when there is no `a=` tag).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VideoTags {
+    pub audio: Option<String>,
+    pub video: Option<String>,
+}
+
+impl VideoTags {
+    /// The tags' links, `a=` first, without a repeat.
+    pub fn links(&self) -> Vec<String> {
+        let mut links: Vec<String> = Vec::new();
+        for link in [&self.audio, &self.video].into_iter().flatten() {
+            if !links.contains(link) {
+                links.push(link.clone());
+            }
+        }
+        links
+    }
+}
+
+/// The `a=` and `v=` tags of the `#VIDEO` header, the first of each.
 ///
 /// The header holds comma-separated `key=value` tags (a `,` inside a value
 /// is written `%2C`); a header without `=` is a plain file name and gives
 /// nothing. A value is a full link, a link without its scheme, or a bare
 /// YouTube (11 characters) or Vimeo (2 to 10 digits) id. As usdb_syncer
 /// does, anything from the first `&` on is dropped.
-pub fn video_tag_links(text: &str) -> Vec<String> {
+pub fn video_tags(text: &str) -> VideoTags {
     let Some(video) = header_lines(text)
         .into_iter()
         .find(|header| header.key.eq_ignore_ascii_case("VIDEO"))
         .and_then(|header| header.value)
     else {
-        return Vec::new();
+        return VideoTags::default();
     };
     if !video.contains('=') {
-        return Vec::new();
+        return VideoTags::default();
     }
     let tags: Vec<(String, String)> = video
         .split(',')
         .filter_map(|tag| tag.trim_start().split_once('='))
         .map(|(key, value)| (key.trim().to_ascii_lowercase(), value.replace("%2C", ",")))
         .collect();
-
-    let mut links: Vec<String> = Vec::new();
-    for wanted in ["v", "a"] {
-        for (_, value) in tags.iter().filter(|(key, _)| key == wanted) {
-            if let Some(link) = link_from_resource(value)
-                && !links.contains(&link)
-            {
-                links.push(link);
-            }
-        }
+    let first = |wanted: &str| {
+        tags.iter()
+            .filter(|(key, _)| key == wanted)
+            .find_map(|(_, value)| link_from_resource(value))
+    };
+    VideoTags {
+        audio: first("a"),
+        video: first("v"),
     }
-    links
 }
 
 static VIMEO_ID: LazyLock<Regex> =

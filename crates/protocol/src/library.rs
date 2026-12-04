@@ -451,11 +451,14 @@ pub struct SongVideoCandidates {
     /// The video the Song was downloaded or last changed from
     /// (`metadata.json`'s `video`), when that is known.
     pub current: Option<String>,
+    /// The video its picture was downloaded from when that is another link
+    /// (`metadata.json`'s `picture`).
+    pub current_picture: Option<String>,
     /// The Song's length from its text (`#END`, else the end of its last
     /// Note), to set beside each candidate's duration.
     pub song_length_seconds: Option<f64>,
-    /// For a Song with a USDB id, as for a Download: USDB's `#VIDEO` tags,
-    /// then comment links, then yt-dlp search hits. For any other Song, the
+    /// For a Song with a USDB id, in a Download's order
+    /// ([`crate::usdb::UsdbVideoCandidates::candidates`]). For any other Song, the
     /// search hits for its artist and title. A link is offered once.
     pub candidates: Vec<crate::usdb::VideoCandidate>,
     /// Why USDB or the yt-dlp search could not be asked, when one failed
@@ -470,6 +473,10 @@ pub struct SongVideoCandidates {
 pub struct ChangeVideo {
     /// An `http://` or `https://` link on any host yt-dlp supports.
     pub video_url: String,
+    /// The picked candidate's picture, when it has one: the Song then takes
+    /// its audio from `video_url` and its video from the picture.
+    #[serde(default)]
+    pub picture: Option<crate::usdb::VideoPicture>,
     /// The browser that starts it (its Phone id).
     pub browser: crate::party::PhoneId,
 }

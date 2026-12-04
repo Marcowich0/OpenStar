@@ -5,7 +5,8 @@
 //! refuses it (`guard.rs` walks that). A Song whose one `.mp4` is its audio
 //! and video gets that file replaced, with no `.txt` change; any other Song
 //! gets a new `video.mp4` that `#MP3` and `#VIDEO` name, with an Original
-//! kept. A second start while one waits or runs is refused, and a cancel
+//! kept. A pick with a picture gets `audio.m4a` for `#MP3` beside the
+//! picture as `#VIDEO`, at the picture's `#VIDEOGAP`. A second start while one waits or runs is refused, and a cancel
 //! leaves the Song as it was.
 
 use std::path::Path;
@@ -17,11 +18,11 @@ use openstar::usdb::{UsdbTimer, VirtualTimer};
 use openstar_protocol::UserMessage;
 use openstar_protocol::jobs::{Job, JobId, JobKind, JobList, JobState};
 use openstar_protocol::library::{
-    ChangeVideo, SongId, SongList, SongVideoCandidates, VideoChangeStarted,
+    ChangeVideo, SongDetail, SongId, SongList, SongVideo, SongVideoCandidates, VideoChangeStarted,
 };
 use openstar_protocol::party::PhoneId;
 use openstar_protocol::usdb::{
-    DownloadStarted, StartDownload, UsdbMirrorState, UsdbMirrorStatus, VideoSource,
+    DownloadStarted, StartDownload, UsdbMirrorState, UsdbMirrorStatus, VideoPicture, VideoSource,
 };
 use openstar_test_harness::{
     AppFolders, FakeSong, FakeUsdb, Media, TestApp, YtDlpStub, YtDlpStubBehaviour,
@@ -133,6 +134,7 @@ async fn downloaded(app: &TestApp, cookie: &str) -> SongId {
         .json(&StartDownload {
             usdb_id: 1,
             video_url: Some(FIRST.to_owned()),
+            picture: None,
             browser: browser(),
         })
         .send()
@@ -150,6 +152,7 @@ async fn change(app: &TestApp, cookie: Option<&str>, song: SongId, url: &str) ->
         .post(app.url(&format!("/api/songs/{}/video", song.0)))
         .json(&ChangeVideo {
             video_url: url.to_owned(),
+            picture: None,
             browser: browser(),
         });
     if let Some(cookie) = cookie {
@@ -242,6 +245,69 @@ async fn changing_a_video_needs_an_unlock_but_its_candidates_do_not() {
             .collect::<Vec<_>>(),
         "no temporary file is left beside the Song"
     );
+}
+
+#[tokio::test]
+async fn a_pick_with_a_picture_gets_its_audio_beside_the_picture_at_its_gap() {
+    let usdb = fake_usdb().await;
+    let stub = YtDlpStub::new();
+    let app = start(&usdb, &stub, AppFolders::new()).await;
+    let cookie = app.unlock().await;
+    let song = downloaded(&app, &cookie).await;
+    let folder = app.songs_dir().join(SONG_1_FOLDER);
+    let txt_before = std::fs::read_to_string(folder.join("song.txt")).unwrap();
+
+    let response = app
+        .http()
+        .post(app.url(&format!("/api/songs/{}/video", song.0)))
+        .header("cookie", &cookie)
+        .json(&ChangeVideo {
+            video_url: OTHER.to_owned(),
+            picture: Some(VideoPicture {
+                url: FIRST.to_owned(),
+                gap_ms: 1500,
+            }),
+            browser: browser(),
+        })
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let id = response.json::<VideoChangeStarted>().await.unwrap().job_id;
+    assert_eq!(ended(&app, id).await, JobState::Done);
+
+    let txt = std::fs::read_to_string(folder.join("song.txt")).unwrap();
+    assert!(txt.contains("\n#MP3:audio.m4a\n"), "{txt}");
+    assert!(txt.contains("\n#VIDEO:video.mp4\n"), "{txt}");
+    assert!(txt.contains("\n#VIDEOGAP:1.5\n"), "{txt}");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("song.txt.orig")).unwrap(),
+        txt_before,
+        "an Original is kept"
+    );
+    assert!(folder.join("audio.m4a").metadata().unwrap().len() > 0);
+    let found: SongVideoCandidates = app.get_json(&format!("/api/songs/{}/videos", song.0)).await;
+    assert_eq!(found.current.as_deref(), Some(OTHER));
+    assert_eq!(found.current_picture.as_deref(), Some(FIRST));
+
+    // The Stage plays the audio with the picture following it at the gap.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        let detail: SongDetail = app.get_json(&format!("/api/songs/{}", song.0)).await;
+        if let Some(SongVideo::File { gap_seconds, .. }) = detail.media.video {
+            assert!((gap_seconds - 1.5).abs() < 1e-9, "{gap_seconds}");
+            break;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "{:?}", detail.media);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    // Back to one file: `metadata.json` loses its picture.
+    let id = changed(&app, &cookie, song, FIRST).await;
+    assert_eq!(ended(&app, id).await, JobState::Done);
+    let found: SongVideoCandidates = app.get_json(&format!("/api/songs/{}/videos", song.0)).await;
+    assert_eq!(found.current.as_deref(), Some(FIRST));
+    assert_eq!(found.current_picture, None);
 }
 
 #[tokio::test]

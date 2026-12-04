@@ -318,8 +318,12 @@ pub struct UsdbVideoCandidates {
     /// Note), to set beside each candidate's duration; `null` when the text
     /// gives none.
     pub song_length_seconds: Option<f64>,
-    /// `#VIDEO` tags first, then comment links (newest comment first), then
-    /// yt-dlp search hits; a link already offered is not offered again.
+    /// The `#VIDEO` tags first: `a=` (with the `v=` video as its picture
+    /// when the two differ), then `v=`. Then comment links (newest comment
+    /// first) and yt-dlp search hits; without a tag, those whose length fits
+    /// the text come first, shortest first (see [`VideoCandidate`]). A link
+    /// already offered is not offered again. The first is the pick a
+    /// Download without a `video_url` takes.
     pub candidates: Vec<VideoCandidate>,
     /// Why the yt-dlp search found nothing, when it failed (the other
     /// candidates are still offered).
@@ -332,11 +336,31 @@ pub struct UsdbVideoCandidates {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct VideoCandidate {
+    /// Where the Song's audio comes from, and its video too unless
+    /// `picture` is given.
     pub url: String,
     pub source: VideoSource,
-    /// Already known for a search hit; otherwise ask
+    /// Already known for a search hit, and for a comment link when the
+    /// text has no `#VIDEO` tag; otherwise ask
     /// `GET /api/usdb/video-details` for it.
     pub details: Option<VideoDetails>,
+    /// Another video the picture comes from, for the `a=` tag when the
+    /// text also has a different `v=` tag: the Song then plays `url`'s
+    /// audio with this video, muted, shifted by `#VIDEOGAP`.
+    pub picture: Option<VideoPicture>,
+}
+
+/// A video shown without its sound beside a Song's audio from another link
+/// (`#VIDEO` with `#VIDEOGAP`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct VideoPicture {
+    /// An `http://` or `https://` link on any host yt-dlp supports.
+    pub url: String,
+    /// The text's `#VIDEOGAP` in milliseconds: the video's time is the
+    /// audio's time plus this.
+    pub gap_ms: i32,
 }
 
 /// Where a video candidate came from.
@@ -344,8 +368,11 @@ pub struct VideoCandidate {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum VideoSource {
-    /// A `v=` or `a=` tag of the `#VIDEO` header in USDB's text: the video
-    /// the text was timed to.
+    /// The `a=` tag of the `#VIDEO` header in USDB's text: the audio the
+    /// text was timed to.
+    AudioTag,
+    /// The `v=` tag of the `#VIDEO` header: the video that goes with the
+    /// text, which is timed to its audio when there is no `a=` tag.
     VideoTag,
     /// A link in the song's USDB comments.
     Comment,
@@ -381,10 +408,15 @@ pub struct StartDownload {
     pub usdb_id: u32,
     /// The video picked in the video picker: an `http://` or `https://` link
     /// on any host yt-dlp supports. `None`: the first video candidate (the
-    /// one the picker would preselect), chosen when the Download runs; it
-    /// fails with [`UserMessage::NoVideoFound`] when there is none.
+    /// one the picker would preselect, with its picture), chosen when the
+    /// Download runs; it fails with [`UserMessage::NoVideoFound`] when
+    /// there is none.
     #[serde(default)]
     pub video_url: Option<String>,
+    /// The picked candidate's picture, when it has one: its video is
+    /// downloaded beside `video_url`'s audio. Ignored without `video_url`.
+    #[serde(default)]
+    pub picture: Option<VideoPicture>,
     /// The browser that starts the Download: its Phone id (every browser
     /// keeps one, the Stage computer's too), so that browser alone can offer
     /// "Add to Queue" once it is done.

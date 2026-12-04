@@ -12,7 +12,7 @@ import { useRef, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 
 import { ApiFailure, api } from "../api/api";
-import { VideoPicker } from "../admin/VideoPicker";
+import { type VideoPick, VideoPicker } from "../admin/VideoPicker";
 import type { UsdbSong } from "../generated/UsdbSong";
 import { useGuardedAction } from "../guarded/useGuardedAction";
 import { userMessageText } from "../i18n/serverText";
@@ -44,13 +44,14 @@ export function UsdbSongRow({ song }: { song: UsdbSong }) {
   const [refusal, setRefusal] = useState<string | null>(null);
   // The video the guarded action sends, set just before it runs: `null`
   // for the first candidate.
-  const chosen = useRef<string | null>(null);
+  const chosen = useRef<VideoPick | null>(null);
   const start = useGuardedAction(
     () =>
       api("POST /api/downloads", {
         body: {
           usdbId: song.usdbId,
-          videoUrl: chosen.current,
+          videoUrl: chosen.current?.url ?? null,
+          picture: chosen.current?.picture ?? null,
           browser: phoneId(browserStorage()),
         },
       }),
@@ -145,8 +146,8 @@ export function UsdbSongRow({ song }: { song: UsdbSong }) {
         isPickDisabled={start.isDisabled}
         pickLabel={t("admin.downloads.picker.download")}
         pickFailedText={t("admin.downloads.picker.downloadFailed")}
-        onPick={async (url) => {
-          chosen.current = url;
+        onPick={async (pick) => {
+          chosen.current = pick;
           const outcome = await start.run();
           if (outcome.kind === "done") {
             setPicking(false);
