@@ -320,6 +320,14 @@ pub(crate) fn router(state: &AppState) -> (Router, Vec<Endpoint>) {
             Guarded(Writes),
             library::video_change::start,
         )
+        // A picture-only Video change writes a new video file and the
+        // `.txt`'s `#VIDEO` and `#VIDEOGAP`: guarded, as a Video change is.
+        .add(
+            Method::POST,
+            "/api/songs/{id}/picture",
+            Guarded(Writes),
+            library::video_change::start_picture,
+        )
         .add(
             Method::GET,
             "/api/songs/{id}/high-scores",
@@ -482,12 +490,6 @@ pub(crate) fn router(state: &AppState) -> (Router, Vec<Endpoint>) {
         // The video picker is free to open and use: it reads USDB's text and
         // comments and runs yt-dlp lookups, but writes nothing. Only starting
         // the Download needs the Admin PIN.
-        .add(
-            Method::GET,
-            "/api/usdb/songs/{id}/videos",
-            NotGuarded,
-            usdb::videos::candidates_for,
-        )
         .add(
             Method::GET,
             "/api/usdb/video-details",

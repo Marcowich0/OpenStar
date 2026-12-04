@@ -48,7 +48,19 @@ const LAST_CHANGE: i64 = 1_700_000_000;
 /// A fake JPEG for song 1's cover.
 const COVER: &[u8] = b"\xff\xd8\xff\xe0 fake cover \xff\xd9";
 
+/// Song 1's `#VIDEO` tags (`gettxt-1`): the `a=` audio the text was timed
+/// to, and the `v=` video a Download takes as its picture.
+const AUDIO: &str = "https://www.youtube.com/watch?v=BBBBBBBBBBB";
 const VIDEO: &str = "https://www.youtube.com/watch?v=AAAAAAAAAAA";
+
+/// What a Download of song 1 writes.
+const SONG_1_FILES: [&str; 5] = [
+    "audio.m4a",
+    "cover.jpg",
+    "metadata.json",
+    "song.txt",
+    "video.mp4",
+];
 
 /// The folder song 1 (`Placeholder Artist`, `Re: Stacks`) is written to.
 const SONG_1_FOLDER: &str = "Placeholder Artist - Re_ Stacks";
@@ -116,8 +128,6 @@ async fn start_download(app: &TestApp, cookie: Option<&str>, id: u32) -> reqwest
         .post(app.url("/api/downloads"))
         .json(&StartDownload {
             usdb_id: id,
-            video_url: Some(VIDEO.to_owned()),
-            picture: None,
             browser: browser(),
         });
     if let Some(cookie) = cookie {
@@ -254,22 +264,10 @@ async fn put_song_with_usdb_id(app: &TestApp, cookie: &str, folder: &str, usdb_i
 }
 
 #[tokio::test]
-async fn starting_a_download_needs_an_unlock_but_the_picker_does_not() {
+async fn starting_a_download_needs_an_unlock() {
     let usdb = fake_usdb().await;
     let stub = YtDlpStub::new();
     let app = started(&usdb, &stub).await;
-
-    let picker = app
-        .http()
-        .get(app.url("/api/usdb/songs/1/videos"))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(
-        picker.status(),
-        StatusCode::OK,
-        "the picker needs no Unlock"
-    );
 
     let refused = start_download(&app, None, 1).await;
     assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
@@ -287,27 +285,28 @@ async fn starting_a_download_needs_an_unlock_but_the_picker_does_not() {
 }
 
 #[tokio::test]
-async fn without_a_chosen_video_a_download_takes_the_text_s_audio_with_its_picture() {
+async fn a_download_takes_the_text_s_audio_with_its_video_as_the_picture() {
     let usdb = fake_usdb().await;
     let stub = YtDlpStub::new();
     let app = started(&usdb, &stub).await;
     let cookie = app.unlock().await;
-    let picker: openstar_protocol::usdb::UsdbVideoCandidates =
-        app.get_json("/api/usdb/songs/1/videos").await;
-    let first = picker.candidates[0].url.clone();
-    let picture = picker.candidates[0].picture.clone().expect("a picture").url;
+    let (first, picture) = (AUDIO.to_owned(), VIDEO.to_owned());
 
+    // A Download takes no choice of video: one picked anyway is ignored.
     let response = app
         .http()
         .post(app.url("/api/downloads"))
         .header("cookie", &cookie)
-        .json(&serde_json::json!({ "usdbId": 1, "browser": browser() }))
+        .json(&serde_json::json!({
+            "usdbId": 1,
+            "videoUrl": "https://www.youtube.com/watch?v=CCCCCCCCCCC",
+            "browser": browser(),
+        }))
         .send()
         .await
         .unwrap();
-    assert_eq!(response.status(), StatusCode::OK, "no videoUrl is needed");
+    assert_eq!(response.status(), StatusCode::OK);
     let id = response.json::<DownloadStarted>().await.unwrap().job_id;
-    assert_eq!(job(&app, id).await.download.unwrap().video_url, None);
     assert_eq!(ended(&app, id).await, JobState::Done);
 
     let fetched: Vec<(bool, String)> = downloads_run(&stub)
@@ -320,16 +319,7 @@ async fn without_a_chosen_video_a_download_takes_the_text_s_audio_with_its_pictu
         .collect();
     assert_eq!(fetched, [(true, first.clone()), (false, picture.clone())]);
     let folder = app.songs_dir().join(SONG_1_FOLDER);
-    assert_eq!(
-        files_in(&folder),
-        vec![
-            "audio.m4a",
-            "cover.jpg",
-            "metadata.json",
-            "song.txt",
-            "video.mp4"
-        ]
-    );
+    assert_eq!(files_in(&folder), SONG_1_FILES);
     let song_txt = std::fs::read_to_string(folder.join("song.txt")).unwrap();
     assert!(song_txt.contains("\n#MP3:audio.m4a\n"), "{song_txt}");
     assert!(song_txt.contains("\n#VIDEO:video.mp4\n"), "{song_txt}");
@@ -352,17 +342,23 @@ async fn a_download_writes_the_song_into_the_library_and_records_its_version() {
 
     assert_eq!(library_folders(&app), vec![SONG_1_FOLDER.to_owned()]);
     let folder = app.songs_dir().join(SONG_1_FOLDER);
-    assert_eq!(
-        files_in(&folder),
-        vec!["cover.jpg", "metadata.json", "song.txt", "video.mp4"]
-    );
+    assert_eq!(files_in(&folder), SONG_1_FILES);
     let song_txt = std::fs::read(folder.join("song.txt")).unwrap();
-    assert_eq!(song_txt, expected_song_txt("1-with-cover.txt"));
+    // The text's one-file rewrite, with `#MP3` on the audio beside the
+    // picture.
+    let one_file = String::from_utf8(expected_song_txt("1-with-cover.txt")).unwrap();
+    assert_eq!(
+        String::from_utf8(song_txt.clone()).unwrap(),
+        one_file.replace("#MP3:video.mp4", "#MP3:audio.m4a")
+    );
     assert_eq!(std::fs::read(folder.join("cover.jpg")).unwrap(), COVER);
     assert!(std::fs::metadata(folder.join("video.mp4")).unwrap().len() > 0);
     let metadata: serde_json::Value =
         serde_json::from_slice(&std::fs::read(folder.join("metadata.json")).unwrap()).unwrap();
-    assert_eq!(metadata, serde_json::json!({ "apiId": 1, "video": VIDEO }));
+    assert_eq!(
+        metadata,
+        serde_json::json!({ "apiId": 1, "video": AUDIO, "picture": VIDEO })
+    );
     assert!(staged(&app).is_empty(), "the temporary folder is gone");
 
     // The Song is in the Library at once, by its USDB id, with no scan.
@@ -428,7 +424,7 @@ async fn without_a_usdb_cover_there_is_no_cover_file_and_no_cover_header() {
 }
 
 #[tokio::test]
-async fn yt_dlp_prefers_h264_mp4_up_to_1080p_and_always_writes_video_mp4() {
+async fn yt_dlp_fetches_the_audio_alone_then_the_picture_as_h264_mp4_up_to_1080p() {
     let usdb = fake_usdb().await;
     let stub = YtDlpStub::new();
     let app = started(&usdb, &stub).await;
@@ -438,21 +434,27 @@ async fn yt_dlp_prefers_h264_mp4_up_to_1080p_and_always_writes_video_mp4() {
     assert_eq!(ended(&app, id).await, JobState::Done);
 
     let calls = downloads_run(&stub);
-    assert_eq!(calls.len(), 1, "{calls:?}");
-    let call = &calls[0];
-    let value_of = |flag: &str| {
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    let value_in = |call: &Vec<String>, flag: &str| {
         let at = call
             .iter()
             .position(|arg| arg == flag)
             .unwrap_or_else(|| panic!("{flag} in {call:?}"));
         call[at + 1].clone()
     };
+    // The audio alone, as M4A.
+    let audio = &calls[0];
+    assert_eq!(value_in(audio, "-f"), "ba[ext=m4a]/ba/b");
+    assert!(audio.iter().any(|arg| arg == "-x"), "{audio:?}");
+    assert_eq!(value_in(audio, "--audio-format"), "m4a");
+    assert_eq!(value_in(audio, "-o"), "audio.%(ext)s");
+    assert_eq!(audio.last().unwrap(), AUDIO);
+    // Then the picture: the video alone when the host offers it apart.
+    let call = &calls[1];
+    let value_of = |flag: &str| value_in(call, flag);
+    assert_eq!(value_of("-f"), "bv*/b");
     // A sort, not a filter: an AV1-only video is still taken.
     assert_eq!(value_of("-S"), "vcodec:h264,res:1080,ext:mp4:m4a");
-    assert!(
-        !call.iter().any(|arg| arg == "-f" || arg == "--format"),
-        "{call:?}"
-    );
     assert_eq!(value_of("-o"), "video.%(ext)s");
     assert!(call.iter().any(|arg| arg == "--newline"));
     assert_eq!(
@@ -617,33 +619,6 @@ async fn a_read_only_library_refuses_a_download_even_with_an_unlock() {
 }
 
 #[tokio::test]
-async fn a_link_that_is_not_http_is_refused() {
-    let usdb = fake_usdb().await;
-    let stub = YtDlpStub::new();
-    let app = started(&usdb, &stub).await;
-    let cookie = app.unlock().await;
-    let response = app
-        .http()
-        .post(app.url("/api/downloads"))
-        .header("cookie", &cookie)
-        .json(&StartDownload {
-            usdb_id: 1,
-            video_url: Some("--exec=rm -rf /".to_owned()),
-            picture: None,
-            browser: browser(),
-        })
-        .send()
-        .await
-        .unwrap();
-    let (status, body) = refusal(response).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(
-        serde_json::from_value::<UserMessage>(body).unwrap(),
-        UserMessage::InvalidMessage
-    );
-}
-
-#[tokio::test]
 async fn the_download_job_is_stored_and_at_most_two_run_at_once() {
     let usdb = fake_usdb().await;
     let stub = YtDlpStub::new();
@@ -662,8 +637,17 @@ async fn the_download_job_is_stored_and_at_most_two_run_at_once() {
     for id in ids {
         assert_eq!(ended(&app, id).await, JobState::Done);
     }
-    let spans: Vec<(f64, f64)> = stub.call_spans().into_iter().flatten().collect();
-    assert_eq!(spans.len(), 3, "{spans:?}");
+    // The media fetches alone: search lookups run outside the Download lane.
+    let calls = stub.calls();
+    let spans: Vec<(f64, f64)> = stub
+        .call_spans()
+        .into_iter()
+        .zip(&calls)
+        .filter(|(_, call)| call.iter().any(|arg| arg == "-o"))
+        .filter_map(|(span, _)| span)
+        .collect();
+    // Songs 1 and 4: audio and picture; song 2 (no tag): one search hit.
+    assert_eq!(spans.len(), 5, "{spans:?}");
     for (start, _) in &spans {
         let at_once = spans
             .iter()
@@ -683,7 +667,11 @@ async fn the_download_job_is_stored_and_at_most_two_run_at_once() {
     let params: serde_json::Value = serde_json::from_str(&params).unwrap();
     assert_eq!(params["kind"], "download");
     assert_eq!(params["usdbId"], 1);
-    assert_eq!(params["videoUrl"], VIDEO);
+    assert_eq!(
+        params.get("videoUrl"),
+        None,
+        "a Download has no choice of video"
+    );
     assert_eq!(params["browser"], "browser-that-started-it");
     assert_eq!(state, "done");
     assert_eq!(percent, Some(100));
@@ -728,17 +716,17 @@ async fn every_browser_sees_each_download_with_its_song_and_live_progress() {
             .filter(|job| matches!(job.state, JobState::Running { .. }))
             .collect();
         assert!(!running.is_empty(), "{seen:?}");
-        // yt-dlp's 50% line: halfway between the text (10) and the end of
-        // the video (90), at 1 MiB/s with a second to go.
+        // yt-dlp's 50% line for the audio: halfway between the text (10)
+        // and the audio's end (36, a third of the way to the video's 90), at
+        // 1 MiB/s with a second to go.
         let halfway = running
             .iter()
-            .find(|job| job.state == JobState::Running { percent: Some(50) })
-            .unwrap_or_else(|| panic!("50% in {seen:?}"));
+            .find(|job| job.state == JobState::Running { percent: Some(23) })
+            .unwrap_or_else(|| panic!("23% in {seen:?}"));
         let details = halfway.download.as_ref().expect("a Download's details");
         assert_eq!(details.usdb_id, 1);
         assert_eq!(details.artist.as_deref(), Some("Placeholder Artist"));
         assert_eq!(details.title.as_deref(), Some("Re: Stacks"));
-        assert_eq!(details.video_url.as_deref(), Some(VIDEO));
         assert_eq!(details.browser, browser());
         assert_eq!(
             details.rate,
@@ -943,7 +931,8 @@ async fn after_a_403_later_attempts_ask_as_other_youtube_clients() {
     let id = download(&app, &cookie, 1).await;
     assert_eq!(ended(&app, id).await, JobState::Done);
     let calls = downloads_run(&stub);
-    assert_eq!(calls.len(), 3, "{calls:?}");
+    // The audio: refused, timed out, fetched; then the picture.
+    assert_eq!(calls.len(), 4, "{calls:?}");
     let fallback = |call: &Vec<String>| {
         call.windows(2)
             .position(|pair| {
@@ -954,6 +943,11 @@ async fn after_a_403_later_attempts_ask_as_other_youtube_clients() {
     assert!(!fallback(&calls[0]), "{:?}", calls[0]);
     assert!(fallback(&calls[1]), "{:?}", calls[1]);
     assert!(fallback(&calls[2]), "it stays: {:?}", calls[2]);
+    assert!(
+        !fallback(&calls[3]),
+        "the picture's own fetch starts afresh: {:?}",
+        calls[3]
+    );
     assert_eq!(
         library_folders(&app),
         vec![SONG_1_FOLDER.to_owned()],
@@ -988,12 +982,10 @@ async fn a_restart_in_the_middle_removes_the_temporary_folder_and_starts_again_f
     assert!(!leftover.exists(), "the leftover folder is removed");
     assert!(staged(&app).is_empty());
     let runs = downloads_run(&stub);
-    assert_eq!(runs.len(), 2, "yt-dlp ran again: {runs:?}");
+    // The hung audio fetch, then the audio and the picture again.
+    assert_eq!(runs.len(), 3, "yt-dlp ran again: {runs:?}");
     assert_eq!(library_folders(&app), vec![SONG_1_FOLDER.to_owned()]);
-    assert_eq!(
-        files_in(&app.songs_dir().join(SONG_1_FOLDER)),
-        vec!["cover.jpg", "metadata.json", "song.txt", "video.mp4"]
-    );
+    assert_eq!(files_in(&app.songs_dir().join(SONG_1_FOLDER)), SONG_1_FILES);
 }
 
 /// The next message on `socket` past change notices for HTTP data and job

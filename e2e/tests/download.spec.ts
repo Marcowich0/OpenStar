@@ -210,26 +210,14 @@ test("a Download runs against the fake USDB and the yt-dlp stub", async ({
     await expect(results).toContainText(TITLE);
     await expect(results).not.toContainText("In Library");
 
-    // 3. Pick a video candidate: the first search hit from the stub.
-    await results
-      .getByRole("button", {
-        name: "Choose the video for Re: Stacks, then download",
-      })
-      .click();
-    const picker = admin.getByRole("dialog", {
-      name: `Choose the video for ${TITLE}`,
-    });
-    await expect(picker).toBeVisible();
-    const hit = picker
-      .locator("label")
-      .filter({ hasText: `${ARTIST} - ${TITLE} (stub hit 1)` });
-    await expect(hit).toBeVisible(SLOW);
-    await hit.click();
-    await expect(hit.getByRole("radio")).toBeChecked();
+    // 3. No choice of video: the row downloads the text's own media.
+    await expect(results.getByRole("button", { name: /Choose/ })).toHaveCount(
+      0,
+    );
 
     // 4. Download: the guarded action asks for the PIN, which Unlocks,
     // and only then starts the Download.
-    await picker.getByRole("button", { name: "Download" }).click();
+    await results.getByRole("button", { name: `Download ${TITLE}` }).click();
     const pad = admin.getByRole("dialog", { name: "Admin PIN" });
     await expect(pad).toBeVisible();
     expect(await newDownloads()).toEqual([]);
@@ -237,7 +225,6 @@ test("a Download runs against the fake USDB and the yt-dlp stub", async ({
       await pad.getByRole("button", { name: digit, exact: true }).click();
     await pad.getByRole("button", { name: "OK" }).click();
     await expect(pad).toHaveCount(0);
-    await expect(picker).toHaveCount(0, SLOW);
     await expect(admin.getByRole("button", { name: "Lock" })).toBeVisible();
 
     // 5. It finishes.
@@ -268,14 +255,21 @@ test("a Download runs against the fake USDB and the yt-dlp stub", async ({
     expect(song?.id).toBe(job?.download?.song);
 
     // 7. Its folder holds the text, the cover and the media the Download
-    // wrote.
+    // wrote: the text's `a=` audio, with its `v=` video as the picture.
     const folder = dirname(fixtureLibraryFile(song?.path ?? ""));
     expect((await readdir(folder)).sort()).toEqual(
-      ["cover.jpg", "metadata.json", "song.txt", "video.mp4"].sort(),
+      [
+        "audio.m4a",
+        "cover.jpg",
+        "metadata.json",
+        "song.txt",
+        "video.mp4",
+      ].sort(),
     );
     const text = await readFile(join(folder, "song.txt"), "latin1");
     expect(text).toContain(`#ARTIST:${ARTIST}`);
     expect(text).toContain(`#TITLE:${TITLE}`);
+    expect(text).toContain("#MP3:audio.m4a");
     expect(text).toContain("#VIDEO:video.mp4");
     expect(text).toContain("#COVER:cover.jpg");
     expect(await readFile(join(folder, "cover.jpg"))).toEqual(cover);
@@ -286,7 +280,8 @@ test("a Download runs against the fake USDB and the yt-dlp stub", async ({
       JSON.parse(await readFile(join(folder, "metadata.json"), "utf8")),
     ).toMatchObject({
       apiId: USDB_ID,
-      video: "https://www.youtube.com/watch?v=stubsearch1",
+      video: "https://www.youtube.com/watch?v=BBBBBBBBBBB",
+      picture: "https://www.youtube.com/watch?v=AAAAAAAAAAA",
     });
 
     // 8. USDB was paced: no two requests closer than 1 s. The fake serves

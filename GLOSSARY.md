@@ -115,11 +115,11 @@ The online database of UltraStar text files that Downloads come from. It offers 
 _Avoid_: Song source, catalogue, store
 
 **Download**:
-Bringing one song from USDB into the Library as a new Song: its text, cover and one video, the first video candidate unless the admin picks another. The first candidate is the media the text was timed to: its `#VIDEO` tag's `a=` audio, played with its `v=` video as a muted picture at `#VIDEOGAP` when it has both.
+Bringing one song from USDB into the Library as a new Song: its text, cover and the media the text was timed to, with no choice of video: its `#VIDEO` tag's `a=` audio, played with its `v=` video as a muted picture at `#VIDEOGAP` when it has both; else its `v=` video; else the comment link or search hit whose length fits the text best.
 _Avoid_: Import, fetch, sync
 
 **Video change**:
-Fetching another video for a Song already in the Library, which then takes its audio and video from it (or its audio from one link and its picture from another). The Song's timing is left as it was.
+Fetching another video for a Song already in the Library, which then takes its audio and video from it (or its audio from one link and its picture from another). A picture-only Video change keeps the Song's audio and only shows another video, lined up with the audio by its sound. The Song's timing is left as it was.
 _Avoid_: Re-download, replace media
 
 **Voice**:

@@ -24,8 +24,8 @@ currentPicture: string | null,
  */
 songLengthSeconds: number | null, 
 /**
- * For a Song with a USDB id, in a Download's order
- * ([`crate::usdb::UsdbVideoCandidates::candidates`]). For any other Song, the
+ * For a Song with a USDB id, in a Download's order (see
+ * [`crate::usdb::VideoCandidate`]). For any other Song, the
  * search hits for its artist and title. A link is offered once.
  */
 candidates: Array<VideoCandidate>, 

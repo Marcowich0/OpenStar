@@ -4,8 +4,7 @@ import { FAKE_USDB_URL, expect, newParty, test } from "../fixtures";
 // against the fake USDB: the song browser's Download songs pill (and the
 // Menu's Download songs) opens the Admin area's Downloads page full screen, as an overlay, so `/stage` stays open under it. It fits the
 // screen, its search box takes typing (S is a letter there, not the Songs
-// overlay) and ↓ leaves the box, and Esc closes the video picker before the
-// overlay.
+// overlay) and ↓ leaves the box, and Esc closes the overlay.
 
 test("the Stage opens Download songs from the song browser, in place", async ({
   stage,
@@ -74,19 +73,11 @@ test("the Stage opens Download songs from the song browser, in place", async ({
   await stage.keyboard.press("ArrowDown");
   await expect(search).not.toBeFocused();
 
-  // The video picker lies above the overlay; Esc closes it first.
-  await results
-    .getByRole("button", {
-      name: "Choose the video for Stage Tune, then download",
-    })
-    .click();
-  const picker = stage.getByRole("dialog", {
-    name: "Choose the video for Stage Tune",
-  });
-  await expect(picker).toBeVisible();
-  await stage.keyboard.press("Escape");
-  await expect(picker).toHaveCount(0);
-  await expect(overlay).toBeVisible();
+  // A result downloads at a tap: there is no video to choose.
+  await expect(
+    results.getByRole("button", { name: "Download Stage Tune" }),
+  ).toBeVisible();
+  await expect(results.getByRole("button", { name: /Choose/ })).toHaveCount(0);
 
   await stage.keyboard.press("Escape");
   await expect(overlay).toHaveCount(0);

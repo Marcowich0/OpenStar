@@ -5,7 +5,7 @@
 
 mod client;
 pub(crate) mod covers;
-mod detail;
+pub(crate) mod detail;
 pub(crate) mod download;
 mod html;
 pub(crate) mod http;

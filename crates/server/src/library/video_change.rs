@@ -43,6 +43,17 @@
 //!
 //! The Song's `#GAP` is left alone: the new video's audio may start at
 //! another moment, which Fit to the singing or the Timing editor puts right.
+//!
+//! A **picture-only** change (`POST /api/songs/{id}/picture`) keeps the
+//! Song's audio. yt-dlp fetches the video with its sound as `video.mp4`;
+//! [`super::picture_align`] lines that sound up with the start of the
+//! Song's audio for the `#VIDEOGAP`. When it is not sure, the gap is the
+//! USDB text's `#VIDEOGAP` if the video is the text's own `v=` video, else 0,
+//! and the job says so ([`VideoChangeDetails::aligned`]). The swap writes
+//! the video beside the `.txt` as `video.mp4` (`video-2.mp4`, ... when that
+//! name is taken; older files are kept), sets `#VIDEO` to it and
+//! `#VIDEOGAP` to the gap (keeping an Original), and records the link as
+//! `metadata.json`'s `picture`.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -53,7 +64,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use openstar_protocol::UserMessage;
 use openstar_protocol::jobs::{JobKind, JobState, VideoChangeDetails};
-use openstar_protocol::library::{ChangeVideo, SongId, SongVideoCandidates, VideoChangeStarted};
+use openstar_protocol::library::{
+    ChangePicture, ChangeVideo, SongId, SongVideoCandidates, VideoChangeStarted,
+};
 use openstar_protocol::party::PhoneId;
 use openstar_protocol::usdb::VideoPicture;
 use serde::{Deserialize, Serialize};
@@ -64,8 +77,13 @@ use crate::AppState;
 use crate::jobs::{JobContext, JobParams};
 use crate::txt::{FileHeader, Operation};
 
-/// The percentage once the video is fetched; the swap fills the rest.
+/// The percentage once the video is fetched (and, for a picture, lined
+/// up); the swap fills the rest.
 const FETCHED: u8 = 90;
+
+/// The percentage a picture's fetch ends at; lining it up fills the span
+/// to [`FETCHED`].
+const PICTURE_FETCHED: u8 = 80;
 
 /// How often the job looks again whether the Song still plays.
 const PLAYING_POLL: Duration = Duration::from_secs(2);
@@ -85,8 +103,23 @@ pub struct VideoChangeJob {
     /// The picked video's picture, when its video comes from another link.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<VideoPicture>,
+    /// Only the picture changes: `video_url` is shown, the audio stays.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub picture_only: bool,
     /// The browser that started it (its Phone id).
     pub browser: PhoneId,
+}
+
+/// What the swap puts in place.
+#[derive(Debug, Clone)]
+enum Change {
+    /// The Song's audio and video, from `url` (and its picture's video).
+    Media {
+        url: String,
+        picture: Option<VideoPicture>,
+    },
+    /// The Song's picture alone, from `url`, at `gap_ms`.
+    Picture { url: String, gap_ms: i32 },
 }
 
 fn server_error(error: impl std::fmt::Debug, what: &str) -> UserMessage {
@@ -101,6 +134,8 @@ impl VideoChangeJob {
             song: self.song,
             video_url: self.video_url.clone(),
             browser: self.browser.clone(),
+            picture_only: self.picture_only,
+            aligned: None,
         }
     }
 
@@ -118,15 +153,37 @@ impl VideoChangeJob {
         .await
         .map_err(|e| server_error(e, "creating a Video change's temporary folder"))?
         .map_err(|e| server_error(e, "creating a Video change's temporary folder"))?;
-        crate::usdb::download::fetch_pick(
-            ctx,
-            &usdb,
-            folder.path(),
-            &self.video_url,
-            self.picture.as_ref(),
-            (0, FETCHED),
-        )
-        .await?;
+        let change = if self.picture_only {
+            crate::usdb::download::fetch_media(
+                ctx,
+                &usdb,
+                folder.path(),
+                &self.video_url,
+                Fetch::AudioAndVideo,
+                (0, PICTURE_FETCHED),
+            )
+            .await?;
+            ctx.progress.report(PICTURE_FETCHED);
+            let gap_ms = self.line_up(ctx, &usdb, &scanner, &folder).await?;
+            Change::Picture {
+                url: self.video_url.clone(),
+                gap_ms,
+            }
+        } else {
+            crate::usdb::download::fetch_pick(
+                ctx,
+                &usdb,
+                folder.path(),
+                &self.video_url,
+                self.picture.as_ref(),
+                (0, FETCHED),
+            )
+            .await?;
+            Change::Media {
+                url: self.video_url.clone(),
+                picture: self.picture.clone(),
+            }
+        };
         ctx.progress.report(FETCHED);
 
         // 2. Not while the Song plays: its media is read as it plays.
@@ -137,13 +194,7 @@ impl VideoChangeJob {
             if !ctx.env.live.song_playing(self.song).await {
                 // 3. The swap; past this point a cancel waits for the end.
                 match scanner
-                    .change_video(
-                        self.song,
-                        &folder,
-                        &self.video_url,
-                        self.picture.as_ref(),
-                        &ctx.env.live,
-                    )
+                    .change_video(self.song, &folder, &change, &ctx.env.live)
                     .await
                 {
                     Err(Swap::Playing) => {}
@@ -160,6 +211,91 @@ impl VideoChangeJob {
                 () = tokio::time::sleep(PLAYING_POLL) => {}
             }
         }
+    }
+}
+
+impl VideoChangeJob {
+    /// Step 1 of a picture-only change, after the fetch: the gap that lines
+    /// the fetched video up with the Song's audio, or the fallback (see the
+    /// module docs). Reports whether it lined up.
+    async fn line_up(
+        &self,
+        ctx: &JobContext,
+        usdb: &crate::jobs::UsdbEnv,
+        scanner: &Scanner,
+        folder: &NewSongFolder,
+    ) -> Result<i32, UserMessage> {
+        use super::picture_align::{MAX_GAP_SECONDS, WINDOW_SECONDS, align, decode};
+
+        let audio = scanner
+            .audio_file(self.song)
+            .await
+            .map_err(|e| server_error(e, "finding a Song's audio to line a picture up"))?
+            .ok_or(UserMessage::SongNotInLibrary)?;
+        let audio = decode(&ctx.slot, &audio, WINDOW_SECONDS).await?;
+        let video = decode(
+            &ctx.slot,
+            &folder.path().join(Fetch::AudioAndVideo.file()),
+            WINDOW_SECONDS + MAX_GAP_SECONDS,
+        )
+        .await?;
+        let found = tokio::task::spawn_blocking(move || align(&audio, &video))
+            .await
+            .map_err(|e| server_error(e, "lining a picture up"))?;
+        let gap_ms = match found {
+            Some(found) if found.sure => {
+                tracing::info!(
+                    song = self.song.0,
+                    gap = found.gap_seconds,
+                    "a picture lined up"
+                );
+                ctx.progress.report_aligned(true).await;
+                #[expect(clippy::cast_possible_truncation, reason = "within ±120 s")]
+                let ms = (found.gap_seconds * 1000.0).round() as i32;
+                return Ok(ms);
+            }
+            _ => {
+                tracing::info!(song = self.song.0, ?found, "a picture did not line up");
+                self.text_gap_ms(usdb, scanner).await
+            }
+        };
+        ctx.progress.report_aligned(false).await;
+        Ok(gap_ms)
+    }
+
+    /// The USDB text's `#VIDEOGAP` in milliseconds when the picture is the
+    /// text's own `v=` video, else 0.
+    async fn text_gap_ms(&self, usdb: &crate::jobs::UsdbEnv, scanner: &Scanner) -> i32 {
+        use crate::usdb::detail::normalise_video_link;
+
+        let Ok(Some(txt)) = scanner.txt_file(self.song).await else {
+            return 0;
+        };
+        let Some(usdb_id) = tokio::task::spawn_blocking(move || metadata(&txt).usdb_id)
+            .await
+            .ok()
+            .flatten()
+        else {
+            return 0;
+        };
+        let Ok(page) = usdb.usdb.song_text_page(usdb_id).await else {
+            return 0;
+        };
+        let Ok(text) = crate::usdb::parse_gettxt(&page) else {
+            return 0;
+        };
+        let wanted = normalise_video_link(&self.video_url);
+        if crate::usdb::video_tags(&text)
+            .video
+            .as_deref()
+            .map(normalise_video_link)
+            != Some(wanted)
+        {
+            return 0;
+        }
+        crate::txt::parse(text.as_bytes(), "")
+            .ok()
+            .map_or(0, |file| crate::usdb::videos::gap_ms_of(&file))
     }
 }
 
@@ -274,6 +410,30 @@ fn plan(
     }
 }
 
+/// Decides where a new picture goes: a new file beside the `.txt` (never
+/// one the folder holds already), which `#VIDEO` names, at `gap_ms`.
+fn plan_picture(
+    headers: &openstar_protocol::song::SongHeaders,
+    gap_ms: i32,
+    taken: impl Fn(&str) -> bool,
+) -> Plan {
+    let mut operations = Vec::new();
+    let gap = f64::from(gap_ms) / 1000.0;
+    if headers.video_gap_seconds.unwrap_or(0.0) != gap {
+        operations.push(Operation::SetVideoGap { seconds: gap });
+    }
+    let file = free_name("video", "mp4", taken);
+    operations.push(Operation::SetFileHeader {
+        header: FileHeader::Video,
+        name: file.clone(),
+    });
+    Plan {
+        file,
+        audio: None,
+        operations,
+    }
+}
+
 /// The name of `path` (relative to the Library) when it lies directly in
 /// the folder `folder` (relative too), else `None`.
 fn in_folder(path: Option<String>, folder: &Path) -> Option<String> {
@@ -282,13 +442,32 @@ fn in_folder(path: Option<String>, folder: &Path) -> Option<String> {
 }
 
 impl Scanner {
+    /// The Song's `.txt`, absolute; `None` when no parsed `.txt` has the id.
+    async fn txt_file(&self, id: SongId) -> anyhow::Result<Option<PathBuf>> {
+        let loaded = self
+            .inner
+            .db
+            .call(move |conn| index::loaded(conn, id))
+            .await?;
+        Ok(loaded.map(|loaded| self.inner.songs_dir.join(loaded.path)))
+    }
+
+    /// The Song's audio file, absolute; `None` when it has none.
+    async fn audio_file(&self, id: SongId) -> anyhow::Result<Option<PathBuf>> {
+        let audio = self
+            .inner
+            .db
+            .call(move |conn| index::media_path(conn, id, index::MediaRole::Audio))
+            .await?;
+        Ok(audio.map(|audio| self.inner.songs_dir.join(audio)))
+    }
+
     /// Step 3 of the job (see the module docs).
     async fn change_video(
         &self,
         id: SongId,
         folder: &NewSongFolder,
-        video_url: &str,
-        picture: Option<&VideoPicture>,
+        change: &Change,
         live: &crate::live::LiveHandle,
     ) -> Result<(), Swap> {
         let _writes = self.inner.index_writes.lock().await;
@@ -311,13 +490,18 @@ impl Scanner {
             .unwrap_or(Path::new(""))
             .to_owned();
         let absolute_folder = self.inner.songs_dir.join(&song_folder);
-        let plan = plan(
-            &on_disk.parsed.song.headers,
-            in_folder(audio, &song_folder).as_deref(),
-            in_folder(video, &song_folder).as_deref(),
-            picture.map(|picture| picture.gap_ms),
-            |name| std::fs::symlink_metadata(absolute_folder.join(name)).is_ok(),
-        );
+        let taken = |name: &str| std::fs::symlink_metadata(absolute_folder.join(name)).is_ok();
+        let headers = &on_disk.parsed.song.headers;
+        let plan = match change {
+            Change::Media { picture, .. } => plan(
+                headers,
+                in_folder(audio, &song_folder).as_deref(),
+                in_folder(video, &song_folder).as_deref(),
+                picture.as_ref().map(|picture| picture.gap_ms),
+                taken,
+            ),
+            Change::Picture { gap_ms, .. } => plan_picture(headers, *gap_ms, taken),
+        };
         let written = if plan.operations.is_empty() {
             None
         } else {
@@ -340,8 +524,13 @@ impl Scanner {
                 ),
             );
         }
-        let video_url = video_url.to_owned();
-        let picture_url = picture.map(|picture| picture.url.clone());
+        let record = match change {
+            Change::Media { url, picture } => Record::Media {
+                url: url.clone(),
+                picture: picture.as_ref().map(|picture| picture.url.clone()),
+            },
+            Change::Picture { url, .. } => Record::Picture { url: url.clone() },
+        };
         let txt_path = on_disk.path.clone();
         tokio::task::spawn_blocking(move || -> Result<(), Swap> {
             for (source, target) in &moves {
@@ -350,7 +539,7 @@ impl Scanner {
             if let Some(written) = &written {
                 timing::write_edit(&on_disk, &written.bytes)?;
             }
-            record_video(&on_disk.file, &video_url, picture_url.as_deref())?;
+            record_video(&on_disk.file, &record)?;
             Ok(())
         })
         .await??;
@@ -381,10 +570,21 @@ fn move_media(source: &Path, target: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Sets `video` (and `picture`, or removes it) in the `metadata.json` beside
-/// `txt`, when there is one that is a JSON object; any other file is left
-/// alone.
-fn record_video(txt: &Path, video_url: &str, picture_url: Option<&str>) -> std::io::Result<()> {
+/// What a change records in `metadata.json`.
+#[derive(Debug)]
+enum Record {
+    /// `video`, and `picture` (or none).
+    Media {
+        url: String,
+        picture: Option<String>,
+    },
+    /// `picture` alone; `video` stays.
+    Picture { url: String },
+}
+
+/// Records a change in the `metadata.json` beside `txt`, when there is one
+/// that is a JSON object; any other file is left alone.
+fn record_video(txt: &Path, record: &Record) -> std::io::Result<()> {
     let path = txt.with_file_name(identity::METADATA_FILE);
     let Ok(bytes) = std::fs::read(&path) else {
         return Ok(());
@@ -393,16 +593,16 @@ fn record_video(txt: &Path, video_url: &str, picture_url: Option<&str>) -> std::
         tracing::warn!(path = %path.display(), "a metadata.json that is not an object: not changed");
         return Ok(());
     };
-    fields.insert(
-        "video".to_owned(),
-        serde_json::Value::String(video_url.to_owned()),
-    );
-    match picture_url {
+    let (video, picture) = match record {
+        Record::Media { url, picture } => (Some(url), picture.as_ref()),
+        Record::Picture { url } => (None, Some(url)),
+    };
+    if let Some(video) = video {
+        fields.insert("video".to_owned(), serde_json::Value::String(video.clone()));
+    }
+    match picture {
         Some(url) => {
-            fields.insert(
-                "picture".to_owned(),
-                serde_json::Value::String(url.to_owned()),
-            );
+            fields.insert("picture".to_owned(), serde_json::Value::String(url.clone()));
         }
         None => {
             fields.remove("picture");
@@ -528,9 +728,39 @@ pub(crate) async fn start(
     UrlPath(id): UrlPath<u32>,
     Json(body): Json<ChangeVideo>,
 ) -> Response {
-    let id = SongId(id);
-    let picture_url = body.picture.as_ref().map(|picture| picture.url.as_str());
-    if !is_web_link(&body.video_url) || picture_url.is_some_and(|url| !is_web_link(url)) {
+    let job = VideoChangeJob {
+        song: SongId(id),
+        video_url: body.video_url,
+        picture: body.picture,
+        picture_only: false,
+        browser: body.browser,
+    };
+    queue(&state, job).await
+}
+
+/// `POST /api/songs/{id}/picture` (guarded, writes the Library): queues a
+/// picture-only Video change, answers [`VideoChangeStarted`].
+pub(crate) async fn start_picture(
+    State(state): State<AppState>,
+    UrlPath(id): UrlPath<u32>,
+    Json(body): Json<ChangePicture>,
+) -> Response {
+    let job = VideoChangeJob {
+        song: SongId(id),
+        video_url: body.video_url,
+        picture: None,
+        picture_only: true,
+        browser: body.browser,
+    };
+    queue(&state, job).await
+}
+
+/// Queues `job` unless its links are not web links, its Song is not in the
+/// Library, or a change of that Song already waits or runs.
+async fn queue(state: &AppState, job: VideoChangeJob) -> Response {
+    let id = job.song;
+    let picture_url = job.picture.as_ref().map(|picture| picture.url.as_str());
+    if !is_web_link(&job.video_url) || picture_url.is_some_and(|url| !is_web_link(url)) {
         return refused(StatusCode::BAD_REQUEST, UserMessage::InvalidMessage);
     }
     match state.db.call(move |conn| index::loaded(conn, id)).await {
@@ -556,15 +786,15 @@ pub(crate) async fn start(
     if changing {
         return refused(StatusCode::CONFLICT, UserMessage::SongVideoChanging);
     }
-    let job = VideoChangeJob {
-        song: id,
-        video_url: body.video_url,
-        picture: body.picture,
-        browser: body.browser,
-    };
+    let picture_only = job.picture_only;
     match state.jobs.enqueue(JobParams::VideoChange(job)).await {
         Ok(job_id) => {
-            tracing::info!(song = id.0, job = job_id.0, "a Video change is queued");
+            tracing::info!(
+                song = id.0,
+                job = job_id.0,
+                picture_only,
+                "a Video change is queued"
+            );
             Json(VideoChangeStarted { job_id }).into_response()
         }
         Err(error) => {

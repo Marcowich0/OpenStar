@@ -1,17 +1,20 @@
-// The video picker (v1 spec #47, #194): a sheet listing the videos a Song
-// can take its audio and video from, in the server's order, the media the
-// text was timed to first. For a USDB song before its Download
-// (`GET /api/usdb/songs/{id}/videos`): the text's `#VIDEO` tags (its `a=`
-// audio with its `v=` video as the picture, then the `v=` video alone),
-// then comment links and yt-dlp search hits. For a Song
-// already in the Library (`GET /api/songs/{id}/videos`): the same for a
-// USDB Song, else search hits; the video it has now is marked. Each shows
-// its thumbnail, title and duration next to the Song's length; a search
-// hit's details come with the list, the others are read one by one (the
-// server runs those lookups one at a time). A link can also be pasted.
+// The video picker (v1 spec #47, #194): a sheet listing the videos a Song in
+// the Library can take instead (`GET /api/songs/{id}/videos`), in the
+// server's order, the media the text was timed to first: for a USDB Song,
+// the text's `#VIDEO` tags (its `a=` audio with its `v=` video as the
+// picture, then the `v=` video alone), then comment links and yt-dlp search
+// hits; for any other Song, search hits. Each shows its thumbnail, title
+// and duration next to the Song's length; a search hit's details come with
+// the list, the others are read one by one (the server runs those lookups
+// one at a time). A link can also be pasted. The video the Song has now is
+// marked, preselected, and cannot be picked again.
 //
-// A Download preselects the first candidate; a Video change preselects
-// nothing but the video the Song has now, which cannot be picked again.
+// Two modes. `media` (Video): the pick replaces the Song's audio and video.
+// `picture` (Picture): the Song keeps its audio and only its picture
+// changes, so every candidate is offered as the video it shows (the `a=`
+// tag's picture as the `v=` video), and the server lines it up with the
+// audio by its sound.
+//
 // Opening the picker is free; the button sends the pick through `onPick`
 // (guarded), and shows why it was refused. On a read-only Library it is
 // disabled, with the notice.
@@ -28,11 +31,7 @@ import {
 } from "react-aria-components";
 
 import { ApiFailure } from "../api/api";
-import {
-  songVideoCandidatesQuery,
-  videoCandidatesQuery,
-  videoDetailsQuery,
-} from "../api/queries";
+import { songVideoCandidatesQuery, videoDetailsQuery } from "../api/queries";
 import { LibraryReadOnlyNotice } from "../guarded/LibraryReadOnlyNotice";
 import type { VideoCandidate } from "../generated/VideoCandidate";
 import type { VideoPicture } from "../generated/VideoPicture";
@@ -51,12 +50,18 @@ export interface VideoPick {
 }
 
 /** Whose videos the picker lists. */
-export type PickerSong =
-  | { usdbId: number; title: string; artist: string }
-  | { songId: number; title: string; artist: string };
+export interface PickerSong {
+  songId: number;
+  title: string;
+  artist: string;
+}
+
+/** What the pick replaces: the audio and video, or the picture alone. */
+export type PickerMode = "media" | "picture";
 
 export interface VideoPickerProps {
   song: PickerSong;
+  mode?: PickerMode;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   /** Sends the chosen video; until it is given, the button is disabled. A
@@ -79,6 +84,7 @@ const SOURCE_TEXT: Record<VideoSource, MessageKey> = {
 
 export function VideoPicker({
   song,
+  mode = "media",
   isOpen,
   onOpenChange,
   onPick,
@@ -88,13 +94,19 @@ export function VideoPicker({
 }: VideoPickerProps) {
   return (
     <Sheet
-      label={t("admin.downloads.picker", { title: song.title })}
+      label={t(
+        mode === "picture"
+          ? "admin.songs.picture.picker"
+          : "admin.downloads.picker",
+        { title: song.title },
+      )}
       isOpen={isOpen}
       onOpenChange={onOpenChange}
     >
       {isOpen ? (
         <PickerBody
           song={song}
+          mode={mode}
           onPick={isPickDisabled ? undefined : onPick}
           pickLabel={pickLabel}
           pickFailedText={pickFailedText}
@@ -115,52 +127,61 @@ function pickKey(url: string, picture: string | null | undefined): string {
   return picture ? `${url} ${picture}` : url;
 }
 
-/** The candidates for `song`, from the one endpoint that lists them. */
-function useCandidates(song: PickerSong) {
-  const usdbId = "usdbId" in song ? song.usdbId : null;
-  const songId = "songId" in song ? song.songId : null;
-  const usdb = useQuery({
-    ...videoCandidatesQuery(usdbId ?? 0),
-    enabled: usdbId !== null,
-  });
-  const library = useQuery({
-    ...songVideoCandidatesQuery(songId ?? 0),
-    enabled: songId !== null,
-  });
-  const found = usdbId !== null ? usdb : library;
+/** The candidates as the picture mode offers them: each one's picture (the
+ * `a=` tag's is its `v=` video), once. */
+function asPictures(candidates: readonly VideoCandidate[]): VideoCandidate[] {
+  const out: VideoCandidate[] = [];
+  for (const c of candidates) {
+    const shown: VideoCandidate = c.picture
+      ? { url: c.picture.url, source: "videoTag", details: null, picture: null }
+      : c;
+    if (!out.some((o) => o.url === shown.url)) out.push(shown);
+  }
+  return out;
+}
+
+/** The Song's candidates for `mode`, and the key of the one it has now. */
+function useCandidates(song: PickerSong, mode: PickerMode) {
+  const found = useQuery(songVideoCandidatesQuery(song.songId));
+  const data = found.data;
+  const candidates = data
+    ? mode === "picture"
+      ? asPictures(data.candidates)
+      : data.candidates
+    : [];
   const current =
-    library.data !== undefined &&
-    songId !== null &&
-    library.data.current !== null
-      ? pickKey(library.data.current, library.data.currentPicture)
-      : null;
-  return { found, current };
+    data === undefined
+      ? null
+      : mode === "picture"
+        ? (data.currentPicture ?? data.current)
+        : data.current === null
+          ? null
+          : pickKey(data.current, data.currentPicture);
+  return { found, candidates, current };
 }
 
 function PickerBody({
   song,
+  mode,
   onPick,
   pickLabel,
   pickFailedText,
 }: {
   song: PickerSong;
+  mode: PickerMode;
   onPick: ((pick: VideoPick) => Promise<void>) | undefined;
   pickLabel: string;
   pickFailedText: string;
 }) {
-  const { found, current } = useCandidates(song);
+  const { found, candidates, current } = useCandidates(song, mode);
   const [starting, setStarting] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  // `null` until the admin picks one: a Download preselects the first
-  // candidate, a Video change the video the Song has now.
+  // `null` until the admin picks one: the video the Song has now is
+  // preselected.
   const [picked, setPicked] = useState<string | null>(null);
   const [pasted, setPasted] = useState("");
-  const candidates = found.data?.candidates ?? [];
-  const changing = "songId" in song;
   const keyOf = (c: VideoCandidate) => pickKey(c.url, c.picture?.url);
-  const first = candidates[0];
-  const preselected = changing ? current : first ? keyOf(first) : null;
-  const listed = picked ?? preselected;
+  const listed = picked ?? current;
   const link = pasted.trim();
   const listedPick = candidates.find((c) => keyOf(c) === listed);
   const chosen: VideoPick | null =
@@ -179,6 +200,11 @@ function PickerBody({
       <header className="flex min-w-0 flex-col">
         <h2 className="truncate text-2xl font-semibold">{song.title}</h2>
         <span className="truncate text-ink-2">{song.artist}</span>
+        {mode === "picture" ? (
+          <span className="text-sm text-ink-2">
+            {t("admin.songs.picture.explain")}
+          </span>
+        ) : null}
         {found.data ? (
           <span className="text-base font-semibold">
             {found.data.songLengthSeconds === null

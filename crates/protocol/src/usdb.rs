@@ -30,26 +30,23 @@
 //!   from the cache in `/appdata/cache` after that; `404` when USDB has none
 //!   (not guarded).
 //!
-//! - `GET /api/usdb/songs/{id}/videos`: the video picker's
-//!   [`UsdbVideoCandidates`] for a USDB song (not guarded: only starting a
-//!   Download needs the Admin PIN). The server reads the song's text and
-//!   detail page through USDB's paced queue and runs the yt-dlp search.
 //! - `GET /api/usdb/video-details?<VideoDetailsQuery>`: what yt-dlp reads
-//!   about one candidate, [`VideoDetails`]; `502` with the code when yt-dlp
-//!   cannot read it (show the candidate as unavailable). Not guarded.
+//!   about one video candidate of a Library Song
+//!   (`GET /api/songs/{id}/videos`), [`VideoDetails`]; `502` with the code
+//!   when yt-dlp cannot read it (show the candidate as unavailable). Not
+//!   guarded.
 //!
-//! The picker's yt-dlp lookups (the search and every candidate's details)
-//! run one at a time in their own queue, outside the Download cap.
+//! The video pickers' yt-dlp lookups (the search and every candidate's
+//! details) run one at a time in their own queue, outside the Download cap.
 //!
 //! - `POST /api/downloads` with a [`StartDownload`]: starts a Download of a
-//!   USDB song from the chosen video (**guarded**, and refused on a
-//!   read-only Library with `409 libraryReadOnly`). Answers
-//!   [`DownloadStarted`] with the job's id; `409` with
-//!   [`UserMessage::UsdbSongInLibrary`] when the USDB id is already in the
-//!   Library, or [`UserMessage::UsdbCredentialsMissing`] without the USDB
-//!   login; `400` with [`UserMessage::InvalidMessage`] for a video link that
-//!   is not `http(s)://`. Without a video link the Download takes the
-//!   first video candidate. The Download runs as a job of kind `download`.
+//!   USDB song (**guarded**, and refused on a read-only Library with
+//!   `409 libraryReadOnly`). Answers [`DownloadStarted`] with the job's id;
+//!   `409` with [`UserMessage::UsdbSongInLibrary`] when the USDB id is
+//!   already in the Library, or [`UserMessage::UsdbCredentialsMissing`]
+//!   without the USDB login. There is no choice of video: the Download takes
+//!   the media the text was timed to, the first video candidate (see
+//!   [`VideoCandidate`]). It runs as a job of kind `download`.
 //! - `GET /api/usdb/songs/{id}/version`: which USDB version of the text the
 //!   Library holds for the id, [`UsdbTextVersion`] (not guarded).
 //!
@@ -306,32 +303,14 @@ pub struct UsdbSong {
 /// How many yt-dlp search hits the video picker offers at most.
 pub const VIDEO_SEARCH_HITS: u32 = 5;
 
-/// Body of `GET /api/usdb/songs/{id}/videos`: the video candidates for one
-/// USDB song, in the order the picker shows them (the first is
-/// preselected).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct UsdbVideoCandidates {
-    pub usdb_id: u32,
-    /// The Song's length from USDB's text (`#END`, else the end of its last
-    /// Note), to set beside each candidate's duration; `null` when the text
-    /// gives none.
-    pub song_length_seconds: Option<f64>,
-    /// The `#VIDEO` tags first: `a=` (with the `v=` video as its picture
-    /// when the two differ), then `v=`. Then comment links (newest comment
-    /// first) and yt-dlp search hits; without a tag, those whose length fits
-    /// the text come first, shortest first (see [`VideoCandidate`]). A link
-    /// already offered is not offered again. The first is the pick a
-    /// Download without a `video_url` takes.
-    pub candidates: Vec<VideoCandidate>,
-    /// Why the yt-dlp search found nothing, when it failed (the other
-    /// candidates are still offered).
-    pub search_failure: Option<UserMessage>,
-}
-
-/// One video the admin can download a USDB song's audio and video from. Any
-/// host yt-dlp supports.
+/// One video a Song can take its audio and video from. Any host yt-dlp
+/// supports.
+///
+/// Candidates come in this order, and the first is the media the text was
+/// timed to, which a Download takes: the `a=` tag of the text's `#VIDEO`
+/// header (with a different `v=` tag as its picture), then the `v=` tag,
+/// then comment links (newest first) and yt-dlp search hits; without a
+/// tag, those at least as long as the text come first, shortest first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -406,17 +385,6 @@ pub struct VideoDetailsQuery {
 #[ts(export)]
 pub struct StartDownload {
     pub usdb_id: u32,
-    /// The video picked in the video picker: an `http://` or `https://` link
-    /// on any host yt-dlp supports. `None`: the first video candidate (the
-    /// one the picker would preselect, with its picture), chosen when the
-    /// Download runs; it fails with [`UserMessage::NoVideoFound`] when
-    /// there is none.
-    #[serde(default)]
-    pub video_url: Option<String>,
-    /// The picked candidate's picture, when it has one: its video is
-    /// downloaded beside `video_url`'s audio. Ignored without `video_url`.
-    #[serde(default)]
-    pub picture: Option<VideoPicture>,
     /// The browser that starts the Download: its Phone id (every browser
     /// keeps one, the Stage computer's too), so that browser alone can offer
     /// "Add to Queue" once it is done.

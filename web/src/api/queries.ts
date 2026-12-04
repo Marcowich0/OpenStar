@@ -211,21 +211,6 @@ export const usdbFacetsQuery = (query: UsdbSearchQuery = {}) =>
   });
 
 /**
- * `GET /api/usdb/songs/{id}/videos`: the video picker's candidates. Not under
- * `["usdb"]`, so the mirror's notices do not ask USDB and yt-dlp again.
- */
-export const videoCandidatesQuery = (usdbId: number) =>
-  queryOptions({
-    queryKey: ["videoPicker", usdbId],
-    queryFn: ({ signal }) =>
-      api("GET /api/usdb/songs/{id}/videos", {
-        params: { id: String(usdbId) },
-        signal,
-      }),
-    retry: false,
-  });
-
-/**
  * `GET /api/songs/{id}/videos`: the videos a Library Song could take instead.
  * Not under `["songs"]`, so Library notices do not run the search again.
  */

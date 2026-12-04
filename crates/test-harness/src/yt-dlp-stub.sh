@@ -7,6 +7,7 @@
 #                        fail <exit code> <message for stderr>
 #                        hang
 #                        delay <seconds>  (waits, then succeeds)
+#                        copy <file>  (succeeds, writing a copy of <file>)
 #                      With no line left, the call succeeds.
 #   calls/NNNNNN.span  "<start> <end>" in Unix seconds, once the call exits.
 #   calls/NNNNNN.pid   the call's process id (a hanging call keeps it).
@@ -56,6 +57,8 @@ delay\ *)
     sleep "${behaviour#delay }"
     ;;
 esac
+copy_from=""
+if [[ "$behaviour" == copy\ * ]]; then copy_from="${behaviour#copy }"; fi
 
 output_template='%(title)s [%(id)s].%(ext)s'
 home_path=""
@@ -124,7 +127,9 @@ if $progress; then
     echo " 50.0%|  1.00MiB/s|00:01"
     echo "100.0%|  2.00MiB/s|00:00"
 fi
-if $extract_audio; then
+if [[ -n "$copy_from" ]]; then
+    cp "$copy_from" "$path"
+elif $extract_audio; then
     ffmpeg -hide_banner -loglevel error -nostdin -y \
         -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=1" "$path"
 else

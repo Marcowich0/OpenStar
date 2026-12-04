@@ -15,6 +15,7 @@ pub mod corpus;
 mod identity;
 mod index;
 mod loudness;
+mod picture_align;
 pub(crate) mod pitch_track;
 mod probe;
 mod probing;
