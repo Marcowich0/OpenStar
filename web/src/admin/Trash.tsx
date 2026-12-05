@@ -29,7 +29,7 @@ export function Trash() {
   return (
     <section
       aria-labelledby="admin-songs-trash"
-      className="flex flex-col gap-3"
+      className="mt-2 flex flex-col gap-3 border-t-2 border-ledge pt-5"
     >
       <h3
         id="admin-songs-trash"

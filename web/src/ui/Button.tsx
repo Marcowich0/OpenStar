@@ -26,14 +26,18 @@ const SIZE_CLASSES = {
   medium: "min-h-19 px-10 text-3xl font-semibold",
   /** About 104 px tall with 48 px text: Start, Sing now. */
   big: "min-h-26 px-20 text-5xl font-bold",
+  /** 48 px tall: an action among a list row's others (the Admin area's Songs). */
+  small: "min-h-12 px-5 text-xl font-semibold",
   /** A 64 px circle around an icon: a list row's actions on the Stage. */
   icon: "size-16 shrink-0 text-2xl",
 } as const;
 
+export type ButtonSize = keyof typeof SIZE_CLASSES;
+
 export interface ButtonProps {
   children: ReactNode;
   fill?: ButtonFill;
-  size?: keyof typeof SIZE_CLASSES;
+  size?: ButtonSize;
   /**
    * The breathing Sing / Start button. A disabled button never breathes,
    * and none does when the browser asks for reduced motion.

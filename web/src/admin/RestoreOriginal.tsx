@@ -25,6 +25,7 @@ export function RestoreOriginal({
     <div className="flex flex-col items-end gap-1">
       <GuardedButton
         writesLibrary
+        size="small"
         isDisabled={playing}
         action={() => {
           setFailure(null);

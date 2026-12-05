@@ -4,7 +4,7 @@
 
 import type { ReactNode } from "react";
 
-import { Button, type ButtonFill } from "../ui/Button";
+import { Button, type ButtonFill, type ButtonSize } from "../ui/Button";
 import { useGuardedAction } from "./useGuardedAction";
 
 export interface GuardedButtonProps<T> {
@@ -20,6 +20,7 @@ export interface GuardedButtonProps<T> {
   writesLibrary?: boolean;
   children: ReactNode;
   fill?: ButtonFill;
+  size?: ButtonSize;
   className?: string;
   /** Disabled for a reason of the caller's (besides an Unlock in progress). */
   isDisabled?: boolean;
@@ -32,6 +33,7 @@ export function GuardedButton<T>({
   writesLibrary = false,
   children,
   fill = "white",
+  size,
   className = "",
   isDisabled = false,
 }: GuardedButtonProps<T>) {
@@ -40,6 +42,7 @@ export function GuardedButton<T>({
     <>
       <Button
         fill={fill}
+        {...(size === undefined ? {} : { size })}
         className={className}
         isDisabled={guarded.isDisabled || isDisabled}
         onPress={() => {
