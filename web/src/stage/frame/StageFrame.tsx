@@ -39,7 +39,7 @@ import {
 } from "./focusables";
 import { nextFocus, type FocusDirection } from "./focusMove";
 import { isBrowserBack, stageKey } from "./remoteKeys";
-import { OVERLAY_KEYS, type OverlayId } from "./overlayIds";
+import { OVERLAY_KEYS, isBackstage, type OverlayId } from "./overlayIds";
 import { StageOverlay } from "./overlays";
 import { BrowseToggle } from "./BrowseToggle";
 import { PillRow } from "./PillRow";
@@ -118,24 +118,33 @@ export function StageFrame({
   const rules = SCENE_RULES[scene];
   const [overlay, setOverlay] = useState<OverlayId | null>(null);
   const [songDetail, setSongDetail] = useState<SongSummary | null>(null);
+  const [fixSong, setFixSong] = useState<SongSummary | null>(null);
+  // The Backstage section Check A/V sync or Calibrate mics was started
+  // from: it shows again when the check or the run ends.
+  const [returnTo, setReturnTo] = useState<OverlayId | null>(null);
   // A scene that refuses overlays (a Song plays) closes the open one.
   if (!rules.overlays && overlay !== null) setOverlay(null);
   // Check A/V sync (#163) shows while the server says it runs, whoever
-  // started it; the Menu only asks the server to start it.
+  // started it; Backstage only asks the server to start it.
   const avSync = useLive(selectAvSync, store);
   const [shownAvSync, setShownAvSync] = useState(false);
   if (avSync !== shownAvSync) {
     setShownAvSync(avSync);
-    if (avSync && rules.overlays) setOverlay("avSync");
-    else if (!avSync && overlay === "avSync") setOverlay(null);
+    if (avSync && rules.overlays) {
+      setReturnTo(isBackstage(overlay) ? overlay : null);
+      setOverlay("avSync");
+    } else if (!avSync && overlay === "avSync") setOverlay(returnTo);
   }
   // Calibrate mics (#170) likewise shows while the server holds its run.
   const calibrating = useLive(selectCalibrating, store);
   const [shownCalibrating, setShownCalibrating] = useState(false);
   if (calibrating !== shownCalibrating) {
     setShownCalibrating(calibrating);
-    if (calibrating && rules.overlays) setOverlay("calibrateMics");
-    else if (!calibrating && overlay === "calibrateMics") setOverlay(null);
+    if (calibrating && rules.overlays) {
+      setReturnTo(isBackstage(overlay) ? overlay : null);
+      setOverlay("calibrateMics");
+    } else if (!calibrating && overlay === "calibrateMics")
+      setOverlay(returnTo);
   }
 
   const frameRef = useRef<HTMLDivElement>(null);
@@ -163,6 +172,7 @@ export function StageFrame({
           return;
         }
         endShared(overlay);
+        setFixSong(null);
         setOverlay(id);
       },
       songDetail: overlay === "songDetail" ? songDetail : null,
@@ -172,11 +182,21 @@ export function StageFrame({
         setSongDetail(song);
         setOverlay("songDetail");
       },
+      fixSong: overlay === "songs" ? fixSong : null,
+      openSongFix: (song) => {
+        if (!allowOverlays) return;
+        endShared(overlay);
+        setFixSong(song);
+        setOverlay("songs");
+      },
       closeOverlay: () => {
         // Done, Cancel, Esc or the close button ends the check or the run
         // for every browser.
         endShared(overlay);
-        setOverlay(null);
+        // A check or a run started from Backstage goes back to it.
+        setOverlay(
+          overlay === "avSync" || overlay === "calibrateMics" ? returnTo : null,
+        );
       },
       browsing,
       browseSongs: () => {
@@ -196,6 +216,8 @@ export function StageFrame({
     scene,
     overlay,
     songDetail,
+    fixSong,
+    returnTo,
     allowOverlays,
     browsing,
     serverScene,
@@ -434,7 +456,13 @@ export function StageFrame({
               )}
             </div>
           </LayerContext>
-          {shownOverlay && <StageOverlay id={shownOverlay} />}
+          {shownOverlay && (
+            // Backstage's sections are one overlay: its rail switches them in place.
+            <StageOverlay
+              key={isBackstage(shownOverlay) ? "backstage" : shownOverlay}
+              id={shownOverlay}
+            />
+          )}
           <StageToasts store={store} duringSong={scene === "sing"} />
           <StageVolume />
         </div>

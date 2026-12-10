@@ -1,4 +1,4 @@
-import { expect, test } from "../fixtures";
+import { expect, openSongPanel, test } from "../fixtures";
 
 // The desktop Timing editor (#218) against the real server, its real Pitch
 // track job (ffmpeg on the fixture Library's generated audio) and no Unlock:
@@ -19,6 +19,7 @@ test("a desktop browser opens a Song's Timing editor and sees the singing, witho
   });
 
   await page.goto("/admin/songs");
+  await openSongPanel(page, "Sine Melody");
   await page.getByRole("link", { name: "Timing of Sine Melody" }).click();
 
   await expect(
@@ -64,6 +65,7 @@ test("the Timing editor plays the Song, slows it and loops a Line", async ({
   const context = await browser.newContext({ viewport: DESKTOP });
   const page = await context.newPage();
   await page.goto("/admin/songs");
+  await openSongPanel(page, "Sine Melody");
   await page.getByRole("link", { name: "Timing of Sine Melody" }).click();
   const detail = page.getByRole("img", { name: /detail view/ });
   await expect(detail).toHaveAttribute("data-playing", "false");
@@ -113,6 +115,7 @@ test("the #VIDEOGAP field shows for a Song whose video is a separate file", asyn
   const context = await browser.newContext({ viewport: DESKTOP });
   const page = await context.newPage();
   await page.goto("/admin/songs");
+  await openSongPanel(page, "Separate Video");
   await page.getByRole("link", { name: "Timing of Separate Video" }).click();
   await expect(
     page.getByRole("textbox", { name: "#VIDEOGAP (s)" }),
@@ -136,6 +139,7 @@ test("dragging empty space moves the whole Song and dragging a Line shifts it", 
       previews.push(request.postDataJSON());
   });
   await page.goto("/admin/songs");
+  await openSongPanel(page, "Sine Melody");
   await page.getByRole("link", { name: "Timing of Sine Melody" }).click();
   const detail = page.getByRole("img", { name: /detail view/ });
   await expect(detail).toHaveAttribute("data-pitch-track", "ready", {
@@ -196,6 +200,7 @@ test("the Timing editor folds its keys away and keeps Save in view at 1280×800"
   });
   const page = await context.newPage();
   await page.goto("/admin/songs");
+  await openSongPanel(page, "Sine Melody");
   await page.getByRole("link", { name: "Timing of Sine Melody" }).click();
   const detail = page.getByRole("img", { name: /detail view/ });
   await expect(detail).toHaveAttribute("data-pitch-track", "ready", {

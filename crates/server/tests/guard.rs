@@ -826,7 +826,7 @@ const V1_ACTIONS: &[Action] = {
             ],
             proofs: &[(
                 "web/src/admin/AdminArea.test.tsx",
-                "opens without a PIN and links to its four sections",
+                "opens without a PIN and links to its three sections",
             )],
         },
         Action {

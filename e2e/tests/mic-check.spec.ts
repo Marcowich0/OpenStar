@@ -1,4 +1,4 @@
-import { expect, newParty, test } from "../fixtures";
+import { expect, newParty, openBackstage, test } from "../fixtures";
 import { createProfile, joinByPad } from "../flows";
 import { writeSungWav } from "../wav";
 
@@ -34,10 +34,9 @@ test("Check my mic: a Phone's level and Mic threshold on the Phone and on the St
   await expect(check.getByText("Default: not calibrated")).toBeVisible();
 
   // The Stage meters this Phone while its mic is on.
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
+  await openBackstage(stage, "Sound check");
   const phones = stage
-    .getByRole("dialog", { name: "Mics" })
+    .getByRole("dialog", { name: "Sound check" })
     .getByRole("group", { name: "Phones" });
   const row = phones.locator("li", { hasText: `${name}'s phone` });
   await expect(row.getByText("Mic on")).toBeVisible();

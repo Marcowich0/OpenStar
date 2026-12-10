@@ -14,7 +14,6 @@ import type { SongSummary } from "../../generated/SongSummary";
 import type { TimingSave } from "../../generated/TimingSave";
 import { fakeLibraryServer, renderLive, settle } from "../adminTestKit";
 import { playingFeed } from "../../live/playingSongTestKit";
-import { AdminSongRow } from "../Songs";
 import { PhoneAutoFit } from "./PhoneAutoFit";
 
 const ADMIN_PIN = "4321";
@@ -141,9 +140,10 @@ async function open(options: Options = {}) {
     <ul>
       <PhoneAutoFit song={summary} store={feed} phoneId={PHONE}>
         {(control, details) => (
-          <AdminSongRow song={summary} below={details}>
+          <li>
             {control}
-          </AdminSongRow>
+            {details}
+          </li>
         )}
       </PhoneAutoFit>
     </ul>,

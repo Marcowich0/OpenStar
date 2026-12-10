@@ -1,8 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, newParty, showJoinCard, test } from "../fixtures";
+import {
+  expect,
+  newParty,
+  openBackstage,
+  showJoinCard,
+  test,
+} from "../fixtures";
 
-// The Stage's stacking order (#245, `web/src/theme/layers.ts`): the Menu
+// The Stage's stacking order (#245, `web/src/theme/layers.ts`): a pick list
 // lies over the join card, and an open overlay's veil covers the whole scene,
 // the join card's Hide pill and every Stage menu pill included, so none of
 // them can be hit.
@@ -48,7 +54,7 @@ async function sceneTargets(stage: Page) {
   const hide = hidePill(stage);
   await expect(hide).toBeVisible();
   const pills = await stage.locator(PILLS).all();
-  // The song browser's row: Download songs, Queue, People and Menu (no Add songs, #248).
+  // The song browser's row: Queue, People and Backstage (no Add songs, #248).
   expect(pills.length).toBeGreaterThanOrEqual(3);
   return [
     { name: "Hide", point: await centre(hide) },
@@ -61,31 +67,6 @@ async function sceneTargets(stage: Page) {
   ];
 }
 
-test("the Menu lies over the join card's Hide pill", async ({ stage }) => {
-  await newParty(stage);
-  await showJoinCard(stage);
-  const hide = hidePill(stage);
-  await expect(hide).toBeVisible();
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  const menu = stage.getByRole("menu", { name: "Menu" });
-  await expect(menu).toBeVisible();
-  await settled(menu);
-  // The menu runs down over the card's top edge, where Hide sits.
-  const menuBox = await menu.boundingBox();
-  const hideBox = await hide.boundingBox();
-  expect(menuBox && hideBox).toBeTruthy();
-  if (!menuBox || !hideBox) return;
-  const point = {
-    x: Math.max(menuBox.x, hideBox.x) + 4,
-    y: Math.max(menuBox.y, hideBox.y) + 4,
-  };
-  expect(point.x).toBeLessThan(menuBox.x + menuBox.width);
-  expect(point.y).toBeLessThan(menuBox.y + menuBox.height);
-  expect(point.x).toBeLessThan(hideBox.x + hideBox.width);
-  expect(point.y).toBeLessThan(hideBox.y + hideBox.height);
-  expect(await hitAt(stage, point, "[role=menu]")).toBe(true);
-});
-
 /** How each overlay opens from the song browser. */
 const OVERLAYS: readonly {
   id: string;
@@ -93,21 +74,26 @@ const OVERLAYS: readonly {
 }[] = [
   { id: "queue", open: (stage) => stage.keyboard.press("q") },
   { id: "people", open: (stage) => stage.keyboard.press("p") },
+  { id: "mics", open: (stage) => openBackstage(stage, "Sound check") },
   ...(
     [
-      ["mics", "Mics"],
       ["calibrateMics", "Calibrate mics"],
       ["avSync", "Check A/V sync"],
-      ["downloads", "Download songs"],
-      ["options", "Options"],
     ] as const
-  ).map(([id, entry]) => ({
+  ).map(([id, step]) => ({
     id,
+    // Started from Backstage's Sound check, which shows again once it ends.
     open: async (stage: Page) => {
-      await stage.getByRole("button", { name: "Menu", exact: true }).click();
-      await stage.getByRole("menuitem", { name: entry, exact: true }).click();
+      await openBackstage(stage, "Sound check");
+      await stage
+        .getByRole("dialog", { name: "Sound check" })
+        .getByRole("button", { name: step, exact: true })
+        .click();
     },
   })),
+  { id: "downloads", open: (stage) => openBackstage(stage, "Download songs") },
+  { id: "options", open: (stage) => openBackstage(stage, "Options") },
+  { id: "backstage", open: (stage) => openBackstage(stage, "Overview") },
 ];
 
 test("an open overlay covers the join card and the Stage menu", async ({
@@ -129,5 +115,10 @@ test("an open overlay covers the join card and the Stage menu", async ({
     }
     await stage.keyboard.press("Escape");
     await expect(overlay).toHaveCount(0);
+    // A check or a run started from Backstage ends back on its Sound check.
+    if (await stage.locator("[data-overlay]").count()) {
+      await stage.keyboard.press("Escape");
+      await expect(stage.locator("[data-overlay]")).toHaveCount(0);
+    }
   }
 });

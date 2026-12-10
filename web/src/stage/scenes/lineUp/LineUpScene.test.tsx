@@ -268,9 +268,9 @@ describe("the Line-up head", () => {
     expect(screen.queryByText(/4821/)).toBeNull();
   });
 
-  it("keeps the Menu pill in the pill row", () => {
+  it("keeps the Backstage pill in the pill row", () => {
     setup();
-    expect(screen.getByRole("button", { name: "Menu" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Backstage" })).toBeVisible();
   });
 });
 

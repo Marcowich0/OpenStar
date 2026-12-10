@@ -1,4 +1,4 @@
-import { FAKE_USDB_URL, expect, test } from "../fixtures";
+import { expect, FAKE_USDB_URL, openBackstage, test } from "../fixtures";
 
 // The Stage's documents are cross-origin isolated (COOP same-origin, COEP
 // credentialless; docs/cross-origin-isolation.md), so its Local mics hand
@@ -89,10 +89,9 @@ test("the Stage's Local mics hand their readings over through a reading ring, an
   );
   expect(await stage.evaluate(() => window.crossOriginIsolated)).toBe(true);
 
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
+  await openBackstage(stage, "Sound check");
   const group = stage
-    .getByRole("dialog", { name: "Mics" })
+    .getByRole("dialog", { name: "Sound check" })
     .getByRole("group", { name: "This browser" });
   await expect(group.getByRole("switch").first()).toBeVisible();
 

@@ -1,4 +1,4 @@
-// The mic lag readout (Stage option "Show mic lag", in Menu › Options › Sing
+// The mic lag readout (Stage option "Show mic lag", in Backstage › Options › Sing
 // screen › Advanced and on the Mics screen): while a Song plays, a panel over
 // the sing screen with one row per seated Player, whatever their Mic (a
 // Phone, a Local mic of the Stage browser, a Mic bridge's): how far their

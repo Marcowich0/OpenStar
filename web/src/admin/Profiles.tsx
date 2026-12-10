@@ -29,14 +29,17 @@ import { AdminSection } from "./AdminSection";
 
 export function Profiles({
   store = liveStore(),
+  showTitle = true,
 }: {
   /** The live state the edit form checks tonight's Guest names against. */
   store?: LiveStore;
+  /** Shows the heading; off where a frame around the section names it (Backstage). */
+  showTitle?: boolean;
 } = {}) {
   const list = useQuery(profilesQuery);
 
   return (
-    <AdminSection title={t("admin.profiles")}>
+    <AdminSection title={t("admin.profiles")} showTitle={showTitle}>
       <div className="flex flex-col gap-4">
         <p>{t("admin.profiles.intro")}</p>
         {list.data ? (

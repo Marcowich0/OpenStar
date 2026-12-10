@@ -5,6 +5,7 @@ import {
   expect,
   FIXTURE_SONGS,
   newParty,
+  openBackstage,
   test,
 } from "../fixtures";
 
@@ -53,11 +54,10 @@ async function songId(request: APIRequestContext, path: string) {
   return song.id;
 }
 
-/** Opens Menu › Mics; the bridge's group, approved if it was waiting. */
+/** Opens Backstage › Sound check; the bridge's group, approved if it was waiting. */
 async function bridgeGroup(stage: Page) {
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
-  const mics = stage.getByRole("dialog", { name: "Mics" });
+  await openBackstage(stage, "Sound check");
+  const mics = stage.getByRole("dialog", { name: "Sound check" });
   const waiting = mics.getByRole("group", { name: "New bridges" });
   const bridge = mics.getByTestId("mics-bridge");
   await expect(waiting.or(bridge).first()).toBeVisible({ timeout: 15_000 });
@@ -81,7 +81,9 @@ async function switchChannel0(stage: Page, on: boolean) {
     await input1.click();
   await expect(input1).toHaveAttribute("aria-checked", String(on));
   await stage.keyboard.press("Escape");
-  await expect(stage.getByRole("dialog", { name: "Mics" })).toHaveCount(0);
+  await expect(stage.getByRole("dialog", { name: "Sound check" })).toHaveCount(
+    0,
+  );
 }
 
 async function mediaTime(stage: Page): Promise<number> {

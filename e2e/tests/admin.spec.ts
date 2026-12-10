@@ -17,7 +17,7 @@ const ADMIN_PIN = "1234";
 /** The narrowest Phone the Admin area is made for. */
 const PHONE_WIDTH = { width: 375, height: 740 };
 
-const SECTIONS = ["Downloads", "Songs", "Library problems", "Profiles"];
+const SECTIONS = ["Songs", "Downloads", "Profiles"];
 
 /** A fresh browser (no Unlock) at Phone width. */
 async function openPhoneBrowser(browser: Browser): Promise<Page> {

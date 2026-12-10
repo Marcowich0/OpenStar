@@ -11,12 +11,15 @@
  */
 
 :root {
+  --icon-alert: url("./alert.svg");
   --icon-backspace: url("./backspace.svg");
   --icon-check: url("./check.svg");
   --icon-chevron: url("./chevron.svg");
   --icon-close: url("./close.svg");
   --icon-download: url("./download.svg");
   --icon-fast-forward: url("./fast-forward.svg");
+  --icon-home: url("./home.svg");
+  --icon-image: url("./image.svg");
   --icon-list: url("./list.svg");
   --icon-lock: url("./lock.svg");
   --icon-mic: url("./mic.svg");
@@ -29,11 +32,17 @@
   --icon-plus: url("./plus.svg");
   --icon-restart: url("./restart.svg");
   --icon-search: url("./search.svg");
+  --icon-settings: url("./settings.svg");
   --icon-skip: url("./skip.svg");
+  --icon-sliders: url("./sliders.svg");
   --icon-stop: url("./stop.svg");
-  --icon-trash: url("./trash.svg");
   --icon-timing: url("./timing.svg");
+  --icon-trash: url("./trash.svg");
   --icon-tv: url("./tv.svg");
+  --icon-undo: url("./undo.svg");
+  --icon-video: url("./video.svg");
   --icon-volume: url("./volume.svg");
   --icon-volume-off: url("./volume-off.svg");
+  --icon-wand: url("./wand.svg");
+  --icon-wrench: url("./wrench.svg");
 }

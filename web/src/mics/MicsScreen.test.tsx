@@ -185,12 +185,12 @@ function setup({
 
 function openMicsScreen() {
   act(() => {
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Backstage" }));
   });
   act(() => {
-    fireEvent.click(screen.getByRole("menuitem", { name: "Mics" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sound check" }));
   });
-  return screen.getByRole("dialog", { name: "Mics" });
+  return screen.getByRole("dialog", { name: "Sound check" });
 }
 
 describe("the Mics screen", () => {
@@ -331,7 +331,9 @@ describe("the Mics screen", () => {
     openMicsScreen();
     expect(api.setMicsScreenOpen).toHaveBeenLastCalledWith(true);
     act(() => {
-      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Back to the Stage" }),
+      );
     });
     expect(api.setMicsScreenOpen).toHaveBeenLastCalledWith(false);
   });

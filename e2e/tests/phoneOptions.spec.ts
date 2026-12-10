@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, newParty, test } from "../fixtures";
+import { expect, newParty, openBackstage, test } from "../fixtures";
 import { createProfile } from "../flows";
 
 // The Stage options on a Phone (#271): Options on the Stage tab opens the
@@ -33,8 +33,7 @@ test("a Phone changes an option and the Stage shows it and toasts who did", asyn
   await joinAs(phone, code, name);
 
   // The Stage's own Options stay open while the Phone changes one.
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Options" }).click();
+  await openBackstage(stage, "Options");
   const onStage = stage.getByRole("dialog", { name: "Options" });
   const stageRatings = onStage.getByRole("switch", { name: "Line ratings" });
   await expect(stageRatings).toHaveAttribute("aria-checked", "true");

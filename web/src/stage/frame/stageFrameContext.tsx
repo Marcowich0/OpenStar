@@ -1,7 +1,7 @@
 // The seams the Stage's screens use inside the frame (`StageFrame.tsx`):
 //
 // - `useStageFrame()`: the current scene and overlay, `openOverlay(id)`,
-//   `openSongDetail(song)`, `closeOverlay()`, the song browser shown over a
+//   `openSongDetail(song)`, `openSongFix(song)`, `closeOverlay()`, the song browser shown over a
 //   waiting Line-up (`browsing`, `browseSongs()`, `backToLineUp()`,
 //   `stayOnSongBrowser()`, `browseAfterResults()`), the live store and
 //   `takeStageBack()`.
@@ -41,6 +41,10 @@ export interface StageFrameApi {
   songDetail: SongSummary | null;
   /** Opens the Song detail overlay: the Song's High score tables. */
   openSongDetail: (song: SongSummary) => void;
+  /** The Song Backstage's Songs section opens on (the song browser's Fix). */
+  fixSong: SongSummary | null;
+  /** Opens Backstage's Songs section on `song`. */
+  openSongFix: (song: SongSummary) => void;
   closeOverlay: () => void;
   /**
    * The head whose waiting Line-up the Stage set aside for the song

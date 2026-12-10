@@ -1,6 +1,6 @@
 import type { Page, Response } from "@playwright/test";
 
-import { expect, test } from "../fixtures";
+import { expect, openBackstage, test } from "../fixtures";
 
 // The pitch-detection worklet in a real Chromium (#105): the Stage's Local
 // mic meters run on it, it and the detector's WASM come from OpenStar's own
@@ -89,10 +89,9 @@ test("the Stage's meters run on the pitch worklet, loaded from OpenStar itself",
 }) => {
   const loaded = recordResponses(stage);
   await stage.goto("/stage");
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
+  await openBackstage(stage, "Sound check");
   const group = stage
-    .getByRole("dialog", { name: "Mics" })
+    .getByRole("dialog", { name: "Sound check" })
     .getByRole("group", { name: "This browser" });
 
   // Chromium's fake microphone beeps: the meters show the readings' loudness.
@@ -131,8 +130,7 @@ test("the one built worklet file detects a 440 Hz tone on / and on /stage", asyn
 }) => {
   const loaded = recordResponses(stage);
   await stage.goto("/stage");
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
+  await openBackstage(stage, "Sound check");
   await expect.poll(() => loaded.some((r) => WASM.test(r.url))).toBe(true);
   const workletUrl = await workletUrlIn(stage, loaded);
   const wasmUrl = loaded.find((r) => WASM.test(r.url))?.url ?? "";

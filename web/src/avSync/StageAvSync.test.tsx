@@ -1,4 +1,4 @@
-// Check A/V sync on the Stage (#163): started from the Menu pill or by a
+// Check A/V sync on the Stage (#163): started from Backstage's Sound check or by a
 // Remote through the server, ←/→ and a Remote's presses step the Stage's
 // own A/V offset and save it at once, the clicks play through the Stage's
 // gain chain while it runs, and Done ends it for everyone.
@@ -167,7 +167,7 @@ function press(key: string) {
 
 describe("Check A/V sync and Pro Audio", () => {
   const SWITCH_FIRST =
-    "A Mic bridge interface is not in Pro Audio: switch profiles before calibrating (Menu › Mics)";
+    "A Mic bridge interface is not in Pro Audio: switch profiles before calibrating (Backstage › Sound check)";
   /** An open bridge; `notProAudio` left out when everything is in Pro Audio. */
   const bridge = (notProAudio?: NotProAudio[]): MicBridge => ({
     bridgeId: "zeus",
@@ -210,10 +210,11 @@ describe("Check A/V sync and Pro Audio", () => {
 });
 
 describe("Check A/V sync on the Stage", () => {
-  it("starts from the Menu pill with no Admin PIN, and opens once the server says it runs", () => {
+  it("starts from Backstage's Sound check with no Admin PIN, and opens once the server says it runs", () => {
     const { sent, server } = renderStage();
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Check A/V sync" }));
+    fireEvent.click(screen.getByRole("button", { name: "Backstage" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sound check" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check A/V sync" }));
     expect(sent.at(-1)).toEqual({ type: "startAvSync" });
     expect(dialog()).toBeNull();
 

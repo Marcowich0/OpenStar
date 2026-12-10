@@ -263,63 +263,69 @@ describe("StageFrame overlays", () => {
     expect(overlay()).toHaveAccessibleName("People");
   });
 
-  it("holds a Menu of Download songs, the Admin area, Mics, Calibrate mics, Check A/V sync and Options", () => {
-    const { sent } = setup();
+  it("holds Backstage, whose rail switches its sections in place", () => {
+    setup();
     act(() => {
-      fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+      fireEvent.click(screen.getByRole("button", { name: "Backstage" }));
     });
-    const menu = screen.getByRole("menu", { name: "Menu" });
+    expect(overlay()).toHaveAccessibleName("Overview");
+    const rail = screen.getByRole("navigation", { name: "Backstage sections" });
     expect(
-      within(menu)
-        .getAllByRole("menuitem")
+      within(rail)
+        .getAllByRole("button")
         .map((item) => item.textContent),
     ).toEqual([
+      "Overview",
+      "Songs",
       "Download songs",
-      "Admin area",
-      "Mics",
-      "Calibrate mics",
-      "Check A/V sync",
+      "Sound check",
+      "Profiles",
       "Options",
+      "Back to the Stage",
     ]);
+    const first = overlay();
+    act(() => {
+      fireEvent.click(within(rail).getByRole("button", { name: "Options" }));
+    });
+    // The same overlay, on another section.
+    expect(overlay()).toBe(first);
+    expect(overlay()).toHaveAccessibleName("Options");
+    expect(
+      within(rail).getByRole("button", { name: "Options" }),
+    ).toHaveAttribute("aria-current", "page");
     act(() => {
       fireEvent.click(
-        within(menu).getByRole("menuitem", { name: "Calibrate mics" }),
+        within(rail).getByRole("button", { name: "Back to the Stage" }),
       );
     });
-    expect(screen.queryByRole("menu")).toBeNull();
-    // The server holds the run: the overlay opens once it says so.
-    expect(sent.at(-1)).toEqual({ type: "openCalibration" });
     expect(overlay()).toBeNull();
   });
 
-  it("opens the Admin area from the Menu", () => {
-    openedAdmin.length = 0;
-    setup();
+  it("starts Calibrate mics from Backstage's Sound check", () => {
+    const { sent } = setup();
     act(() => {
-      fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+      fireEvent.click(screen.getByRole("button", { name: "Backstage" }));
     });
     act(() => {
-      fireEvent.click(
-        within(screen.getByRole("menu", { name: "Menu" })).getByRole(
-          "menuitem",
-          { name: "Admin area" },
-        ),
-      );
+      fireEvent.click(screen.getByRole("button", { name: "Sound check" }));
     });
-    expect(openedAdmin).toEqual([{ kind: "home" }]);
-    expect(screen.queryByRole("menu")).toBeNull();
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Calibrate mics" }));
+    });
+    // The server holds the run: the overlay opens once it says so.
+    expect(sent.at(-1)).toEqual({ type: "openCalibration" });
+    expect(overlay()).toHaveAccessibleName("Sound check");
   });
 
-  it("shows Download songs on the song browser only", () => {
-    const { changeParty } = setup();
-    const pills = () => within(screen.getByTestId("pill-row"));
-    expect(
-      pills().getByRole("button", { name: "Download songs" }),
-    ).toBeInTheDocument();
-    changeParty(party({ queue: [request(1)], head: 1 }));
-    expect(
-      pills().queryByRole("button", { name: "Download songs" }),
-    ).toBeNull();
+  it("opens a Backstage section from an Overview tile", () => {
+    setup();
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Backstage" }));
+    });
+    act(() => {
+      fireEvent.click(screen.getByTestId("backstage-tile-people"));
+    });
+    expect(overlay()).toHaveAccessibleName("People");
   });
 
   it("has no Add songs pill: the Line-up reaches the song browser instead", () => {
@@ -330,29 +336,27 @@ describe("StageFrame overlays", () => {
     expect(pills.getByRole("button", { name: /Queue/ })).toBeInTheDocument();
   });
 
-  it("shows Menu on the song browser and the Line-up only", () => {
+  it("shows Backstage on the song browser and the Line-up only", () => {
     const { changeParty } = setup();
     changeParty(party({ queue: [request(1)], head: 1 }));
-    expect(screen.getByRole("button", { name: "Menu" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Backstage" }),
+    ).toBeInTheDocument();
   });
 
-  it("closes the Menu on Esc and gives the focus back to Menu", () => {
+  it("closes Backstage on Esc and gives the focus back to its pill", () => {
     setup();
-    const setupPill = screen.getByRole("button", { name: "Menu" });
+    const pill = screen.getByRole("button", { name: "Backstage" });
     // The mouse hovers the pill (moving the focus there), then clicks it.
     act(() => {
-      fireEvent.pointerOver(setupPill);
-      fireEvent.click(setupPill);
+      fireEvent.pointerOver(pill);
+      fireEvent.click(pill);
     });
-    expect(screen.getByRole("menu")).toBeInTheDocument();
-    // Q does nothing while a pick list is open.
-    key("q");
-    expect(overlay()).toBeNull();
+    // The focus starts on the rail's entry for the section shown.
+    expect(document.activeElement).toHaveAccessibleName("Overview");
     key("Escape");
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Menu" }),
-    );
+    expect(overlay()).toBeNull();
+    expect(document.activeElement).toBe(pill);
   });
 
   it("closes an open pick list first, then the overlay, on Esc", () => {
@@ -431,7 +435,7 @@ describe("StageFrame focus", () => {
     const browse = placeAt("Or see the Queue here", 800, 800);
     const queue = placeAt("Queue 0", 1200, 50);
     const people = placeAt("People 0", 1350, 50);
-    placeAt("Menu", 1500, 50);
+    placeAt("Backstage", 1500, 50);
     expect(document.activeElement).toBe(browse);
     key("ArrowUp");
     expect(document.activeElement).toBe(queue);

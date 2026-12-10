@@ -129,7 +129,7 @@ export const en = {
     "Your singing only scores when it is louder than the line. Move the line so your voice passes it and the song from the speakers does not.",
   "micCheck.turnOnFirst": "Turn on your mic to see how loud it hears you.",
   "micCheck.onTheStage":
-    "The Stage shows this phone's level and line too, under Menu › Mics.",
+    "The Stage shows this phone's level and line too, under Backstage › Sound check.",
   "micCheck.offOnClose": "Your mic turns off when you close this.",
   // The Phone's mic diagnostics, behind a toggle on the mic takeover.
   "micDiagnostics.show": "Show mic diagnostics",
@@ -455,16 +455,66 @@ export const en = {
   "sing.pauseHint.keyboard": "Space: pause",
   "sing.pauseHint.gamepad": "Start: pause",
 
-  // The Stage frame (#120): the pill row, the Menu and the overlays.
+  // The Stage frame (#120): the pill row and the overlays.
   "stage.pill.queue": "Queue {count, number}",
   "stage.pill.people": "People {count, number}",
-  "stage.pill.menu": "Menu",
   "stage.pills": "Stage menu",
   "stage.browse.songs": "◀ Song browser",
   "stage.browse.back": "Back to Line-up",
   "stage.browse.backTo": "Up next: {song}. Back to Line-up",
-  "stage.menu": "Menu",
-  "stage.menu.admin": "Admin area",
+  "stage.browser.fix": "Fix {title}",
+  "stage.browser.fixShort": "Fix",
+  // Backstage (`backstage/`): the Stage's one place for everything that is
+  // not singing. Its sections are overlays; these name them and its tiles.
+  "backstage.title": "Backstage",
+  "backstage.sections": "Backstage sections",
+  "backstage.back": "Back to the Stage",
+  "backstage.count": "{count, number}",
+  "backstage.overview": "Overview",
+  "backstage.songs": "Songs",
+  "backstage.soundCheck": "Sound check",
+  "backstage.profiles": "Profiles",
+  "backstage.tile.songs": {
+    one: "{count, number} Song",
+    other: "{count, number} Songs",
+  },
+  "backstage.tile.songs.fine": "Timing, video and picture",
+  "backstage.tile.songs.problems": {
+    one: "{count, number} file can't be played",
+    other: "{count, number} files can't be played",
+  },
+  "backstage.tile.toFix": {
+    one: "{count, number} to look at",
+    other: "{count, number} to look at",
+  },
+  "backstage.tile.downloading": {
+    one: "{count, number} downloading",
+    other: "{count, number} downloading",
+  },
+  "backstage.tile.downloads.search": "Search USDB for more",
+  "backstage.tile.downloads.usdb": {
+    one: "{count, number} song on USDB",
+    other: "{count, number} songs on USDB",
+  },
+  "backstage.tile.soundCheck": "Mics, calibration and A/V sync",
+  "backstage.tile.profiles": {
+    one: "{count, number} Profile kept",
+    other: "{count, number} Profiles kept",
+  },
+  "backstage.tile.profiles.intro": "Names, looks and stats",
+  "backstage.tile.options": "Theme, sing screen and sound",
+  "backstage.tile.join": "Join · {code}",
+  "backstage.tile.people": {
+    one: "{count, number} in the Party",
+    other: "{count, number} in the Party",
+  },
+  "backstage.soundCheck.steps": "Sound check steps",
+  "backstage.soundCheck.mics":
+    "Every mic that should be heard shows below: Phones, this browser's inputs and Mic bridges.",
+  "backstage.soundCheck.calibrate":
+    "Measures each mic's delay, so the Notes land where you sing.",
+  "backstage.soundCheck.avSync":
+    "Matches the picture to this sound output, with a bouncing ball and a click.",
   "stage.overlay.queue": "Queue",
   "stage.overlay.people": "People",
   "stage.overlay.mics": "Mics",
@@ -474,7 +524,7 @@ export const en = {
   "stage.overlay.options": "Options",
   "stage.overlay.songDetail": "High scores",
   "stage.overlay.close": "Close",
-  // Menu › Options: the Stage options, each with its explanation and Reset.
+  // Backstage › Options: the Stage options, each with its explanation and Reset.
   "options.hint": "Every change is saved at once and kept for every Party.",
   "options.group.players": "Players",
   "options.group.look": "Look",
@@ -561,7 +611,7 @@ export const en = {
   "avSync.stageHint":
     "Press ← or → until the click and the landing match. Every change is saved at once.",
   "avSync.switchProfiles":
-    "A Mic bridge interface is not in Pro Audio: switch profiles before calibrating (Menu › Mics)",
+    "A Mic bridge interface is not in Pro Audio: switch profiles before calibrating (Backstage › Sound check)",
   "avSync.down": "A/V offset down",
   "avSync.up": "A/V offset up",
   "avSync.reset": "Reset to 0",
@@ -601,7 +651,7 @@ export const en = {
   "phoneCalibrating.holdStill": "Hold your phone still and stay quiet",
   "phoneCalibrating.tones": "Listening to the beeps",
   "phoneCalibrating.stayQuiet": "Please stay quiet and hold still",
-  // The Mics screen (Menu › Mics) and Local mic names.
+  // The Mics screen (Backstage › Sound check) and Local mic names.
   "mics.group.phones": "Phones",
   "mics.phone": "{name}'s phone",
   "mics.phone.micOn": "Mic on",
@@ -1037,6 +1087,40 @@ export const en = {
   "admin.downloads.job.cancelFailed": "The Download could not be cancelled",
   "admin.downloads.job.addToQueue": "Add to Queue",
   "admin.downloads.job.addedToQueue": "Added to the Queue",
+  "admin.home.songs": {
+    one: "{count, number} Song",
+    other: "{count, number} Songs",
+  },
+  "admin.home.songsRejected": {
+    one: "{count, number} Song · {rejected, number} rejected",
+    other: "{count, number} Songs · {rejected, number} rejected",
+  },
+  "admin.home.downloads": {
+    one: "{count, number} song on USDB",
+    other: "{count, number} songs on USDB",
+  },
+  "admin.home.profiles": {
+    one: "{count, number} Profile",
+    other: "{count, number} Profiles",
+  },
+  "admin.songs.filter": "Show",
+  "admin.songs.filter.all": "All",
+  "admin.songs.filter.noVideo": "No video",
+  "admin.songs.filter.problems": "Library problems",
+  "admin.songs.filter.trash": "Trash",
+  "admin.songs.filter.count": "{count, number}",
+  "admin.songs.noVideo": "No video",
+  "admin.songs.noneWithoutVideo": "Every Song here has a video",
+  "admin.songs.length": "{minutes, number}:{seconds}",
+  "admin.songs.panel": "Fix {title}",
+  "admin.songs.panel.timing.editor":
+    "Move the Lines and Notes, or fit them to the singing",
+  "admin.songs.panel.timing.fit":
+    "Lines the Notes up with the singing; you accept or undo",
+  "admin.songs.panel.video": "Another video, and its sound",
+  "admin.songs.panel.picture": "Another picture only; the sound stays",
+  "admin.songs.panel.restore": "Throws away OpenStar's edits to the text",
+  "admin.songs.panel.delete": "Hold: the Song moves to the trash for 30 days",
   "admin.songs.search": "Search by artist or title",
   "admin.songs.list": "Songs in the Library",
   "admin.songs.none": "No Songs match",

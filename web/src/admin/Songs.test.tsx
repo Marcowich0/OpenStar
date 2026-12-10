@@ -85,13 +85,16 @@ function SongsInRouter({
   return <RouterProvider router={router} />;
 }
 
-/** A browser whose `matchMedia` answers `full` for the full editor's query. */
-function screenFor(full: boolean) {
+/**
+ * A browser whose `matchMedia` answers `full` for the full editor's query,
+ * and `split` for the room to show a Song's panel beside the list.
+ */
+function screenFor(full: boolean, split = false) {
   const queries: string[] = [];
   vi.stubGlobal("matchMedia", (query: string) => {
     queries.push(query);
     return {
-      matches: full,
+      matches: query === "(min-width: 1100px)" ? split : full,
       media: query,
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
@@ -102,6 +105,29 @@ function screenFor(full: boolean) {
 
 const list = () => screen.getByRole("list", { name: "Songs in the Library" });
 const rows = () => within(list()).getAllByRole("listitem");
+
+/** Opens the panel of the Song titled `title` under its row; the row. */
+function choose(title: string): HTMLElement {
+  const row = rows().find((found) => found.textContent.includes(title));
+  if (row === undefined) throw new Error(`no row for ${title}`);
+  const button = within(row).getAllByRole("button")[0] as HTMLElement;
+  if (button.getAttribute("aria-expanded") !== "true")
+    act(() => {
+      fireEvent.click(button);
+    });
+  return row;
+}
+
+/** Shows what the filter named `name` lists. */
+function show(name: RegExp) {
+  act(() => {
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Show" })).getByRole("button", {
+        name,
+      }),
+    );
+  });
+}
 
 afterEach(() => {
   vi.useRealTimers();
@@ -164,7 +190,7 @@ describe("the Songs section", () => {
     expect(rows()).toHaveLength(1);
   });
 
-  it("lists the trash below the Songs", async () => {
+  it("lists the trash under its filter, with how many it holds", async () => {
     fakeLibraryServer({
       "GET /api/songs": songList(SONGS),
       "GET /api/library/trash": {
@@ -173,11 +199,100 @@ describe("the Songs section", () => {
     });
     await renderLive(<SongsInRouter />);
 
+    expect(
+      screen.queryByRole("list", { name: "Songs in the trash" }),
+    ).toBeNull();
+    show(/^Trash\s*1$/);
     const trash = screen.getByRole("list", { name: "Songs in the trash" });
     expect(trash).toHaveTextContent("Old - Song");
     expect(
       within(trash).getByRole("button", { name: "Restore Old - Song" }),
     ).toBeVisible();
+  });
+
+  it("shows one line a Song, and a Song's actions only once it is chosen", async () => {
+    screenFor(true);
+    fakeLibraryServer({ "GET /api/songs": songList(SONGS) });
+    await renderLive(<SongsInRouter />);
+
+    expect(screen.queryByRole("button", { name: /^Delete / })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Timing of/ })).toBeNull();
+    const row = choose("Waterloo");
+    expect(
+      within(row).getByRole("region", { name: "Fix Waterloo" }),
+    ).toBeVisible();
+    // Another Song's panel takes its place.
+    choose("Bohemian Rhapsody");
+    expect(screen.queryByRole("region", { name: "Fix Waterloo" })).toBeNull();
+    expect(
+      screen.getByRole("region", { name: "Fix Bohemian Rhapsody" }),
+    ).toBeVisible();
+  });
+
+  it("shows the first Song's panel beside the list where there is room", async () => {
+    screenFor(true, true);
+    fakeLibraryServer({ "GET /api/songs": songList(SONGS) });
+    await renderLive(<SongsInRouter />);
+
+    const panel = screen.getByRole("region", { name: "Fix Waterloo" });
+    expect(list().contains(panel)).toBe(false);
+    expect(
+      within(panel).getByRole("button", { name: "Delete Waterloo" }),
+    ).toBeVisible();
+  });
+
+  it("opens on the Song the Stage's Fix names, with a button to its Timing editor that the Stage decides", async () => {
+    screenFor(true, true);
+    fakeLibraryServer({ "GET /api/songs": songList(SONGS) });
+    const opened: string[] = [];
+    await renderLive(
+      <Songs
+        initialSong={2}
+        split
+        showTitle={false}
+        openTiming={(song) => opened.push(song.title)}
+      />,
+    );
+
+    const panel = screen.getByRole("region", {
+      name: "Fix Bohemian Rhapsody",
+    });
+    // No link: the Stage never navigates by itself (`noStageEntry.test.ts`).
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Songs" })).toBeNull();
+    act(() => {
+      fireEvent.click(
+        within(panel).getByRole("button", {
+          name: "Timing of Bohemian Rhapsody",
+        }),
+      );
+    });
+    expect(opened).toEqual(["Bohemian Rhapsody"]);
+  });
+
+  it("lists the Songs with no video, and the Library problems, under their filters", async () => {
+    fakeLibraryServer({
+      "GET /api/songs": songList([
+        SONGS[0] as SongSummary,
+        { ...(SONGS[1] as SongSummary), hasVideo: true },
+      ]),
+      "GET /api/library/problems": [
+        {
+          path: "Bad/bad.txt",
+          severity: "rejection",
+          reason: { code: "missingBpm" },
+        },
+      ],
+    });
+    await renderLive(<SongsInRouter />);
+
+    expect(rows()).toHaveLength(2);
+    show(/^No video\s*1$/);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toHaveTextContent("Waterloo");
+    show(/^Library problems\s*1$/);
+    expect(screen.getByText("Bad/bad.txt")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Rescan" })).toBeVisible();
   });
 
   it("says when nothing matches and when the Library is empty", async () => {
@@ -202,7 +317,7 @@ describe("the Songs section", () => {
     await renderLive(<SongsInRouter />);
 
     expect(
-      within(rows()[1] as HTMLElement).getByRole("link", {
+      within(choose("Bohemian Rhapsody")).getByRole("link", {
         name: "Timing of Bohemian Rhapsody",
       }),
     ).toHaveAttribute("href", "/admin/songs/2/timing");
@@ -217,7 +332,7 @@ describe("the Songs section", () => {
     fakeLibraryServer({ "GET /api/songs": songList(SONGS) });
     await renderLive(<SongsInRouter />);
 
-    const row = within(rows()[0] as HTMLElement);
+    const row = within(choose("Waterloo"));
     const timing = row.getByRole("link", { name: "Timing of Waterloo" });
     const remove = row.getByRole("button", { name: "Delete Waterloo" });
     expect(timing.classList).toContain("bg-ink-fill");
@@ -229,7 +344,7 @@ describe("the Songs section", () => {
     expect(remove.classList).not.toContain("bg-red");
     expect(remove.querySelector('[data-icon="trash"]')).not.toBeNull();
     expect(remove).toHaveTextContent("Delete");
-    // Timing comes first in the row.
+    // Timing comes first in the panel.
     expect(
       timing.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -240,7 +355,7 @@ describe("the Songs section", () => {
     fakeLibraryServer({ "GET /api/songs": songList(SONGS) });
     await renderLive(<SongsInRouter />);
 
-    const row = within(rows()[1] as HTMLElement);
+    const row = within(choose("Bohemian Rhapsody"));
     expect(
       row.getByRole("button", { name: "Fit to the singing" }),
     ).toBeVisible();
@@ -287,10 +402,14 @@ describe("the Songs section", () => {
       await renderLive(<SongsInRouter />);
 
       expect(
-        within(row(0)).queryByRole("button", { name: "Restore Original" }),
+        within(choose("Waterloo")).queryByRole("button", {
+          name: "Restore Original",
+        }),
       ).toBeNull();
       expect(
-        within(row(1)).getByRole("button", { name: "Restore Original" }),
+        within(choose("Bohemian Rhapsody")).getByRole("button", {
+          name: "Restore Original",
+        }),
       ).toBeVisible();
     });
 
@@ -307,6 +426,7 @@ describe("the Songs section", () => {
       });
       const live = await renderLive(<SongsInRouter />);
 
+      choose("Waterloo");
       press(restore()[0]);
       await settle();
       expect(server.count("POST /api/songs/1/restore-original")).toBe(1);
@@ -347,6 +467,7 @@ describe("the Songs section", () => {
       );
       await renderLive(<SongsInRouter />);
 
+      choose("Waterloo");
       press(restore()[0]);
       await settle();
       expect(within(row(0)).getByRole("alert")).toHaveTextContent(
@@ -379,6 +500,7 @@ describe("the Songs section", () => {
     }
 
     async function holdDelete(title: string, ms = HOLD_DURATION_MS) {
+      choose(title);
       vi.useFakeTimers();
       const button = screen.getByRole("button", { name: `Delete ${title}` });
       act(() => {
@@ -481,17 +603,10 @@ describe("the Songs section with a read-only Library", () => {
         "OpenStar cannot write to the songs folder /songs, so the Library is read-only",
       ),
     ).toBeVisible();
-    const writes = [
-      screen.getByRole("button", { name: "Restore Original" }),
-      screen.getByRole("button", { name: "Delete Waterloo" }),
-      screen.getByRole("button", { name: "Delete Bohemian Rhapsody" }),
-      screen.getByRole("button", { name: "Restore Old - Song" }),
-    ];
-    for (const button of writes)
+    // One Song's panel shows at a time, and the trash under its filter.
+    const tryWrite = (button: HTMLElement) => {
       expect(button).toHaveAttribute("aria-disabled", "true");
-
-    vi.useFakeTimers();
-    for (const button of writes) {
+      vi.useFakeTimers();
       act(() => {
         fireEvent.click(button);
         fireEvent.pointerDown(button);
@@ -502,8 +617,15 @@ describe("the Songs section with a read-only Library", () => {
       act(() => {
         fireEvent.pointerUp(button);
       });
-    }
-    vi.useRealTimers();
+      vi.useRealTimers();
+    };
+    choose("Waterloo");
+    tryWrite(screen.getByRole("button", { name: "Restore Original" }));
+    tryWrite(screen.getByRole("button", { name: "Delete Waterloo" }));
+    choose("Bohemian Rhapsody");
+    tryWrite(screen.getByRole("button", { name: "Delete Bohemian Rhapsody" }));
+    show(/^Trash/);
+    tryWrite(screen.getByRole("button", { name: "Restore Old - Song" }));
     await settle();
     expect(server.calls.filter((call) => !call.startsWith("GET "))).toEqual([]);
   });
@@ -535,8 +657,8 @@ describe("Restore Original while the Song plays on the Stage", () => {
       "GET /api/unlock": { unlocked: true },
     });
     const live = await renderLive((store) => <SongsInRouter store={store} />);
-    const buttons = () =>
-      screen.getAllByRole("button", { name: "Restore Original" });
+    const button = (title: string) =>
+      within(choose(title)).getByRole("button", { name: "Restore Original" });
     const told = (songId: number | null) =>
       live.receive({
         type: "liveState",
@@ -546,17 +668,21 @@ describe("Restore Original while the Song plays on the Stage", () => {
       });
 
     await told(1);
-    expect(buttons()[0]).toHaveAttribute("aria-disabled", "true");
-    expect(buttons()[1]).not.toHaveAttribute("aria-disabled", "true");
+    expect(button("Bohemian Rhapsody")).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.queryByText(REASON)).toBeNull();
+    expect(button("Waterloo")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getAllByText(REASON)).toHaveLength(1);
     act(() => {
-      fireEvent.click(buttons()[0] as HTMLElement);
+      fireEvent.click(button("Waterloo"));
     });
     await settle();
     expect(server.count("POST /api/songs/1/restore-original")).toBe(0);
 
     await told(null);
-    expect(buttons()[0]).not.toHaveAttribute("aria-disabled", "true");
+    expect(button("Waterloo")).not.toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByText(REASON)).toBeNull();
   });
 });

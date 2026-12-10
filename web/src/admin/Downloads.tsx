@@ -57,9 +57,10 @@ export function Downloads({
           foldOwnerDetail={foldOwnerDetail}
         />
       </div>
-      <MirrorPanel status={status} mirror={mirror} />
       <DownloadList store={store} />
       <UsdbBrowser />
+      {/* Below the search: the list's upkeep is not what the page is for. */}
+      <MirrorPanel status={status} mirror={mirror} />
     </section>
   );
 }

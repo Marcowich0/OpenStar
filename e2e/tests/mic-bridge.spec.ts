@@ -1,4 +1,4 @@
-import { expect, test } from "../fixtures";
+import { expect, openBackstage, test } from "../fixtures";
 
 // A Mic bridge on the Stage's Mics screen: `scripts/e2e.sh` starts the real
 // `openstar-mic-bridge --wav` on the fake mic's 4-channel WAV (the tone on
@@ -21,9 +21,8 @@ test("a Mic bridge in --wav mode shows moving meters on the Mics screen once app
     "data-scene",
     "songBrowser",
   );
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
-  const mics = stage.getByRole("dialog", { name: "Mics" });
+  await openBackstage(stage, "Sound check");
+  const mics = stage.getByRole("dialog", { name: "Sound check" });
 
   // The bridge waits for approval (a retry finds it approved already).
   const waiting = mics.getByRole("group", { name: "New bridges" });

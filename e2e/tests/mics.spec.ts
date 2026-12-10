@@ -1,7 +1,7 @@
-import { expect, test } from "../fixtures";
+import { expect, openBackstage, test } from "../fixtures";
 
 // The Mics screen with the Stage browser's own Local mics: opened from the
-// Menu pill, it lists Chromium's fake input devices (never the `default`
+// Backstage pill, it lists Chromium's fake input devices (never the `default`
 // alias) with a live meter each, and a channel switched on and off with the
 // keyboard is saved on the server at once. The Stage is on http://localhost,
 // without HTTPS.
@@ -16,11 +16,14 @@ test("the Stage lists, meters and switches on its own Local mics on the Mics scr
   );
   expect(new URL(stage.url()).hostname).toBe("localhost");
 
-  // Menu › Mics, by keyboard once the menu is open.
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Mics", exact: true }).focus();
+  // Backstage › Sound check, by keyboard once Backstage is open.
+  await stage.getByRole("button", { name: /^Backstage/ }).click();
+  await stage
+    .getByRole("navigation", { name: "Backstage sections" })
+    .getByRole("button", { name: "Sound check" })
+    .focus();
   await stage.keyboard.press("Enter");
-  const mics = stage.getByRole("dialog", { name: "Mics" });
+  const mics = stage.getByRole("dialog", { name: "Sound check" });
   const group = mics.getByRole("group", { name: "This browser" });
   await expect(group).toBeVisible();
   await expect(
@@ -86,10 +89,9 @@ test("a named Local mic keeps its name and switch across a reload that changes i
   micStage: stage,
 }) => {
   const openMics = async () => {
-    await stage.getByRole("button", { name: "Menu", exact: true }).click();
-    await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
+    await openBackstage(stage, "Sound check");
     return stage
-      .getByRole("dialog", { name: "Mics" })
+      .getByRole("dialog", { name: "Sound check" })
       .getByRole("group", { name: "This browser" });
   };
   const kept = async () => {
@@ -173,9 +175,8 @@ test("a Local mic's Mic threshold line moves 1 dB with the arrows, saved at once
     });
   });
   await stage.goto("/stage");
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
-  const mics = stage.getByRole("dialog", { name: "Mics" });
+  await openBackstage(stage, "Sound check");
+  const mics = stage.getByRole("dialog", { name: "Sound check" });
   // The first row with a meter, and its line. Rows keep arriving as the
   // browser's inputs and the bridge's channels are listed, so "the first row"
   // is pinned to its Local mic once chosen: a locator is looked up again on

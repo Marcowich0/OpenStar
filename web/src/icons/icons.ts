@@ -3,12 +3,15 @@
 // `icons.css`; `Icon` (ui/Icon.tsx) draws one by name.
 
 export const ICON_NAMES = [
+  "alert",
   "backspace",
   "check",
   "chevron",
   "close",
   "download",
   "fast-forward",
+  "home",
+  "image",
   "list",
   "lock",
   "mic",
@@ -21,13 +24,19 @@ export const ICON_NAMES = [
   "plus",
   "restart",
   "search",
+  "settings",
   "skip",
+  "sliders",
   "stop",
   "timing",
   "trash",
   "tv",
+  "undo",
+  "video",
   "volume",
   "volume-off",
+  "wand",
+  "wrench",
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];
