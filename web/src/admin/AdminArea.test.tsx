@@ -86,7 +86,7 @@ async function enterPin(pin: string) {
 
 const pad = () => screen.queryByRole("dialog", { name: "Admin PIN" });
 const lockButton = () => screen.queryByRole("button", { name: "Lock" });
-const SECTIONS = ["Downloads", "Songs", "Library problems", "Profiles"];
+const SECTIONS = ["Songs", "Downloads", "Profiles"];
 
 beforeEach(() => {
   // The router restores the scroll position, which jsdom does not implement.
@@ -101,7 +101,7 @@ afterEach(() => {
 });
 
 describe("the Admin area", () => {
-  it("opens without a PIN and links to its four sections", async () => {
+  it("opens without a PIN and links to its three sections", async () => {
     fakeServer();
     await renderAdmin();
 

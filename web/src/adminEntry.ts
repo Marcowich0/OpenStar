@@ -10,9 +10,8 @@
 //
 // This is the one module the Stage reaches the Admin area through, and the
 // only one that names its paths for it
-// (`admin/noStageEntry.test.ts`). The Stage offers it from the Menu (the
-// Admin area), the pause menu and the results screen (a Song's Timing
-// editor).
+// (`admin/noStageEntry.test.ts`). The Stage offers it from Backstage's Songs,
+// the pause menu and the results screen: a Song's Timing editor.
 
 import { useCallback } from "react";
 

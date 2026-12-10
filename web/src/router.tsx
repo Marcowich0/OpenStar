@@ -6,6 +6,7 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
+  redirect,
   type RouterHistory,
 } from "@tanstack/react-router";
 
@@ -96,15 +97,25 @@ const downloadsRoute = createRoute({
 });
 
 /**
- * `/admin/songs`, and `?search=<words>` to open it searched: the Stage's Fix
- * the timing on a browser without the full Timing editor (`adminEntry.ts`).
+ * `/admin/songs`, `?search=<words>` to open it searched (the Stage's Fix the
+ * timing on a browser without the full Timing editor, `adminEntry.ts`), and
+ * `?show=<filter>` to open it on Songs with no video, the Library problems
+ * or the trash.
  */
 const songsRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/songs",
-  validateSearch: (search: Record<string, unknown>): { search?: string } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { search?: string; show?: "noVideo" | "problems" | "trash" } => {
     const words = search["search"];
-    return typeof words === "string" && words !== "" ? { search: words } : {};
+    const show = search["show"];
+    return {
+      ...(typeof words === "string" && words !== "" ? { search: words } : {}),
+      ...(show === "noVideo" || show === "problems" || show === "trash"
+        ? { show }
+        : {}),
+    };
   },
   component: lazyRouteComponent(() => import("./admin/Songs"), "SongsPage"),
 });
@@ -126,13 +137,17 @@ const timingEditorRoute = createRoute({
   ),
 });
 
+/**
+ * `/admin/library-problems`: the Library problems, which the Songs section
+ * shows under its filter. The address stays for links to it.
+ */
 const libraryProblemsRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/library-problems",
-  component: lazyRouteComponent(
-    () => import("./admin/LibraryProblems"),
-    "LibraryProblems",
-  ),
+  beforeLoad: () => {
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- TanStack Router's redirect
+    throw redirect({ to: "/admin/songs", search: { show: "problems" } });
+  },
 });
 
 const profilesRoute = createRoute({

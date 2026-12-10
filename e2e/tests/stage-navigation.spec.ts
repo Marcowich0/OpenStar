@@ -1,11 +1,12 @@
 import type { Locator } from "@playwright/test";
 
-import { expect, newParty, test } from "../fixtures";
+import { expect, newParty, openBackstage, test } from "../fixtures";
 
 // The Stage computer reaches everything with buttons (Marc asked,
-// 2026-11-30): the Menu's Admin area opens in the Stage's own tab, the Admin
-// area leads back with Back to the Stage, and the song browser's Download
-// songs pill sits clear of the search row.
+// 2026-11-30): Backstage holds it in place on the Stage; a Song's Timing
+// editor, a desktop page of the Admin area, opens in the Stage's own tab and
+// leads back with Back to the Stage; and the Backstage pill sits clear of the
+// search row.
 
 async function box(locator: Locator) {
   const found = await locator.boundingBox();
@@ -13,18 +14,27 @@ async function box(locator: Locator) {
   return found ?? { x: 0, y: 0, width: 0, height: 0 };
 }
 
-test("the Menu opens the Admin area, and Back to the Stage comes back", async ({
+test("Backstage's Songs opens a Song's Timing editor, and Back to the Stage comes back", async ({
   stage,
 }) => {
   await newParty(stage);
   const frame = stage.locator("[data-stage-frame]");
   await expect(frame).toHaveAttribute("data-scene", "songBrowser");
 
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Admin area" }).click();
-  await expect(stage).toHaveURL(/\/admin$/);
+  await openBackstage(stage, "Songs");
+  await expect(stage).toHaveURL(/\/stage$/);
+  const songs = stage.getByRole("dialog", { name: "Songs" });
+  await songs
+    .getByRole("list", { name: "Songs in the Library" })
+    .getByRole("button", { name: /Steady Tone/ })
+    .click();
+  await songs
+    .getByRole("region", { name: "Fix Steady Tone" })
+    .getByRole("button", { name: "Timing of Steady Tone" })
+    .click();
+  await expect(stage).toHaveURL(/\/admin\/songs\/\d+\/timing$/);
   const sections = stage.getByRole("navigation", { name: "Admin sections" });
-  for (const name of ["Downloads", "Songs", "Library problems", "Profiles"]) {
+  for (const name of ["Songs", "Downloads", "Profiles"]) {
     await expect(sections.getByRole("link", { name })).toBeVisible();
   }
 
@@ -42,13 +52,13 @@ test("the Menu opens the Admin area, and Back to the Stage comes back", async ({
   await expect(stage.getByTestId("pill-row")).toBeVisible();
 });
 
-test("the Download songs pill sits clear of the open search row", async ({
+test("the Backstage pill's row sits clear of the open search row", async ({
   stage,
 }) => {
   await newParty(stage);
   const pill = stage
     .getByTestId("pill-row")
-    .getByRole("button", { name: "Download songs" });
+    .getByRole("button", { name: /^Queue/ });
   await expect(pill).toBeVisible();
 
   await stage.keyboard.press("/");

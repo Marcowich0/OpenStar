@@ -130,12 +130,19 @@ export function SongActionButtons({
   centrePair: boolean;
   className?: string;
 }) {
-  // `A` (Ⓧ on the pad) is + Queue anywhere on the song browser, but not
-  // while someone types in the search box.
+  const { openSongFix } = useStageFrame();
+  // `A` (Ⓧ on the pad) is + Queue anywhere on the song browser, and `F` is
+  // Fix (the chip under the Song's title, `SongInfo.tsx`), but not while
+  // someone types in the search box.
   useStageKeys({
     a: () => {
       if (isTextField(document.activeElement)) return false;
       actions.queue(song);
+      return true;
+    },
+    f: () => {
+      if (isTextField(document.activeElement)) return false;
+      openSongFix(song);
       return true;
     },
   });

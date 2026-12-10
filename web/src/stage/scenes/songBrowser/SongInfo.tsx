@@ -1,11 +1,16 @@
 // Below the carousel: the selected Song's title, artist and chips (Duet,
 // genre, year, length, best score). The block pops in on every change.
 // The best-score chip is a button: Enter (or a click) opens the Song detail.
+// Last in the row, Fix (`F`) opens the Song's panel in Backstage: its timing,
+// video, picture and Delete, for the Song that turned out wrong while
+// browsing.
 
 import type { SongSummary } from "../../../generated/SongSummary";
 import { t } from "../../../i18n/t";
 import { songLength } from "../../../phone/songs/SongTags";
 import { Chip, type ChipTone } from "../../../ui/Chip";
+import { Icon } from "../../../ui/Icon";
+import { KeyHint } from "../../input/KeyHint";
 
 export interface SongInfoProps {
   song: SongSummary;
@@ -13,6 +18,8 @@ export interface SongInfoProps {
   genre: string | null;
   /** Enter or a click on the best-score chip. */
   onBest: () => void;
+  /** Enter or a click on Fix. */
+  onFix: () => void;
   className?: string;
 }
 
@@ -22,6 +29,7 @@ export function SongInfo({
   song,
   genre,
   onBest,
+  onFix,
   className = "",
 }: SongInfoProps) {
   const chips: { key: string; tone: ChipTone; text: string }[] = [];
@@ -78,6 +86,20 @@ export function SongInfo({
             )}
           </li>
         ))}
+        <li>
+          <button
+            type="button"
+            aria-label={t("stage.browser.fix", { title: song.title })}
+            onClick={onFix}
+            className="cursor-pointer rounded-full"
+          >
+            <Chip className={`${CHIP_TEXT} gap-2.5`}>
+              <Icon name="wrench" className="size-7" />
+              {t("stage.browser.fixShort")}
+              <KeyHint keyName="F" />
+            </Chip>
+          </button>
+        </li>
       </ul>
     </div>
   );

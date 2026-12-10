@@ -30,6 +30,8 @@ Every new HTTP endpoint, in every area, is classified by this one rule.
 | Forget a Mic bridge (removes its approval token and its Local mics, with their Mic delays and bleed levels)             | Stage, Mics screen                           | Unlock plus press and hold | no                 |
 | Becoming the Stage: the first Stage on a fresh server, taking over by opening `/stage`, and "Make this the Stage again" | `/stage`                                     | PIN once per browser       | no                 |
 
+The Stage shows the Admin area's Songs, Downloads and Profiles sections in place, in Backstage; every action above is guarded there in the same way.
+
 Becoming the Stage is not an Unlock, and an Unlock does not make a browser the Stage. It needs Stage trust instead: `POST /api/stage/trust` checks the Admin PIN itself, through the same PIN check and wrong-guess wait as the Unlock, and remembers the browser by its own cookie. `GET /ws/stage`, which makes a browser the Stage, refuses one without Stage trust (`403 stagePinRequired`). Both are classified `NotGuarded` in `endpoints.rs`, because the guard there checks an Unlock, which these must not need. Their handlers do the check instead.
 
 Deleting a Profile is `DELETE /api/profiles/{id}`, classified `Guarded(Library::Untouched)`: it deletes kept data (the Profile and its Score records) and writes no Library file. The press and hold is the Admin area's; the server needs only the Unlock.
@@ -72,7 +74,7 @@ A Phone's Fit to the singing starts with `POST /api/songs/{id}/auto-fit`, classi
 - Calibrate mics and "Calibrate this mic now";
 - Check A/V sync, and reading and setting a browser's own A/V offset at its output (`GET /api/av-offset`, `PUT /api/av-offset`);
 - setting the OpenStar volume, from the Stage or a Remote, a step (`stepVolume`) or a value (`setVolume`, Options › Sound's Reset);
-- reading and setting the Stage options in Menu › Options (`GET /api/stage-options`, `PUT /api/stage-options`), and from a Phone's Stage tab (the WebSocket's `setStageOptions`): they change how the Stage plays and looks, never a Library file, and delete no kept data;
+- reading and setting the Stage options in Backstage › Options (`GET /api/stage-options`, `PUT /api/stage-options`), and from a Phone's Stage tab (the WebSocket's `setStageOptions`): they change how the Stage plays and looks, never a Library file, and delete no kept data;
 - hiding the join card;
 - on the Mics screen: switching Local mics on and off, renaming a Local mic, Find it, and setting a Mic threshold;
 - a Phone's Mic threshold set by hand, from that Phone's own meter or from its Line-up seat on the Stage;

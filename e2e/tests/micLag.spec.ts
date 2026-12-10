@@ -1,8 +1,14 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
-import { expect, FIXTURE_SONGS, newParty, test } from "../fixtures";
+import {
+  expect,
+  FIXTURE_SONGS,
+  newParty,
+  openBackstage,
+  test,
+} from "../fixtures";
 
-// Show mic lag (the Stage option, switched from Menu › Mics): while a Song
+// Show mic lag (the Stage option, switched from Backstage › Sound check): while a Song
 // plays, the sing screen shows each seated Player's lag. A Local mic of the
 // shared `--wav` Mic bridge (`scripts/e2e.sh`, the tone on channel 0) sings,
 // so the readout has real readings: the pitch line's delay, how late the
@@ -51,11 +57,10 @@ async function songId(request: APIRequestContext, path: string) {
   return song.id;
 }
 
-/** Opens Menu › Mics, with the bridge approved if it was waiting. */
+/** Opens Backstage › Sound check, with the bridge approved if it was waiting. */
 async function openMics(stage: Page) {
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
-  const mics = stage.getByRole("dialog", { name: "Mics" });
+  await openBackstage(stage, "Sound check");
+  const mics = stage.getByRole("dialog", { name: "Sound check" });
   const waiting = mics.getByRole("group", { name: "New bridges" });
   const bridge = mics.getByTestId("mics-bridge");
   await expect(waiting.or(bridge).first()).toBeVisible({ timeout: 15_000 });
@@ -91,10 +96,12 @@ async function setMics(stage: Page, input1On: boolean, showMicLag?: boolean) {
     await expect(lag).toHaveAttribute("aria-checked", String(showMicLag));
   }
   await stage.keyboard.press("Escape");
-  await expect(stage.getByRole("dialog", { name: "Mics" })).toHaveCount(0);
+  await expect(stage.getByRole("dialog", { name: "Sound check" })).toHaveCount(
+    0,
+  );
 }
 
-test("Show mic lag, switched on from Menu › Mics, shows a Mic bridge Player's live lag on the sing screen", async ({
+test("Show mic lag, switched on from Backstage › Sound check, shows a Mic bridge Player's live lag on the sing screen", async ({
   stage,
   openPhone,
   request,

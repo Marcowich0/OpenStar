@@ -1,4 +1,4 @@
-// The Mics screen (Menu › Mics, v1 spec #51), in groups: This browser
+// The Mics screen (Backstage › Sound check, v1 spec #51), in groups: This browser
 // (every channel the Stage browser can read as a Local mic, each with its
 // editable name, a live level meter and an on/off switch, then every kept
 // Local mic of this browser whose id is not present as "<name> · not found"
@@ -24,7 +24,7 @@
 // Check my mic on its Stage tab), and "Mic on" or "Mic off" with how to
 // turn it on. A Phone has no switch: it is a Mic once seated.
 // At the top, "Show mic lag" (the Stage option of the same name, also in
-// Menu › Options): while on, each Phone's row shows how its readings reach
+// Backstage › Options): while on, each Phone's row shows how its readings reach
 // the Stage (`stage/micLag/StageMicReports.tsx`, the figures the Phone's
 // Check my mic asks for), and the sing screen shows every seated Player's
 // lag, whatever their Mic (`stage/micLag/MicLagReadout.tsx`). Only Phones

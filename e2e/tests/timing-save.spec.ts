@@ -7,6 +7,7 @@ import {
   becomeStageWithPin,
   expect,
   fixtureLibraryFile,
+  openSongPanel,
   test,
 } from "../fixtures";
 
@@ -67,6 +68,7 @@ test("a Timing edit is saved from the browser and only its line changes on disk"
 
     // 3. The Timing editor on the fixture Song; #GAP 2000 → 2250.
     await page.goto("/admin/songs");
+    await openSongPanel(page, "Steady Tone");
     await page.getByRole("link", { name: "Timing of Steady Tone" }).click();
     await expect(
       page.getByRole("heading", {
@@ -120,13 +122,11 @@ test("a Timing edit is saved from the browser and only its line changes on disk"
 
     // 6. Restore Original puts the fixture Song back as it was.
     await page.goto("/admin/songs");
-    const row = page
-      .getByRole("list", { name: "Songs in the Library" })
-      .getByRole("listitem")
-      .filter({ hasText: "Steady Tone" });
-    await row.getByRole("button", { name: "Restore Original" }).click();
+    await openSongPanel(page, "Steady Tone");
+    const panel = page.getByRole("region", { name: "Fix Steady Tone" });
+    await panel.getByRole("button", { name: "Restore Original" }).click();
     await expect(
-      row.getByRole("button", { name: "Restore Original" }),
+      panel.getByRole("button", { name: "Restore Original" }),
     ).toHaveCount(0);
     await expect.poll(() => bytesOf(ORIGINAL)).toBeNull();
     expect(await bytesOf(SONG)).toEqual(before);

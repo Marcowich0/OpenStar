@@ -1,8 +1,8 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
-import { expect, newParty, test } from "../fixtures";
+import { expect, newParty, openBackstage, test } from "../fixtures";
 
-// Check A/V sync (#163) in real Chromium: the Stage opens it from the Menu
+// Check A/V sync (#163) in real Chromium: the Stage opens it from Backstage
 // pill with no Admin PIN, the ball bounces on the canvas while the clicks
 // play, ←/→ on the Stage and −/+ on a Phone's Stage tab step the Stage's
 // own A/V offset (saved at once, so a reopened check shows it), and Done on
@@ -45,9 +45,11 @@ test("the Stage and a Phone set the A/V offset by eye and ear", async ({
   await joinAs(other, code, await createProfile(request, "lime"));
   await other.getByRole("tab", { name: "Stage" }).click();
 
-  // From the Stage's Menu pill.
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Check A/V sync" }).click();
+  // From Backstage's Sound check.
+  await openBackstage(stage, "Sound check");
+  await stage
+    .getByRole("button", { name: "Check A/V sync", exact: true })
+    .click();
   const check = stage.getByRole("dialog", { name: "Check A/V sync" });
   await expect(check).toBeVisible();
   const value = check.getByTestId("av-sync-value");

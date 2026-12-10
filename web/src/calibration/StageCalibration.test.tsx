@@ -1,4 +1,4 @@
-// Calibrate mics on the Stage (#170): the Menu pill asks the server to open
+// Calibrate mics on the Stage (#170): Backstage's Sound check asks the server to open
 // the run, and the overlay follows the run the server holds: the checklist
 // of joined Phones, each chosen Mic waiting or ready with Go, the tones on
 // the Stage's gain chain, and one result row per Mic.
@@ -127,10 +127,11 @@ const CHECKLIST: CalibrationRun = {
 };
 
 describe("Calibrate mics on the Stage", () => {
-  it("starts from the Menu pill with no Admin PIN, and opens once the server holds the run", () => {
+  it("starts from Backstage's Sound check with no Admin PIN, and opens once the server holds the run", () => {
     const { sent, tell } = renderStage();
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Calibrate mics" }));
+    fireEvent.click(screen.getByRole("button", { name: "Backstage" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sound check" }));
+    fireEvent.click(screen.getByRole("button", { name: "Calibrate mics" }));
     expect(sent.at(-1)).toEqual({ type: "openCalibration" });
     expect(dialog()).toBeNull();
 

@@ -2,7 +2,7 @@
 // Sound, each with its rows and an Advanced fold for the rarer ones. Each row
 // has its name, a short explanation, its default, its control and Reset
 // (greyed at the default). It takes the options and a change callback and
-// knows nothing of where it is shown, so the Stage's Menu › Options and a
+// knows nothing of where it is shown, so the Stage's Backstage › Options and a
 // Phone render the same list. Every control is a button, so the Stage's
 // arrow keys reach them all.
 //

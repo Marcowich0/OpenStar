@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { ADMIN_PIN, expect, newParty, test } from "../fixtures";
+import { ADMIN_PIN, expect, newParty, openBackstage, test } from "../fixtures";
 import { startMicBridge } from "../bridge";
 import {
   createProfile,
@@ -68,10 +68,9 @@ test("flow 5: a Mic bridge in WAV-file mode is approved on the Mics screen, its 
   try {
     const frame = stage.locator("[data-stage-frame]");
 
-    // Menu › Mics: the bridge waits for approval with the code it shows.
-    await stage.getByRole("button", { name: "Menu", exact: true }).click();
-    await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
-    const mics = stage.getByRole("dialog", { name: "Mics" });
+    // Backstage › Sound check: the bridge waits for approval with the code it shows.
+    await openBackstage(stage, "Sound check");
+    const mics = stage.getByRole("dialog", { name: "Sound check" });
     const approvalCode = await bridge.approvalCode();
     const approve = mics
       .getByRole("group", { name: "New bridges" })

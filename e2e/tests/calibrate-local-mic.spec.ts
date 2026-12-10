@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "../fixtures";
+import { expect, openBackstage, test } from "../fixtures";
 
 // "Calibrate this mic now" (#210) with the Stage browser's own Local mic:
 // switching it on in the Mics screen offers the run, accepting starts it with
@@ -32,9 +32,8 @@ test("Calibrate this mic now runs the tones with only that Local mic, and a late
     "data-scene",
     "songBrowser",
   );
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
-  const mics = stage.getByRole("dialog", { name: "Mics" });
+  await openBackstage(stage, "Sound check");
+  const mics = stage.getByRole("dialog", { name: "Sound check" });
   const group = mics.getByRole("group", { name: "This browser" });
   const firstRow = group.locator("li[data-local-mic]").first();
   await expect(firstRow).toBeVisible();
@@ -69,9 +68,9 @@ test("Calibrate this mic now runs the tones with only that Local mic, and a late
   await expect(calibrate).toBeHidden();
 
   // A later Calibrate mics run lists it, unticked.
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
+  await openBackstage(stage, "Sound check");
   await stage
-    .getByRole("menuitem", { name: "Calibrate mics", exact: true })
+    .getByRole("button", { name: "Calibrate mics", exact: true })
     .click();
   const box = calibrate.getByRole("checkbox", { name });
   await expect(box).toHaveAttribute("aria-checked", "false");
@@ -83,8 +82,7 @@ test("Calibrate this mic now runs the tones with only that Local mic, and a late
   await expect(calibrate).toBeHidden();
 
   // Switched off again, so the tests after this one start with none on.
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Mics", exact: true }).click();
+  await openBackstage(stage, "Sound check");
   await row.getByRole("switch").click();
   await expect(row.getByRole("switch")).toHaveAttribute(
     "aria-checked",

@@ -1,8 +1,14 @@
-import { FAKE_USDB_URL, expect, newParty, test } from "../fixtures";
+import {
+  expect,
+  FAKE_USDB_URL,
+  newParty,
+  openBackstage,
+  test,
+} from "../fixtures";
 
 // Downloads on the Stage (Marc asked for it, 2026-11-27) in real Chromium,
-// against the fake USDB: the song browser's Download songs pill (and the
-// Menu's Download songs) opens the Admin area's Downloads page full screen, as an overlay, so `/stage` stays open under it. It fits the
+// against the fake USDB: Backstage's Download songs shows the Admin area's
+// Downloads page in place, so `/stage` stays open under it. It fits the
 // screen, its search box takes typing (S is a letter there, not the Songs
 // overlay) and ↓ leaves the box, and Esc closes the overlay.
 
@@ -29,10 +35,7 @@ test("the Stage opens Download songs from the song browser, in place", async ({
     ],
   });
 
-  await stage
-    .getByTestId("pill-row")
-    .getByRole("button", { name: "Download songs" })
-    .click();
+  await openBackstage(stage, "Download songs");
   const overlay = stage.getByRole("dialog", { name: "Download songs" });
   await expect(overlay).toBeVisible();
   await expect(stage).toHaveURL(/\/stage$/);
@@ -94,8 +97,7 @@ test("without USDB credentials the Stage says Downloads aren't set up yet, the v
   );
   await newParty(stage);
 
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Download songs" }).click();
+  await openBackstage(stage, "Download songs");
   const overlay = stage.getByRole("dialog", { name: "Download songs" });
   await expect(overlay.getByText("Downloads aren't set up yet.")).toBeVisible();
   const detail = overlay.getByText(/OPENSTAR_USDB_USERNAME/);

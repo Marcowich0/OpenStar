@@ -68,7 +68,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Menu › Options", () => {
+describe("Backstage › Options", () => {
   it("shows every option in its group with an explanation, at the defaults", async () => {
     await setup();
     openAdvanced("sound");

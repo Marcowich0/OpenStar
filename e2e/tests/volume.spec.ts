@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, newParty, test } from "../fixtures";
+import { expect, newParty, openBackstage, test } from "../fixtures";
 import { createProfile } from "../flows";
 
 // The OpenStar volume (#157): `+` and `-` on the Stage step it through the
@@ -66,8 +66,7 @@ test("the OpenStar volume in Options and on the Phone's Stage tab stay in sync b
   await phone.getByRole("tab", { name: "Stage" }).click();
   const control = phone.getByRole("group", { name: "Volume" });
 
-  await stage.getByRole("button", { name: "Menu", exact: true }).click();
-  await stage.getByRole("menuitem", { name: "Options" }).click();
+  await openBackstage(stage, "Options");
   const onStage = stage
     .getByRole("dialog", { name: "Options" })
     .locator('[data-option="openStarVolume"]');

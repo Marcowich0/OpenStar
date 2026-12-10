@@ -163,7 +163,7 @@ function Singing({
   // `?perf`: the frame-time overlay; `?perf&lanes=8`: synthetic lanes drawn
   // instead of the Line-up's, which then show no real Player's Score (#227).
   const perf = useStagePerf(view);
-  // Chosen at Start (#263) from Menu › Options and the Song's media: the
+  // Chosen at Start (#263) from Backstage › Options and the Song's media: the
   // video, the background image, or the blobs. Without the Song video, the
   // video still plays hidden when it carries the sound.
   const background = view.state.background;

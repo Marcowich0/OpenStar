@@ -1,27 +1,40 @@
 import { describe, expect, it } from "vitest";
 
-// The Stage never names an Admin area path itself and imports no Admin area
-// code, with one exception. Marc asked (2026-11-30) that everything be
-// reachable from the Stage computer with buttons, so the Stage opens the
-// Admin area (its Menu's Admin area, and Fix the timing on the pause menu and
-// the results screen), but only through `adminEntry.ts`: one module knows the
-// paths, opens them in the Stage's tab with a whole page load, and marks the
-// tab, so the Admin area shows Back to the Stage.
+// The Stage never names an Admin area path itself, with one way out. Marc
+// asked (2026-11-30) that everything be reachable from the Stage computer
+// with buttons, so the Stage opens a Song's Timing editor, a desktop page of
+// the Admin area (Backstage's Songs section, and Fix the timing on the pause
+// menu and the results screen), but only through `adminEntry.ts`: one module
+// knows the paths, opens them in the Stage's tab with a whole page load, and
+// marks the tab, so the Admin area shows Back to the Stage.
 //
-// The exception: Marc asked for Downloads on the Stage (2026-11-27), because
-// the Stage computer is sometimes a TV with no second tab at hand. The Menu's
-// Download songs overlay (`stage/overlays/DownloadsOverlay.tsx`) shows the
-// Admin area's Downloads page in place (full screen since 2026-11-29), still
-// without navigating, and starting a Download there stays guarded by the
-// Admin PIN. That file may import `admin/Downloads`, and nothing else from
-// `admin/`; and the Downloads page, with the Admin area modules and the
-// `downloads/` parts it pulls in, never navigates either.
+// Everything else of the Admin area the Stage shows in place, never
+// navigating, and its guarded actions stay guarded by the Admin PIN:
+// Downloads (Marc asked for it on the Stage, 2026-11-27) through
+// `stage/overlays/DownloadsOverlay.tsx`, and Songs and Profiles through
+// Backstage (`backstage/`, 2026-12-10). Only those files may import Admin
+// area code. The Downloads page, with the Admin area modules and the
+// `downloads/` parts it pulls in, never navigates either; the Songs section
+// holds the link to the Timing editor, which Backstage replaces with a
+// button that leaves through `adminEntry.ts` (`Songs.test.tsx`).
 const stageSources = import.meta.glob<string>(
   ["../stage/**/*.{ts,tsx}", "!../stage/**/*.test.{ts,tsx}"],
   { query: "?raw", import: "default", eager: true },
 );
 
 const DOWNLOADS_OVERLAY = "../stage/overlays/DownloadsOverlay.tsx";
+
+/** Backstage: on the Stage, outside `stage/`, and held to the same rules. */
+const backstageSources = import.meta.glob<string>(
+  ["../backstage/**/*.{ts,tsx}", "!../backstage/**/*.test.{ts,tsx}"],
+  { query: "?raw", import: "default", eager: true },
+);
+
+/** The Admin area code Backstage shows in place. */
+const BACKSTAGE_ADMIN: Record<string, string[]> = {
+  "../backstage/BackstageSongs.tsx": ["Profiles", "Songs"],
+  "../backstage/Overview.tsx": ["useLiveJobs"],
+};
 
 /** The Admin area modules the Downloads page brings onto the Stage. */
 const downloadsSources = import.meta.glob<string>(
@@ -62,15 +75,24 @@ describe("the Stage", () => {
     },
   );
 
+  it.each(Object.entries(backstageSources))(
+    "%s names no Admin area path and imports only the Admin area code it shows",
+    (file, source) => {
+      expect(source).not.toMatch(/["'`]\/admin\b/);
+      expect(source).not.toMatch(/@tanstack\/react-router/);
+      expect(adminImports(source).sort()).toEqual(BACKSTAGE_ADMIN[file] ?? []);
+    },
+  );
+
   it("opens the Admin area through adminEntry.ts", () => {
-    const users = Object.entries(stageSources)
+    const users = Object.entries({ ...stageSources, ...backstageSources })
       .filter(([, source]) =>
         /from\s+["'](?:\.\.\/)+adminEntry["']/.test(source),
       )
       .map(([file]) => file)
       .sort();
     expect(users).toEqual([
-      "../stage/frame/PillRow.tsx",
+      "../backstage/BackstageSongs.tsx",
       "../stage/scenes/results/ResultsScene.tsx",
       "../stage/scenes/sing/SingScene.tsx",
     ]);

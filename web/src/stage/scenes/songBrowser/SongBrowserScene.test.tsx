@@ -374,7 +374,7 @@ describe("the song browser", () => {
     expect(queue).toContainElement(document.activeElement as HTMLElement);
   });
 
-  it("shows Duet, genre, year, length and the best score as chips", () => {
+  it("shows Duet, genre, year, length and the best score as chips, then Fix", () => {
     setup();
     const chips = within(info()).getAllByRole("listitem");
     expect(chips.map((c) => c.textContent)).toEqual([
@@ -383,6 +383,7 @@ describe("the song browser", () => {
       "1982",
       "3:53",
       "Best 9,480 · Sofie",
+      "FixF",
     ]);
   });
 
@@ -390,7 +391,7 @@ describe("the song browser", () => {
     setup();
     press("ArrowRight");
     const chips = within(info()).getAllByRole("listitem");
-    expect(chips.map((c) => c.textContent)).toEqual(["3:53"]);
+    expect(chips.map((c) => c.textContent)).toEqual(["3:53", "FixF"]);
   });
 
   it("steps the selected Song with ← and →, wrapping round", () => {
@@ -475,11 +476,22 @@ describe("the song browser", () => {
     expect(document.querySelector('[data-overlay="downloads"]')).not.toBeNull();
   });
 
-  it("has a Download songs pill beside Queue and People", () => {
+  it("has a Backstage pill beside Queue and People", () => {
     setup();
     const pills = within(screen.getByTestId("pill-row"));
-    click(pills.getByRole("button", { name: "Download songs" }));
-    expect(document.querySelector('[data-overlay="downloads"]')).not.toBeNull();
+    click(pills.getByRole("button", { name: "Backstage" }));
+    expect(document.querySelector('[data-overlay="backstage"]')).not.toBeNull();
+  });
+
+  it("opens Backstage's Songs on the selected Song from Fix, and with F", () => {
+    setup();
+    const title = screen.getByRole("heading", { level: 1 }).textContent;
+    click(screen.getByRole("button", { name: `Fix ${title}` }));
+    expect(document.querySelector('[data-overlay="songs"]')).not.toBeNull();
+    press("Escape");
+    expect(document.querySelector("[data-overlay]")).toBeNull();
+    press("f");
+    expect(document.querySelector('[data-overlay="songs"]')).not.toBeNull();
   });
 });
 

@@ -60,7 +60,7 @@ const LANE_REACH = {
 const STAR = "M32 4l8 18 19 2-14 13 4 19-17-10-17 10 4-19L5 24l19-2z";
 
 export function SongBrowserScene() {
-  const { store, openSongDetail, openOverlay } = useStageFrame();
+  const { store, openSongDetail, openSongFix, openOverlay } = useStageFrame();
   const actions = useSongActions();
   // `/` opens the search, which narrows the carousel (#179).
   const { songs, filters, narrowed } = useStageSongs();
@@ -125,8 +125,8 @@ export function SongBrowserScene() {
         {t("stage.logo")}
       </header>
 
-      {/* Right of the logo, clear of the pill row (its Download songs pill
-          too: `e2e/tests/stage-navigation.spec.ts`); the box opens in place
+      {/* Right of the logo, clear of the pill row
+          (`e2e/tests/stage-navigation.spec.ts`); the box opens in place
           of the Search button, and the chips row runs under it. */}
       <StageSongSearch
         filters={filters}
@@ -182,6 +182,9 @@ export function SongBrowserScene() {
               genre={detail?.song.headers.genre ?? null}
               onBest={() => {
                 openSongDetail(song);
+              }}
+              onFix={() => {
+                openSongFix(song);
               }}
               className="absolute inset-x-0 top-[670px]"
             />

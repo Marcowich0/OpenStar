@@ -1,4 +1,4 @@
-// The Downloads page on the Stage (Menu → Downloads): the Admin
+// The Downloads page on the Stage (Backstage › Download songs): the Admin
 // area's Downloads page (`admin/Downloads.tsx`), full screen. Marc asked for
 // Downloads on the Stage (2026-11-27): the Stage computer is sometimes a
 // desktop with a keyboard and mouse, sometimes a TV; and for a page rather

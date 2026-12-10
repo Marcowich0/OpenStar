@@ -159,12 +159,12 @@ const searchBox = () =>
 
 async function openDownloads() {
   act(() => {
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Backstage" }));
   });
-  const menu = screen.getByRole("menu", { name: "Menu" });
+  const rail = screen.getByRole("navigation", { name: "Backstage sections" });
   act(() => {
     fireEvent.click(
-      within(menu).getByRole("menuitem", { name: "Download songs" }),
+      within(rail).getByRole("button", { name: "Download songs" }),
     );
   });
   await settle();
@@ -172,7 +172,7 @@ async function openDownloads() {
 }
 
 describe("the Stage's Downloads overlay", () => {
-  it("opens from the Menu with the Admin area's Downloads section", async () => {
+  it("opens from Backstage with the Admin area's Downloads section", async () => {
     await setup();
     const dialog = await openDownloads();
 
@@ -244,11 +244,11 @@ describe("the Stage's Downloads overlay", () => {
     const dialog = await openDownloads();
     stackFocusables(dialog);
 
-    // ↓ walks from the close button over the mirror's two buttons to the
-    // search box.
-    expect(document.activeElement).toHaveAccessibleName("Close");
-    key("ArrowDown");
-    key("ArrowDown");
+    // ↓ walks from the rail's last button to the search box, the section's
+    // first control (the list's upkeep is below the results).
+    act(() => {
+      screen.getByRole("button", { name: "Back to the Stage" }).focus();
+    });
     key("ArrowDown");
     expect(document.activeElement).toBe(searchBox());
 
@@ -274,14 +274,12 @@ describe("the Stage's Downloads overlay", () => {
     key("ArrowUp");
     expect(document.activeElement).toBe(searchBox());
     key("ArrowUp");
-    expect(document.activeElement).toHaveAccessibleName(
-      "Fetch the whole list again",
-    );
+    expect(document.activeElement).toHaveAccessibleName("Back to the Stage");
   });
 
-  it("closes on Esc and gives the focus back to Menu", async () => {
+  it("closes on Esc and gives the focus back to Backstage", async () => {
     await setup();
-    const setupPill = screen.getByRole("button", { name: "Menu" });
+    const setupPill = screen.getByRole("button", { name: "Backstage" });
     act(() => {
       setupPill.focus();
     });

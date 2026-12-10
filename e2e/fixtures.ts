@@ -165,6 +165,49 @@ export async function newParty(stage: Page): Promise<string> {
 }
 
 /**
+ * Opens the panel of the Song titled `title` in the Songs section (the Admin
+ * area's, or Backstage's): its row in the list, unless its panel shows
+ * already. The Song's actions (Timing, Video, Picture, Delete) are in it.
+ */
+export async function openSongPanel(page: Page, title: string): Promise<void> {
+  const row = page
+    .getByRole("list", { name: "Songs in the Library" })
+    .getByRole("button", { name: new RegExp(title) })
+    .first();
+  if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
+  await expect(
+    page.getByRole("region", { name: `Fix ${title}` }),
+  ).toBeVisible();
+}
+
+/** A section of Backstage, by its name in the rail. */
+export type BackstageSection =
+  | "Overview"
+  | "Songs"
+  | "Download songs"
+  | "Sound check"
+  | "Profiles"
+  | "Options";
+
+/**
+ * Opens Backstage on `section`: its pill in the Stage's pill row (unless
+ * Backstage is open already), then the section's entry in the rail, which
+ * may carry a count.
+ */
+export async function openBackstage(
+  stage: Page,
+  section: BackstageSection,
+): Promise<void> {
+  const rail = stage.getByRole("navigation", { name: "Backstage sections" });
+  if (!(await rail.isVisible()))
+    await stage.getByRole("button", { name: /^Backstage/ }).click();
+  await rail
+    .getByRole("button", { name: new RegExp(`^${section}\\s*\\d*$`) })
+    .click();
+  await expect(stage.getByRole("dialog", { name: section })).toBeVisible();
+}
+
+/**
  * Opens the song browser's join card, which a new Stage browser shows hidden
  * to its "Join · 4821" chip, and waits for its Hide pill.
  */

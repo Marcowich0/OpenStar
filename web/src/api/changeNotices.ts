@@ -35,7 +35,7 @@ export const QUERIES_BY_TOPIC: Record<ChangeTopic, readonly QueryKey[]> = {
   micBridges: [micBridgesQuery.queryKey],
   // The mirror's status; #193's USDB search keys start with "usdb" too.
   usdbMirror: [["usdb"]],
-  // The Stage options (Menu › Options).
+  // The Stage options (Backstage › Options).
   stageOptions: [stageOptionsKey],
 };
 

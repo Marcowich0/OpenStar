@@ -35,25 +35,32 @@ export function afterRescan(
 }
 
 export function LibraryProblems() {
-  const problems = useQuery(libraryProblemsQuery);
   return (
     <AdminSection title={t("admin.libraryProblems")}>
-      <div className="flex flex-col gap-4">
-        <p>{t("admin.libraryProblems.intro")}</p>
-        <Rescan />
-        {problems.data ? (
-          <ProblemList problems={problems.data} />
-        ) : (
-          <p className="py-4 text-center">
-            {t(
-              problems.isError
-                ? "admin.libraryProblems.failed"
-                : "admin.libraryProblems.loading",
-            )}
-          </p>
-        )}
-      </div>
+      <LibraryProblemsBody />
     </AdminSection>
+  );
+}
+
+/** The section's content alone: the Songs section shows it under its filter. */
+export function LibraryProblemsBody() {
+  const problems = useQuery(libraryProblemsQuery);
+  return (
+    <div className="flex flex-col gap-4">
+      <p>{t("admin.libraryProblems.intro")}</p>
+      <Rescan />
+      {problems.data ? (
+        <ProblemList problems={problems.data} />
+      ) : (
+        <p className="py-4 text-center">
+          {t(
+            problems.isError
+              ? "admin.libraryProblems.failed"
+              : "admin.libraryProblems.loading",
+          )}
+        </p>
+      )}
+    </div>
   );
 }
 
