@@ -15,6 +15,7 @@
 //!
 //! - [`FakeYtDlpReleases`] stands in for yt-dlp's releases on GitHub, for the
 //!   self-update; the app is pointed at it or at a closed local port.
+//! - [`FakeSongMaker`] stands in for the Song maker container.
 //! - [`BridgeLauncher`] starts and stops Mic bridge processes on this machine
 //!   over HTTP, for a Playwright spec that cannot run the bridge itself.
 //!
@@ -33,6 +34,7 @@ mod executable;
 pub mod fake_mic;
 pub mod fixture_library;
 mod media;
+mod song_maker;
 mod usdb;
 mod ytdlp;
 mod ytdlp_releases;
@@ -41,6 +43,7 @@ pub use app::{AppFolders, DEFAULT_ADMIN_PIN, TestApp, TestAppBuilder, WsClient, 
 pub use bridge_launcher::{BridgeLauncher, LaunchSettings};
 pub use executable::write_executable;
 pub use media::{Media, Signal, placeholder_media};
+pub use song_maker::{FakeSongMaker, MADE_TEXT, MakeRequest, SongMakerAnswer};
 pub use usdb::{FakeSong, FakeUsdb, RecordedRequest, Scripted};
 pub use ytdlp::{STUB_SCRIPT, YtDlpStub, YtDlpStubBehaviour, read_calls as read_ytdlp_calls};
 pub use ytdlp_releases::{FakeYtDlpReleases, RELEASE_BINARY, RELEASE_SUMS};

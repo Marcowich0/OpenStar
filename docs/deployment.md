@@ -4,13 +4,16 @@ This guide is for the person who runs the server: on Unraid, or anywhere with Do
 Compose. OpenStar is one Docker image, `ghcr.io/marcowich0/openstar`, with two volumes
 and a few environment variables. There is no config file and no settings screen.
 
-The repository has two example compose files:
+The repository has three example compose files:
 
 - [`compose.yaml`](../compose.yaml): OpenStar on its own, on plain HTTP. Good for trying
   it out on one computer.
 - [`compose.caddy.yaml`](../compose.caddy.yaml): OpenStar behind Caddy with HTTPS. This
   is what you need for Phones to sing. It is an **example** for one DNS provider
   (Cloudflare); see [HTTPS for Phones](#https-for-phones).
+- [`compose.song-maker.yaml`](../compose.song-maker.yaml): an optional addition to either,
+  which makes Songs from videos when USDB has no text for them. See
+  [The Song maker](song-maker.md).
 
 ## Local network only
 
@@ -157,6 +160,7 @@ Every setting is an environment variable. An empty value counts as not set.
 | `OPENSTAR_PUBLIC_URL`                                     | not set                                     | The join address for the QR code and the Mic bridge install line, such as `https://openstar.example.com`. Must start with `http://` or `https://`.                                                                                                                                           |
 | `OPENSTAR_USDB_USERNAME` or `OPENSTAR_USDB_USERNAME_FILE` | not set                                     | Your USDB login, for Downloads. Set both the username and the password, or neither. Without them the Downloads screen says how to set them.                                                                                                                                                  |
 | `OPENSTAR_USDB_PASSWORD` or `OPENSTAR_USDB_PASSWORD_FILE` | not set                                     | The USDB password that goes with the username.                                                                                                                                                                                                                                               |
+| `OPENSTAR_SONG_MAKER_URL`                                 | not set                                     | The address of the Song maker, such as `http://song-maker:8081`, for making Songs from videos. Must start with `http://` or `https://`. Without it the Downloads screen says how to set it up. See [The Song maker](song-maker.md).                                                          |
 | `OPENSTAR_YTDLP_AUTOUPDATE`                               | `true`                                      | `true` or `false`. With `false`, OpenStar uses the yt-dlp in the image and never updates its own copy in `/appdata/bin`.                                                                                                                                                                     |
 | `OPENSTAR_LOG`                                            | `info`                                      | How much goes to the log, in `RUST_LOG` syntax: `warn`, `info`, `debug`, or for example `openstar=debug,warn`. Logs are plain text on stdout (`docker logs`).                                                                                                                                |
 | `OPENSTAR_SONGS_DIR`                                      | `/songs`                                    | Where the Library is. Leave it alone in Docker: mount your songs on `/songs` instead. It's for running OpenStar outside Docker.                                                                                                                                                              |

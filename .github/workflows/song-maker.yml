@@ -1,0 +1,60 @@
+name: Song maker
+
+# The Song maker's image (docs/song-maker.md): built when song-maker/ changes,
+# and pushed to GHCR from `main` only. Apart from ci.yml, because it is large,
+# changes seldom and has no part in OpenStar's own releases. Its server's
+# tests (`just song-maker-check`) run in ci.yml with every other check.
+on:
+  pull_request:
+    paths: ["song-maker/**", ".github/workflows/song-maker.yml"]
+  push:
+    branches: [main]
+    paths: ["song-maker/**", ".github/workflows/song-maker.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: song-maker-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Can push nothing: no write permission, no login.
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+      - name: Build and smoke-test
+        run: scripts/song-maker-smoke.sh openstar-song-maker:ci
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/marcowich0/openstar-song-maker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+      - name: Build and smoke-test
+        run: scripts/song-maker-smoke.sh "$IMAGE:latest"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push to GHCR
+        run: |
+          docker tag "$IMAGE:latest" "$IMAGE:sha-${GITHUB_SHA::7}"
+          docker push "$IMAGE:sha-${GITHUB_SHA::7}"
+          docker push "$IMAGE:latest"

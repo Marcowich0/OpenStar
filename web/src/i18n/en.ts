@@ -1073,6 +1073,35 @@ export const en = {
   "admin.downloads.download": "Download {title}",
   "admin.downloads.started": "Download started",
   "admin.downloads.jobs": "Started Downloads",
+  "admin.makeSong.title": "Can't find it? Make it from a video",
+  "admin.makeSong.explain":
+    "OpenStar writes the lyrics and Notes itself. Search for the artist and title, or paste a link.",
+  "admin.makeSong.find": "Find videos",
+  "admin.makeSong.notSetUp": "Making Songs from videos isn't set up yet.",
+  "admin.makeSong.notSetUp.owner":
+    "Run the Song maker container next to OpenStar and set OPENSTAR_SONG_MAKER_URL to its address: docs/song-maker.md has the steps.",
+  "admin.makeSong.unreachable": "The Song maker doesn't answer right now.",
+  "admin.makeSong.checkAgain": "Check again",
+  "admin.makeSong.unreachable.owner":
+    "OPENSTAR_SONG_MAKER_URL is set, but nothing answers there. Check that the Song maker container is running and on the same network.",
+  "admin.makeSong.none": "No videos found. Try an artist and a title.",
+  "admin.makeSong.videos": "Videos to make a Song from",
+  "admin.makeSong.started": "Started",
+  "admin.makeSong.withoutSinging": "No singing",
+  "admin.makeSong.withoutSinging.explain":
+    "This looks like a karaoke or instrumental version. The lyrics and Notes come from the singing, so pick one where the song is sung.",
+  "admin.makeSong.sheet": "Make a Song",
+  "admin.makeSong.artist": "Artist",
+  "admin.makeSong.songTitle": "Title",
+  "admin.makeSong.language": "Sung in",
+  "admin.makeSong.language.auto": "Detect automatically",
+  "admin.makeSong.expect":
+    "It takes a few minutes, and some words or Notes may be wrong.",
+  "admin.makeSong.make": "Make the Song",
+  "admin.makeSong.startFailed": "Making the Song could not start",
+  "admin.makeSong.job.fetching": "Fetching the video",
+  "admin.makeSong.job.listening": "Listening to the singing",
+  "admin.makeSong.job.done": "In the Library, made from a video",
   "admin.downloads.job.unknownSong": "USDB song {id}",
   "admin.downloads.job.waiting": "Waiting for a free slot",
   "admin.downloads.job.starting": "Starting…",
@@ -1316,6 +1345,21 @@ export const en = {
   "userMessage.usdbTextRejected":
     "USDB's text for this song can't be played: {reason}",
   "userMessage.videoDownloadFailed": "The video couldn't be downloaded",
+  "userMessage.songMakerNotSetUp": "Making Songs from videos isn't set up",
+  "userMessage.songMakerUnreachable":
+    "The Song maker doesn't answer. Is its container running?",
+  "userMessage.songMakerFailed":
+    "The Song maker couldn't make a Song from this video. Its log says why",
+  "userMessage.songMakerOutOfMemory":
+    "The Song maker's graphics card ran out of memory. Try again when nothing else uses it",
+  "userMessage.songMakerUnknownLanguage":
+    "The Song maker can't put lyrics in this language in time. Choose the language yourself if it guessed wrong",
+  "userMessage.noSingingFound":
+    "No singing was found in this video. Pick one where the song is sung",
+  "userMessage.videoTooLong":
+    "This video is longer than {maxMinutes, number} minutes. Pick one with just the song",
+  "userMessage.songInLibrary": "This song is already in the Library",
+  "userMessage.songBeingMade": "This song is already being made",
   "userMessage.pitchTrackFailed": "Couldn't listen to this Song",
   "userMessage.songFileChanged":
     "This Song's file changed on disk since it was opened. Open it again and redo the edit",

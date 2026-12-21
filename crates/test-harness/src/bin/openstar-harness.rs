@@ -7,6 +7,10 @@
 //!     free one), prints its base URL as the first line on stdout, and runs
 //!     until killed. GET /__fake/requests and POST /__fake/script read and
 //!     script it.
+//! openstar-harness fake-song-maker
+//!     Serves a fake Song maker on a free port of 127.0.0.1, which answers
+//!     every sound with the same short text, prints its base URL as the first
+//!     line on stdout, and runs until killed.
 //! openstar-harness ytdlp-stub <dir>
 //!     Installs the stub as <dir>/yt-dlp; put <dir> first on the PATH of the
 //!     binary under test. Its calls are recorded in <dir>/calls/.
@@ -29,10 +33,11 @@ use std::path::PathBuf;
 
 use anyhow::{Context, bail};
 use openstar_test_harness::{
-    BridgeLauncher, FakeUsdb, LaunchSettings, YtDlpStub, fake_mic, fixture_library,
+    BridgeLauncher, FakeSongMaker, FakeUsdb, LaunchSettings, YtDlpStub, fake_mic, fixture_library,
 };
 
 const USAGE: &str = "usage: openstar-harness fake-usdb [--port <port>] [--fixtures <dir>]\n       \
+                     openstar-harness fake-song-maker\n       \
                      openstar-harness ytdlp-stub <dir>\n       \
                      openstar-harness fixture-library <dir>\n       \
                      openstar-harness fake-mic <dir>\n       \
@@ -63,6 +68,13 @@ async fn main() -> anyhow::Result<()> {
             stdout.flush()?;
             usdb.wait().await;
             Ok(())
+        }
+        Some("fake-song-maker") => {
+            let maker = FakeSongMaker::start().await;
+            let mut stdout = std::io::stdout();
+            writeln!(stdout, "{}", maker.url())?;
+            stdout.flush()?;
+            std::future::pending().await
         }
         Some("ytdlp-stub") => {
             let dir = args.next().context(USAGE)?;

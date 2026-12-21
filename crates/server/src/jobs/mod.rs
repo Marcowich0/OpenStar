@@ -30,7 +30,8 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
 use openstar_protocol::jobs::{
-    DownloadDetails, DownloadRate, Job, JobId, JobKind, JobState, VideoChangeDetails,
+    DownloadDetails, DownloadRate, Job, JobId, JobKind, JobState, MakeSongDetails, MakeSongStep,
+    VideoChangeDetails,
 };
 use openstar_protocol::library::{SongId, SongIdentity};
 use openstar_protocol::{ChangeTopic, ServerMessage, UserMessage};
@@ -67,21 +68,24 @@ pub enum Lane {
     /// never write the mirror together. Their requests also queue in the
     /// USDB client, behind and between Downloads' ones.
     UsdbMirror,
+    /// Making Songs: one at a time, since each fills the Song maker's GPU.
+    MakeSong,
 }
 
 impl Lane {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
         Self::Downloads,
         Self::Ffmpeg,
         Self::PitchTrack,
         Self::UsdbMirror,
+        Self::MakeSong,
     ];
 
     /// How many of this lane's jobs run at once.
     pub fn cap(self) -> usize {
         match self {
             Self::Downloads | Self::Ffmpeg => 2,
-            Self::PitchTrack | Self::UsdbMirror => 1,
+            Self::PitchTrack | Self::UsdbMirror | Self::MakeSong => 1,
         }
     }
 
@@ -112,6 +116,7 @@ pub enum JobParams {
     UsdbMirrorUpdate,
     Download(crate::usdb::DownloadJob),
     VideoChange(crate::library::VideoChangeJob),
+    MakeSong(crate::song_maker::MakeSongJob),
 }
 
 impl JobParams {
@@ -125,6 +130,7 @@ impl JobParams {
             Self::UsdbMirrorUpdate => JobKind::UsdbMirrorUpdate,
             Self::Download(_) => JobKind::Download,
             Self::VideoChange(_) => JobKind::VideoChange,
+            Self::MakeSong(_) => JobKind::MakeSong,
         }
     }
 
@@ -135,6 +141,7 @@ impl JobParams {
             Self::PitchTrack(_) => Lane::PitchTrack,
             Self::UsdbMirrorRefetch | Self::UsdbMirrorUpdate => Lane::UsdbMirror,
             Self::Download(_) | Self::VideoChange(_) => Lane::Downloads,
+            Self::MakeSong(_) => Lane::MakeSong,
         }
     }
 
@@ -158,6 +165,9 @@ impl JobParams {
             // The same: its temporary folder is gone, and it changes nothing
             // in the Library until its last step.
             Self::VideoChange(_) => AfterRestart::StartAgain,
+            // The same as a Download; the Song maker stopped when the
+            // connection to it closed.
+            Self::MakeSong(_) => AfterRestart::StartAgain,
         }
     }
 
@@ -177,6 +187,14 @@ impl JobParams {
         }
     }
 
+    /// What a browser is told about a Song being made besides its state.
+    fn make_song_details(&self) -> Option<MakeSongDetails> {
+        match self {
+            Self::MakeSong(job) => Some(job.details()),
+            _ => None,
+        }
+    }
+
     async fn run(self, ctx: &mut JobContext) -> Result<(), UserMessage> {
         match self {
             Self::Test(job) => job.run(ctx).await,
@@ -187,6 +205,7 @@ impl JobParams {
             Self::UsdbMirrorUpdate => crate::usdb::mirror::update(ctx).await,
             Self::Download(job) => job.run(ctx).await,
             Self::VideoChange(job) => job.run(ctx).await,
+            Self::MakeSong(job) => job.run(ctx).await,
         }
     }
 }
@@ -221,6 +240,8 @@ pub(crate) struct UsdbEnv {
     /// The video picker's yt-dlp queue, shared with the picker: a Download
     /// without a chosen video searches through it.
     pub(crate) video_lookups: crate::usdb::videos::VideoLookups,
+    /// What makes a Song's text from a video's sound.
+    pub(crate) song_maker: crate::song_maker::SongMaker,
     /// The scanner is made after the runner starts (it queues conversions
     /// with it), so it arrives here once the server has made it.
     pub(crate) scanner: watch::Receiver<Option<crate::library::Scanner>>,
@@ -311,6 +332,16 @@ impl Progress {
             .await;
     }
 
+    /// Reports which step of making a Song this is
+    /// ([`MakeSongDetails::step`]), with how far it is.
+    pub(crate) async fn report_step(&self, step: MakeSongStep, percent: u8) {
+        let _ = self
+            .commands
+            .send(Command::Step { id: self.id, step })
+            .await;
+        self.report(percent);
+    }
+
     /// Another reporter for the same job, owned, for work the job hands to
     /// a thread of its own (the Pitch track's detector).
     pub(crate) fn detached(&self) -> Self {
@@ -338,6 +369,10 @@ enum Command {
     Aligned {
         id: JobId,
         aligned: bool,
+    },
+    Step {
+        id: JobId,
+        step: MakeSongStep,
     },
     Finished {
         id: JobId,
@@ -476,6 +511,7 @@ impl Runner {
             let kind = params.as_ref().map_or(JobKind::Test, JobParams::kind);
             let mut download = params.as_ref().and_then(JobParams::download_details);
             let video_change = params.as_ref().and_then(JobParams::video_change_details);
+            let mut make_song = params.as_ref().and_then(JobParams::make_song_details);
             let mut state = match row.state {
                 StoredState::Queued => JobState::Queued,
                 StoredState::Running => JobState::Running { percent: None },
@@ -524,6 +560,9 @@ impl Runner {
             if let (Some(details), JobState::Done) = (download.as_mut(), &state) {
                 details.song = new_song(&self.db, details.usdb_id).await;
             }
+            if let (Some(details), JobState::Done) = (make_song.as_mut(), &state) {
+                details.song = made_song(&self.db, details).await;
+            }
             if let (Some(params), JobState::Queued) = (&params, &state) {
                 self.queues
                     .entry(params.lane())
@@ -540,6 +579,7 @@ impl Runner {
                         state,
                         download,
                         video_change,
+                        make_song,
                     },
                 },
             );
@@ -580,6 +620,7 @@ impl Runner {
                         change.aligned = Some(aligned);
                     }
                 }
+                Command::Step { id, step } => self.set_step(id, Some(step)),
                 Command::Finished { id, result } => self.finished(id, result).await,
                 Command::Cancel { id, reply } => {
                     let _ = reply.send(self.cancel(id).await);
@@ -605,6 +646,7 @@ impl Runner {
             state: JobState::Queued,
             download: params.download_details(),
             video_change: params.video_change_details(),
+            make_song: params.make_song_details(),
         };
         self.broadcast(&job).await;
         self.jobs.insert(
@@ -678,6 +720,7 @@ impl Runner {
             tracing::error!(?error, job = id.0, "storing a job's end");
         }
         self.set_rate(id, None);
+        self.set_step(id, None);
         if state == JobState::Done {
             self.find_new_song(id).await;
         }
@@ -743,11 +786,40 @@ impl Runner {
         }
     }
 
-    /// Names a finished Download's new Song, now in the Library index, for
-    /// its last [`JobChanged`]; nothing for other kinds.
+    /// Keeps which step of making a Song a job is at for its next
+    /// [`JobChanged`]; nothing for other kinds.
+    ///
+    /// [`JobChanged`]: ServerMessage::JobChanged
+    fn set_step(&mut self, id: JobId, step: Option<MakeSongStep>) {
+        if let Some(making) = self
+            .jobs
+            .get_mut(&id)
+            .and_then(|entry| entry.job.make_song.as_mut())
+        {
+            making.step = step;
+        }
+    }
+
+    /// Names a finished Download's or Make song job's new Song, now in the
+    /// Library index, for its last [`JobChanged`]; nothing for other kinds.
     ///
     /// [`JobChanged`]: ServerMessage::JobChanged
     async fn find_new_song(&mut self, id: JobId) {
+        if let Some(details) = self
+            .jobs
+            .get(&id)
+            .and_then(|entry| entry.job.make_song.clone())
+        {
+            let song = made_song(&self.db, &details).await;
+            if let Some(making) = self
+                .jobs
+                .get_mut(&id)
+                .and_then(|entry| entry.job.make_song.as_mut())
+            {
+                making.song = song;
+            }
+            return;
+        }
         let Some(usdb_id) = self
             .jobs
             .get(&id)
@@ -791,11 +863,24 @@ impl Runner {
 /// The playable Library Song with USDB id `usdb_id`: what a finished
 /// Download made. `None` when it is not (or no longer) in the Library index.
 async fn new_song(db: &Database, usdb_id: u32) -> Option<SongId> {
-    let identity = SongIdentity::Usdb { usdb_id };
+    song_with(db, SongIdentity::Usdb { usdb_id }).await
+}
+
+/// The playable Library Song a finished Make song job made. `None` when it
+/// is not (or no longer) in the Library index.
+async fn made_song(db: &Database, details: &MakeSongDetails) -> Option<SongId> {
+    song_with(
+        db,
+        crate::library::identity_of(&details.artist, &details.title),
+    )
+    .await
+}
+
+async fn song_with(db: &Database, identity: SongIdentity) -> Option<SongId> {
     db.call(move |conn| crate::library::song_with_identity(conn, &identity))
         .await
         .inspect_err(|error| {
-            tracing::error!(?error, usdb_id, "finding a Download's new Song");
+            tracing::error!(?error, "finding a job's new Song");
         })
         .ok()
         .flatten()
@@ -821,6 +906,7 @@ mod tests {
         assert_eq!(Lane::Ffmpeg.cap(), 2);
         assert_eq!(Lane::PitchTrack.cap(), 1);
         assert_eq!(Lane::UsdbMirror.cap(), 1);
+        assert_eq!(Lane::MakeSong.cap(), 1);
         assert!(Lane::PitchTrack.low_priority());
         assert!(!Lane::Downloads.low_priority() && !Lane::Ffmpeg.low_priority());
         assert!(!Lane::UsdbMirror.low_priority());

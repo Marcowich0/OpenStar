@@ -19,6 +19,7 @@ mod pin_wait;
 mod profile_stats;
 mod profiles;
 pub mod scores;
+mod song_maker;
 pub mod stage_options;
 pub mod stage_outputs;
 mod stage_trust;
@@ -70,6 +71,8 @@ struct AppState {
     usdb_covers: usdb::covers::Covers,
     /// The video picker's yt-dlp queue, outside the job runner's lanes.
     video_lookups: usdb::videos::VideoLookups,
+    /// Makes Songs from videos, when one is set up.
+    song_maker: song_maker::SongMaker,
     /// Scans the Library into the index, one scan at a time.
     scanner: Scanner,
     /// The time source for every timed rule (the Unlock's idle time).
@@ -168,11 +171,13 @@ impl Server {
         };
         let (give_scanner, scanner_given) = tokio::sync::watch::channel(None);
         let video_lookups = usdb::videos::VideoLookups::new(ytdlp.clone());
+        let song_maker = song_maker::SongMaker::new(config.song_maker_url.clone())?;
         let usdb_env = jobs::UsdbEnv {
             usdb: usdb.clone(),
             clock: options.clock.clone(),
             ytdlp: ytdlp.clone(),
             video_lookups: video_lookups.clone(),
+            song_maker: song_maker.clone(),
             scanner: scanner_given,
         };
         let jobs =
@@ -192,6 +197,7 @@ impl Server {
                 usdb,
                 usdb_covers: usdb::covers::Covers::new(&config.appdata_dir),
                 video_lookups,
+                song_maker,
                 clock: options.clock,
                 mirror_gate: Arc::default(),
                 admin_pin: pin_wait::AdminPin::new(config.admin_pin.expose()),

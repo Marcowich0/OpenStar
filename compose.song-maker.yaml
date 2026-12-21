@@ -1,0 +1,34 @@
+# The Song maker beside OpenStar: makes a Song from a music video when USDB
+# has no text for it. Optional; docs/song-maker.md explains it.
+#
+# This file adds to compose.yaml (or compose.caddy.yaml), it does not replace it:
+#
+#   docker compose -f compose.yaml -f compose.song-maker.yaml up -d
+services:
+  openstar:
+    environment:
+      OPENSTAR_SONG_MAKER_URL: "http://song-maker:8081"
+
+  song-maker:
+    # About 5 GB to download and 9 GB on disk, plus about 4 GB of AI models it
+    # fetches when it makes its first Song.
+    image: ghcr.io/marcowich0/openstar-song-maker:latest
+    restart: unless-stopped
+    # No `ports:` on purpose: it has no login, so only OpenStar may reach it.
+    volumes:
+      # Keeps the AI models, so they are fetched once.
+      - song-maker-models:/models
+    # An Nvidia graphics card with 8 GB or more makes a Song in about a minute.
+    # It needs the Nvidia driver and the NVIDIA Container Toolkit (on Unraid:
+    # the "Nvidia Driver" plugin). Without a card, delete everything from here
+    # to the end of `devices`: the processor does it in a few minutes.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+volumes:
+  song-maker-models:

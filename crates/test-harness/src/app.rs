@@ -23,8 +23,8 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use crate::{
-    FAKE_USDB_PASSWORD, FAKE_USDB_USERNAME, FakeUsdb, FakeYtDlpReleases, USDB_BASE_URL_VAR,
-    YTDLP_RELEASES_URL_VAR, YtDlpStub,
+    FAKE_USDB_PASSWORD, FAKE_USDB_USERNAME, FakeSongMaker, FakeUsdb, FakeYtDlpReleases,
+    USDB_BASE_URL_VAR, YTDLP_RELEASES_URL_VAR, YtDlpStub,
 };
 
 /// The Admin PIN a [`TestApp`] gets unless the test chooses another.
@@ -186,6 +186,11 @@ impl TestAppBuilder {
     pub fn ytdlp_update_every(mut self, every: Duration) -> Self {
         self.times.ytdlp_update_every = Some(every);
         self
+    }
+
+    /// Sets up `maker` as the app's Song maker.
+    pub fn song_maker(self, maker: &FakeSongMaker) -> Self {
+        self.var("OPENSTAR_SONG_MAKER_URL", maker.url())
     }
 
     /// Puts the stub's folder first on the `PATH` the app runs tools with.

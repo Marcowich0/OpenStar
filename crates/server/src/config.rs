@@ -21,6 +21,10 @@ pub struct Config {
     /// `OPENSTAR_USDB_BASE_URL`: where USDB is, without a trailing slash.
     /// Only tests change it (to the fake USDB); default `https://usdb.animux.de`.
     pub usdb_base_url: String,
+    /// `OPENSTAR_SONG_MAKER_URL`: where the Song maker is
+    /// (docs/song-maker.md), without a trailing slash; `None` when there is
+    /// none, and no Song can be made from a video.
+    pub song_maker_url: Option<String>,
     /// `OPENSTAR_YTDLP_AUTOUPDATE`: `false` never updates the copy in `appdata/bin`.
     pub ytdlp_autoupdate: bool,
     /// `OPENSTAR_YTDLP_RELEASES_URL`: yt-dlp's releases, without a trailing
@@ -87,6 +91,7 @@ impl Config {
             public_url: None,
             usdb: None,
             usdb_base_url: DEFAULT_USDB_BASE_URL.to_owned(),
+            song_maker_url: None,
             ytdlp_autoupdate: false,
             ytdlp_releases_url: DEFAULT_YTDLP_RELEASES_URL.to_owned(),
             log: "info".to_owned(),
@@ -155,6 +160,18 @@ impl Config {
             }
         };
 
+        let song_maker_url = var("OPENSTAR_SONG_MAKER_URL")
+            .map(|url| {
+                let url = url.trim().trim_end_matches('/').to_owned();
+                if !(url.starts_with("http://") || url.starts_with("https://")) {
+                    bail!(
+                        "OPENSTAR_SONG_MAKER_URL must be an http:// or https:// address such as http://song-maker:8081, got {url:?}"
+                    );
+                }
+                Ok(url)
+            })
+            .transpose()?;
+
         let ytdlp_autoupdate = match var("OPENSTAR_YTDLP_AUTOUPDATE") {
             None => true,
             Some(text) => match text.trim().to_ascii_lowercase().as_str() {
@@ -194,6 +211,7 @@ impl Config {
             public_url,
             usdb,
             usdb_base_url,
+            song_maker_url,
             ytdlp_autoupdate,
             ytdlp_releases_url,
             log,
@@ -291,6 +309,23 @@ mod tests {
     fn a_usdb_base_url_that_is_not_http_is_refused() {
         let message = error(&[PIN, ("OPENSTAR_USDB_BASE_URL", "usdb.example")]);
         assert!(message.contains("OPENSTAR_USDB_BASE_URL"), "{message}");
+    }
+
+    #[test]
+    fn there_is_no_song_maker_unless_its_url_is_given() {
+        let config = Config::from_vars(vars(&[PIN])).unwrap();
+        assert_eq!(config.song_maker_url, None);
+        let config = Config::from_vars(vars(&[
+            PIN,
+            ("OPENSTAR_SONG_MAKER_URL", "http://song-maker:8081/"),
+        ]))
+        .unwrap();
+        assert_eq!(
+            config.song_maker_url.as_deref(),
+            Some("http://song-maker:8081")
+        );
+        let message = error(&[PIN, ("OPENSTAR_SONG_MAKER_URL", "song-maker:8081")]);
+        assert!(message.contains("OPENSTAR_SONG_MAKER_URL"), "{message}");
     }
 
     #[test]

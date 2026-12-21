@@ -44,6 +44,9 @@ pub enum JobKind {
     /// A Video change: another video fetched with yt-dlp for a Song already
     /// in the Library, which then takes its audio and video from it.
     VideoChange,
+    /// Making a Song: a video fetched with yt-dlp, its lyrics and Notes
+    /// written by the Song maker, moved into the Library as a new Song.
+    MakeSong,
 }
 
 /// Where a job stands.
@@ -86,6 +89,40 @@ pub struct Job {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub video_change: Option<VideoChangeDetails>,
+    /// Which Song is being made, and from which video. Only on Make song
+    /// jobs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub make_song: Option<MakeSongDetails>,
+}
+
+/// A Make song job's details, for the Downloads list and the browser that
+/// started it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MakeSongDetails {
+    pub artist: String,
+    pub title: String,
+    pub video_url: String,
+    /// The browser that started it.
+    pub browser: PhoneId,
+    /// What it is doing while it runs; `None` before and after.
+    pub step: Option<MakeSongStep>,
+    /// The new Song, once the job is done and the Song is in the Library
+    /// index, as [`DownloadDetails::song`].
+    pub song: Option<SongId>,
+}
+
+/// The steps of making a Song, in order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum MakeSongStep {
+    /// Fetching the video.
+    Fetching,
+    /// The Song maker listens and writes the lyrics and Notes.
+    Listening,
 }
 
 /// A Video change job's details.

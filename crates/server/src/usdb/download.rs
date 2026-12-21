@@ -100,7 +100,7 @@ pub struct DownloadJob {
 
 /// Whether `url` may be handed to yt-dlp: only `http://` and `https://`
 /// links, so nothing is ever read as an option or a local file.
-fn is_web_link(url: &str) -> bool {
+pub(crate) fn is_web_link(url: &str) -> bool {
     let lower = url.trim_start().to_ascii_lowercase();
     url == url.trim() && (lower.starts_with("https://") || lower.starts_with("http://"))
 }
@@ -108,7 +108,7 @@ fn is_web_link(url: &str) -> bool {
 /// Held from a Download's last "already in the Library?" check until its
 /// folder is in the Library, so two Downloads of one USDB id never both
 /// move in. One per process: moves are short and rare.
-static MOVING_IN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(crate) static MOVING_IN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Held from the "already downloading?" check until the Download is
 /// queued, so two starts at once of one USDB id never both queue.
@@ -183,7 +183,7 @@ where
 /// (with any temporary folder it made) and the job ends cancelled. Not for
 /// a child process, which [`crate::jobs::ToolCommand`] kills and reaps
 /// itself.
-async fn unless_cancelled<T>(
+pub(crate) async fn unless_cancelled<T>(
     ctx: &JobContext,
     work: impl Future<Output = Result<T, UserMessage>>,
 ) -> Result<T, UserMessage> {
@@ -807,9 +807,9 @@ async fn mirrored_name(db: &Database, usdb_id: u32) -> anyhow::Result<Option<(St
 }
 
 /// `POST /api/downloads/{id}/cancel` (not guarded: anyone may stop a
-/// Download): cancels a waiting or running Download or Video change; its
-/// yt-dlp process is stopped and its temporary folder removed. `204`, or
-/// `404` when `id` is no waiting or running Download or Video change.
+/// Download): cancels a waiting or running Download, Video change or Song
+/// being made; its yt-dlp process is stopped and its temporary folder
+/// removed. `204`, or `404` when `id` is no such waiting or running job.
 pub(crate) async fn cancel(State(state): State<AppState>, UrlPath(id): UrlPath<i64>) -> StatusCode {
     let id = JobId(id);
     let Some(jobs) = state.jobs.list().await else {
@@ -817,11 +817,17 @@ pub(crate) async fn cancel(State(state): State<AppState>, UrlPath(id): UrlPath<i
     };
     let cancellable = jobs.iter().any(|job| {
         job.id == id
-            && matches!(job.kind, JobKind::Download | JobKind::VideoChange)
+            && matches!(
+                job.kind,
+                JobKind::Download | JobKind::VideoChange | JobKind::MakeSong
+            )
             && matches!(job.state, JobState::Queued | JobState::Running { .. })
     });
     if cancellable && state.jobs.cancel(id).await {
-        tracing::info!(job = id.0, "a Download or Video change is cancelled");
+        tracing::info!(
+            job = id.0,
+            "a Download, Video change or Song being made is cancelled"
+        );
         StatusCode::NO_CONTENT
     } else {
         StatusCode::NOT_FOUND

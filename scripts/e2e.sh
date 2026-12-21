@@ -21,6 +21,9 @@
 # (E2E_USDB_IN_LIBRARY_ID in e2e/fixtures.ts), so a USDB song can be "In
 # Library".
 #
+# Also starts a fake Song maker (`openstar-harness fake-song-maker`), so a
+# Song is made from a video without UltraSinger.
+#
 # The server finds the yt-dlp stub (`openstar-harness ytdlp-stub`) first on
 # its PATH, so the video picker's lookups never reach a video site.
 #
@@ -84,6 +87,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/openstar-e2e.XXXXXX")"
 server_pid=""
 watcher_pid=""
 usdb_pid=""
+song_maker_pid=""
 launcher_pid=""
 cleanup() {
   # The watcher first, so it starts no bridge while the rest stops.
@@ -99,6 +103,10 @@ cleanup() {
   if [ -n "$usdb_pid" ]; then
     kill "$usdb_pid" 2>/dev/null || true
     wait "$usdb_pid" 2>/dev/null || true
+  fi
+  if [ -n "$song_maker_pid" ]; then
+    kill "$song_maker_pid" 2>/dev/null || true
+    wait "$song_maker_pid" 2>/dev/null || true
   fi
   if [ -f "$work/bridge.pid" ]; then
     kill "$(cat "$work/bridge.pid")" 2>/dev/null || true
@@ -138,6 +146,18 @@ done
 [ -n "$usdb_url" ] || { echo "e2e: the fake USDB did not start; its log:" >&2; cat "$work/fake-usdb.log" >&2; exit 1; }
 echo "e2e: the fake USDB serves $usdb_url"
 
+# The fake Song maker, in the same way.
+"$harness" fake-song-maker >"$work/fake-song-maker.out" 2>"$work/fake-song-maker.log" &
+song_maker_pid=$!
+song_maker_url=""
+for _ in $(seq 100); do
+  song_maker_url="$(head -n 1 "$work/fake-song-maker.out" 2>/dev/null || true)"
+  [ -n "$song_maker_url" ] && break
+  kill -0 "$song_maker_pid" 2>/dev/null || break
+  sleep 0.1
+done
+[ -n "$song_maker_url" ] || { echo "e2e: the fake Song maker did not start; its log:" >&2; cat "$work/fake-song-maker.log" >&2; exit 1; }
+
 # A clean environment, so nothing from the developer's shell reaches the server.
 env -i PATH="$work/ytdlp:$PATH" HOME="$work" \
   OPENSTAR_PORT="$port" \
@@ -148,6 +168,7 @@ env -i PATH="$work/ytdlp:$PATH" HOME="$work" \
   OPENSTAR_USDB_BASE_URL="$usdb_url" \
   OPENSTAR_USDB_USERNAME=fake-usdb-user \
   OPENSTAR_USDB_PASSWORD=fake-usdb-password \
+  OPENSTAR_SONG_MAKER_URL="$song_maker_url" \
   "$binary" >"$work/openstar.log" 2>&1 &
 server_pid=$!
 

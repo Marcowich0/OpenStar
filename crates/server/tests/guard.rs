@@ -617,6 +617,21 @@ const V1_ACTIONS: &[Action] = {
             ],
         },
         Action {
+            name: "Making a Song from a video",
+            needs: Unlock(Writes),
+            via: &[Http("POST", "/api/made-songs")],
+            proofs: &[
+                (
+                    "make_song.rs",
+                    "starting_needs_an_unlock_and_names_and_a_web_link",
+                ),
+                (
+                    "make_song.rs",
+                    "a_made_song_is_written_into_the_library_and_can_be_queued",
+                ),
+            ],
+        },
+        Action {
             name: "Changing a Song's video (a Video change)",
             needs: Unlock(Writes),
             via: &[Http("POST", "/api/songs/{id}/video")],
@@ -882,7 +897,7 @@ const V1_ACTIONS: &[Action] = {
             )],
         },
         Action {
-            name: "Cancelling a Download or a Video change",
+            name: "Cancelling a Download, a Video change or making a Song",
             needs: Nothing,
             via: &[Http("POST", "/api/downloads/{id}/cancel")],
             proofs: &[
@@ -894,7 +909,20 @@ const V1_ACTIONS: &[Action] = {
                     "video_change.rs",
                     "a_second_change_is_refused_and_a_cancel_leaves_the_song_as_it_was",
                 ),
+                (
+                    "make_song.rs",
+                    "a_second_start_is_refused_and_a_cancel_stops_the_song_maker",
+                ),
             ],
+        },
+        Action {
+            name: "Seeing whether the Song maker is there, and the videos a Song could be made from",
+            needs: Nothing,
+            via: &[Http("GET", "/api/song-maker"), Http("GET", "/api/videos")],
+            proofs: &[(
+                "make_song.rs",
+                "searching_needs_no_unlock_and_guesses_the_names",
+            )],
         },
         Action {
             name: "Seeing the videos a Song in the Library could take instead",

@@ -2,7 +2,7 @@
 # Checks that every version pin is one Renovate keeps current (docs/renovate.md):
 #
 # - renovate.json is readable JSON, and Dependabot version updates are off;
-# - every base image in the Dockerfile is pinned by digest (`scratch` is none);
+# - every base image in the Dockerfile and song-maker/Dockerfile is pinned by digest (`scratch` is none);
 # - every action in .github/workflows is pinned by a full commit SHA, with
 #   the version as a comment (`uses: owner/repo@<sha> # vX.Y.Z`);
 # - every `*_VERSION` build argument or environment variable in the
@@ -32,23 +32,25 @@ for f in "$root/.github/dependabot.yml" "$root/.github/dependabot.yaml"; do
 done
 
 # Base images: by digest, except a FROM that names an earlier stage or scratch.
-stages=" "
-while IFS= read -r line; do
-  read -r -a words <<<"$line"
-  image=""
-  for word in "${words[@]:1}"; do
-    [[ "$word" == --* ]] && continue
-    image="$word"
-    break
-  done
-  if [[ "$line" =~ [[:space:]][Aa][Ss][[:space:]]+([^[:space:]]+) ]]; then
-    stages+="${BASH_REMATCH[1]} "
-  fi
-  [[ "$stages" == *" $image "* && "$image" != *[:@]* ]] && continue
-  # `scratch` is the empty image, not one that is pulled.
-  [[ "$image" == scratch ]] && continue
-  [[ "$image" == *@sha256:* ]] || problem "Dockerfile: base image $image is not pinned by digest"
-done < <(grep -E '^FROM[[:space:]]' "$root/Dockerfile")
+for dockerfile in Dockerfile song-maker/Dockerfile; do
+  stages=" "
+  while IFS= read -r line; do
+    read -r -a words <<<"$line"
+    image=""
+    for word in "${words[@]:1}"; do
+      [[ "$word" == --* ]] && continue
+      image="$word"
+      break
+    done
+    if [[ "$line" =~ [[:space:]][Aa][Ss][[:space:]]+([^[:space:]]+) ]]; then
+      stages+="${BASH_REMATCH[1]} "
+    fi
+    [[ "$stages" == *" $image "* && "$image" != *[:@]* ]] && continue
+    # `scratch` is the empty image, not one that is pulled.
+    [[ "$image" == scratch ]] && continue
+    [[ "$image" == *@sha256:* ]] || problem "$dockerfile: base image $image is not pinned by digest"
+  done < <(grep -E '^FROM[[:space:]]' "$root/$dockerfile")
+done
 
 # Actions: by full commit SHA, with the version comment Renovate keeps in step.
 for wf in "$root"/.github/workflows/*.y*ml; do
@@ -64,7 +66,7 @@ for wf in "$root"/.github/workflows/*.y*ml; do
 done
 
 # `*_VERSION` and `*_SHA256` pins in the Dockerfile and the workflows.
-for f in "$root/Dockerfile" "$root"/.github/workflows/*.y*ml; do
+for f in "$root/Dockerfile" "$root/song-maker/Dockerfile" "$root"/.github/workflows/*.y*ml; do
   awk -v file="${f#"$root/"}" '
     function name_of(line) {
       sub(/^[[:space:]]*(ARG[[:space:]]+)?/, "", line)

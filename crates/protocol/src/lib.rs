@@ -16,6 +16,7 @@ pub mod pitch_track;
 pub mod profile;
 pub mod scoring;
 pub mod song;
+pub mod song_maker;
 pub mod stage_options;
 pub mod usdb;
 pub mod volume;
@@ -936,6 +937,26 @@ pub enum UserMessage {
     UsdbTextRejected { rejection: song::TxtRejection },
     /// yt-dlp did not leave a `video.mp4` behind.
     VideoDownloadFailed,
+    /// `OPENSTAR_SONG_MAKER_URL` is not set, so no Song can be made.
+    SongMakerNotSetUp,
+    /// The Song maker did not answer, or went away while it worked.
+    SongMakerUnreachable,
+    /// The Song maker could not make the Song; its own log says why.
+    SongMakerFailed,
+    /// The Song maker's GPU has too little memory for its model.
+    SongMakerOutOfMemory,
+    /// The Song maker cannot time lyrics in the language it was given or
+    /// heard.
+    SongMakerUnknownLanguage,
+    /// The Song maker heard nobody sing in the video.
+    NoSingingFound,
+    /// The video is longer than `max_minutes`.
+    VideoTooLong { max_minutes: u32 },
+    /// The Library already has a Song with this artist and title, so it is
+    /// not made. Checked when it starts and again before it moves in.
+    SongInLibrary,
+    /// A Song with this artist and title is already being made.
+    SongBeingMade,
     /// The Pitch track job could not listen to the Song: its audio could not
     /// be decoded, the job failed, or it ran past its 2-minute timeout
     /// ("Couldn't listen to this Song"). The drag tools still work.

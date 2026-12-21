@@ -74,6 +74,8 @@ struct Info {
     thumbnail: Option<String>,
     #[serde(default)]
     thumbnails: Vec<Thumbnail>,
+    channel: Option<String>,
+    uploader: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -82,6 +84,14 @@ struct Thumbnail {
 }
 
 impl Info {
+    fn hit(self, url: String) -> SearchHit {
+        SearchHit {
+            url,
+            channel: self.channel.clone().or_else(|| self.uploader.clone()),
+            details: self.details(),
+        }
+    }
+
     fn details(self) -> VideoDetails {
         // yt-dlp lists thumbnails from worst to best.
         let thumbnail = self
@@ -100,6 +110,8 @@ impl Info {
 pub(crate) struct SearchHit {
     pub url: String,
     pub details: VideoDetails,
+    /// Who published it, when yt-dlp says.
+    pub channel: Option<String>,
 }
 
 impl VideoLookups {
@@ -142,8 +154,17 @@ impl VideoLookups {
         }
     }
 
-    /// The top search hits for `query`, Shorts excluded.
+    /// The top [`VIDEO_SEARCH_HITS`] search hits for `query`, Shorts excluded.
     pub(crate) async fn search(&self, query: &str) -> Result<Vec<SearchHit>, UserMessage> {
+        self.search_for(query, VIDEO_SEARCH_HITS).await
+    }
+
+    /// The top `count` search hits for `query`, Shorts excluded.
+    pub(crate) async fn search_for(
+        &self,
+        query: &str,
+        count: u32,
+    ) -> Result<Vec<SearchHit>, UserMessage> {
         let lines = self
             .run(vec![
                 "--flat-playlist".to_owned(),
@@ -151,7 +172,7 @@ impl VideoLookups {
                 "--match-filter".to_owned(),
                 "url!*=/shorts/ & original_url!*=/shorts/".to_owned(),
                 "--".to_owned(),
-                format!("ytsearch{VIDEO_SEARCH_HITS}:{query}"),
+                format!("ytsearch{count}:{query}"),
             ])
             .await?;
         Ok(lines
@@ -159,16 +180,18 @@ impl VideoLookups {
             .filter_map(|line| serde_json::from_str::<FlatEntry>(line).ok())
             .filter_map(|entry| {
                 let url = entry.webpage_url.or(entry.url)?;
-                Some(SearchHit {
-                    url: normalise_video_link(&url),
-                    details: entry.info.details(),
-                })
+                Some(entry.info.hit(normalise_video_link(&url)))
             })
             .collect())
     }
 
     /// What yt-dlp reads about the video at `url`.
     pub(crate) async fn details(&self, url: &str) -> Result<VideoDetails, UserMessage> {
+        Ok(self.read(url).await?.details)
+    }
+
+    /// The video at `url` as a search hit.
+    pub(crate) async fn read(&self, url: &str) -> Result<SearchHit, UserMessage> {
         let lines = self
             .run(vec![
                 "-j".to_owned(),
@@ -180,7 +203,7 @@ impl VideoLookups {
         lines
             .iter()
             .find_map(|line| serde_json::from_str::<Info>(line).ok())
-            .map(Info::details)
+            .map(|info| info.hit(normalise_video_link(url)))
             .ok_or_else(|| {
                 tracing::warn!(url, "yt-dlp printed no video details");
                 UserMessage::ToolFailed {
@@ -451,6 +474,7 @@ mod tests {
         SearchHit {
             url: url.to_owned(),
             details: details(duration),
+            channel: None,
         }
     }
 

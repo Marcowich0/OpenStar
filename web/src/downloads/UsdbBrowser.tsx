@@ -8,7 +8,8 @@
 // every other filter applied.
 //
 // On a narrow screen the sort and filters fold behind one button; from the
-// container's `4xl` width they stand beside the results.
+// container's `4xl` width they stand beside the results. Under the search
+// box, `MakeSong` offers to make a song USDB does not have from a video.
 
 import {
   keepPreviousData,
@@ -45,6 +46,7 @@ import {
   type FilterKey,
   type UsdbFilters,
 } from "./usdbFilters";
+import { MakeSong } from "./MakeSong";
 import { UsdbSongRow } from "./UsdbSongRow";
 
 const FIELDS: readonly UsdbSearchField[] = [
@@ -98,7 +100,12 @@ function onlyKey(keys: Set<Key>): string | null {
 const CHIP =
   "inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full bg-passed px-3.5 py-1.5 text-base font-semibold text-ink-2 outline-none transition-colors duration-150 data-hovered:text-ink data-focus-visible:outline-4 data-focus-visible:outline-yellow data-selected:bg-ink-fill data-selected:text-white data-selected:shadow-ledge-ink";
 
-export function UsdbBrowser() {
+export function UsdbBrowser({
+  foldOwnerDetail = false,
+}: {
+  /** On the Stage: setup detail is folded "For the owner". */
+  foldOwnerDetail?: boolean;
+} = {}) {
   const [filters, setFilters] = useState<UsdbFilters>(NO_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const shown = useDeferredValue(filters);
@@ -118,6 +125,7 @@ export function UsdbBrowser() {
   return (
     <div className="flex flex-col gap-5">
       <SearchBar filters={filters} update={update} />
+      <MakeSong search={filters.search} foldOwnerDetail={foldOwnerDetail} />
       <div className="grid items-start gap-5 @4xl:grid-cols-[19rem_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
           <AriaButton

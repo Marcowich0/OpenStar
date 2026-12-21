@@ -333,4 +333,34 @@ describe("DownloadList", () => {
     );
     expect(addToQueue(row("Tune 1"))).toBeVisible();
   });
+
+  it("shows a Song being made from a video with its step, and queues it when done", async () => {
+    const made = (state: JobState, song: number | null = null): Job => ({
+      id: 9,
+      kind: "makeSong",
+      state,
+      makeSong: {
+        artist: "Placeholder Band",
+        title: "Made Tune",
+        videoUrl: "https://example.com/v",
+        browser: THIS_BROWSER,
+        step: state.type === "running" ? "listening" : null,
+        song,
+      },
+    });
+    fakeLibraryServer({
+      "GET /api/jobs": { jobs: [made({ type: "running", percent: 41 })] },
+    });
+    const live = await renderLive((store) => <DownloadList store={store} />);
+    expect(row("Made Tune")).toHaveTextContent(
+      "41% · Listening to the singing",
+    );
+    expect(
+      within(row("Made Tune")).getByRole("button", { name: "Cancel" }),
+    ).toBeInTheDocument();
+
+    await live.receive({ type: "jobChanged", job: made({ type: "done" }, 40) });
+    expect(row("Made Tune")).toHaveTextContent("In the Library");
+    expect(addToQueue(row("Made Tune"))).toBeInTheDocument();
+  });
 });

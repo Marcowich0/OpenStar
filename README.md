@@ -6,7 +6,7 @@
 
 OpenStar is played in one room. One browser, usually on the TV, is the **Stage**: it shows the Song, the lyrics and every Player's Notes, and it scores them. Guests join the current **Party** on their **Phones** with the join QR code or the Join code, and each Phone is a Remote (browse the Library, change the Queue, control the Stage) and, while it is in the Line-up, a microphone. Microphones wired to a computer in the room are **Local mics**, read by the Stage browser itself or by a **Mic bridge**, a small Linux desktop app.
 
-Songs come from your UltraStar **Library** folder, which stays usable by other UltraStar programs. From the Admin area, behind the Admin PIN, the owner can Download Songs from USDB and fix a Song's timing with a Timing edit or Auto-fit.
+Songs come from your UltraStar **Library** folder, which stays usable by other UltraStar programs. From the Admin area, behind the Admin PIN, the owner can Download Songs from USDB, make a Song from a music video when USDB has none (with the optional [Song maker](docs/song-maker.md)), and fix a Song's timing with a Timing edit or Auto-fit.
 
 ## How it is built
 
@@ -14,6 +14,7 @@ Songs come from your UltraStar **Library** folder, which stays usable by other U
 - **Pitch detection** runs on the device that captures the sound, with one Rust detector (`crates/detector`): as WASM in an `AudioWorklet` on Phones and in the Stage browser (`crates/detector-wasm`), and natively in the Mic bridge (`crates/mic-bridge`). `crates/capture-clock` stamps every Pitch reading on the Stage's clock.
 - **Protocol** (`crates/protocol`): every HTTP body and WebSocket message as Rust types; the frontend's TypeScript types are generated from them.
 - **Frontend** (`web/`): one Vite + React app for the Stage, the Phones and the Admin area.
+- **Song maker** (`song-maker/`, optional): a second container with [UltraSinger](https://github.com/rakuri255/UltraSinger), which writes the lyrics and Notes of a made Song.
 - **Tests**: `crates/test-harness` (the app in-process, a fake USDB, a yt-dlp stand-in), `e2e/` (Playwright) and `fixtures/` (test cases as data files).
 
 Contributors and coding agents start with [`AGENTS.md`](AGENTS.md) (layout, commands and house patterns), [`GLOSSARY.md`](GLOSSARY.md) (the words the code and the docs use) and the decisions in [`docs/adr/`](docs/adr/).

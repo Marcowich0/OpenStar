@@ -18,6 +18,7 @@
 # --remux-video, default mp4). -j/--dump-json prints one JSON line per URL
 # instead and writes nothing: for a `ytsearchN:<query>` URL, N flat search hits
 # (`stubsearch1` ...), as with --flat-playlist (no match filter is applied).
+# With --skip-download --write-thumbnail it writes a tiny 64x36 .jpg only.
 # With --progress-template, a download prints progress lines as the
 # template asks (`percent|speed|eta`, the Download's template) before
 # writing. --version prints a stub version.
@@ -66,6 +67,7 @@ extract_audio=false
 audio_format=m4a
 video_format=mp4
 dump_json=false
+thumbnail_only=false
 progress=false
 urls=()
 while [[ $# -gt 0 ]]; do
@@ -77,12 +79,13 @@ while [[ $# -gt 0 ]]; do
     --audio-format) audio_format="$2"; shift ;;
     --merge-output-format | --remux-video) video_format="$2"; shift ;;
     -j | --dump-json) dump_json=true ;;
+    --write-thumbnail) thumbnail_only=true ;;
     --progress-template) progress=true; shift ;;
     # Options that take a value, so the value is not read as a URL.
     -f | --format | -S | --format-sort | --progress-template | --extractor-args | \
         --cookies | --user-agent | --referer | --add-header | -r | --limit-rate | \
         --retries | --socket-timeout | --ffmpeg-location | --match-filter | -I | \
-        --playlist-items | --print | -O | --exec | --postprocessor-args | --ppa) shift ;;
+        --playlist-items | --print | -O | --exec | --convert-thumbnails | --postprocessor-args | --ppa) shift ;;
     -*) ;;
     *) urls+=("$1") ;;
     esac
@@ -114,7 +117,7 @@ if $dump_json; then
     exit 0
 fi
 
-if $extract_audio; then ext="$audio_format"; else ext="$video_format"; fi
+if $thumbnail_only; then ext=jpg; elif $extract_audio; then ext="$audio_format"; else ext="$video_format"; fi
 path="${output_template//%(ext)s/$ext}"
 path="${path//%(id)s/stub}"
 path="${path//%(title)s/stub}"
@@ -129,6 +132,9 @@ if $progress; then
 fi
 if [[ -n "$copy_from" ]]; then
     cp "$copy_from" "$path"
+elif $thumbnail_only; then
+    ffmpeg -hide_banner -loglevel error -nostdin -y \
+        -f lavfi -i "testsrc=size=64x36:rate=1:duration=1" -frames:v 1 "$path"
 elif $extract_audio; then
     ffmpeg -hide_banner -loglevel error -nostdin -y \
         -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=1" "$path"

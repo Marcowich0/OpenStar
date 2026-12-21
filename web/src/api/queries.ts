@@ -233,3 +233,23 @@ export const videoDetailsQuery = (url: string) =>
       api("GET /api/usdb/video-details", { query: { url }, signal }),
     retry: false,
   });
+
+/**
+ * `GET /api/song-maker`: whether Songs can be made from videos. Never
+ * fresh: nothing tells the server when the container starts or stops, so it
+ * is asked on every opening (and by "Check again").
+ */
+export const songMakerQuery = queryOptions({
+  queryKey: ["songMaker"],
+  queryFn: ({ signal }) => api("GET /api/song-maker", { signal }),
+  staleTime: 0,
+});
+
+/** `GET /api/videos`: the videos a Song could be made from. */
+export const videoSearchQuery = (search: string) =>
+  queryOptions({
+    queryKey: ["videoSearch", search],
+    queryFn: ({ signal }) =>
+      api("GET /api/videos", { query: { search }, signal }),
+    retry: false,
+  });

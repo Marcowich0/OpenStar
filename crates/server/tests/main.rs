@@ -44,6 +44,7 @@ mod line_up_editing;
 mod live_state;
 mod local_mics;
 mod local_mics_line_up;
+mod make_song;
 mod mic_bridge;
 mod mic_settings;
 mod mic_warnings;

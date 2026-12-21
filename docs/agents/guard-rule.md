@@ -19,6 +19,7 @@ Every new HTTP endpoint, in every area, is classified by this one rule.
 | Action                                                                                                                  | Where                                        | Needs                      | Writes the Library |
 | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | -------------------------- | ------------------ |
 | Starting a Download (the PIN is asked when the Download starts)                                                         | Admin area, Downloads; Stage, Download songs | Unlock                     | yes                |
+| Making a Song from a video (the PIN is asked when it starts)                                                            | Admin area, Downloads; Stage, Download songs | Unlock                     | yes                |
 | Saving a Timing edit in the desktop Timing editor                                                                       | Admin area, Songs                            | Unlock                     | yes                |
 | Running "Fit to the singing" on a Phone, and accepting its proposal                                                     | Admin area, Songs                            | Unlock                     | yes                |
 | Restore Original                                                                                                        | Admin area, Songs                            | Unlock                     | yes                |
@@ -42,6 +43,8 @@ Restoring a Song from the trash is `POST /api/library/trash/{id}/restore`, class
 
 Starting a Download is `POST /api/downloads`, classified `Guarded(Library::Writes)`: a read-only Library refuses it (`409 libraryReadOnly`) before the Unlock is checked.
 
+Making a Song from a video is `POST /api/made-songs`, classified `Guarded(Library::Writes)`: once the Song maker has written its text, a new folder moves into the Library. Cancelling it is the not-guarded `POST /api/downloads/{id}/cancel`, as for a Download.
+
 Changing a Song's video is `POST /api/songs/{id}/video`, classified `Guarded(Library::Writes)`: once yt-dlp has fetched the new video it replaces the Song's media file, or writes a new one beside the `.txt` and sets its media headers (keeping an Original). Cancelling it is the not-guarded `POST /api/downloads/{id}/cancel`, as for a Download.
 
 Changing only a Song's picture is `POST /api/songs/{id}/picture`, classified `Guarded(Library::Writes)`: once yt-dlp has fetched the video and its sound is lined up with the Song's audio, it writes the video beside the `.txt` and sets `#VIDEO` and `#VIDEOGAP` (keeping an Original). Cancelling it is the same not-guarded cancel.
@@ -59,7 +62,8 @@ A Phone's Fit to the singing starts with `POST /api/songs/{id}/auto-fit`, classi
 - cancelling a waiting or running Download (`POST /api/downloads/{id}/cancel`): it stops yt-dlp and removes only that Download's temporary folder under `/appdata`, never a Library file or kept data;
 - which USDB version of a text the Library holds (`GET /api/usdb/songs/{id}/version`), which reads only;
 - the USDB mirror's status, the update the Downloads section asks for when it opens, and an update ("Check for new songs") or a full USDB refetch started by hand (`GET /api/usdb/mirror`, `POST /api/usdb/mirror/refresh`, `POST /api/usdb/mirror/update`, `POST /api/usdb/mirror/refetch`): the mirror is a copy of USDB's list, not kept data, so dropping songs USDB no longer has deletes nothing kept;
-- cancelling a Download or a Video change (`POST /api/downloads/{id}/cancel`);
+- whether the Song maker is set up and answers (`GET /api/song-maker`), and the videos a Song could be made from (`GET /api/videos`): a yt-dlp search that writes nothing;
+- cancelling a Download, a Video change or making a Song (`POST /api/downloads/{id}/cancel`);
 - opening the desktop Timing editor on a Song, computing its Pitch track (`POST /api/songs/{id}/pitch-track`, from a Phone too) and downloading it (`GET /api/songs/{id}/pitch-track`), and working in the editor up to saving;
 - the Timing edit preview (`POST /api/songs/{id}/timing/preview`), which writes nothing; saving it (`POST /api/songs/{id}/timing`) and Restore Original (`POST /api/songs/{id}/restore-original`) are guarded and write the Library;
 - the videos a Song in the Library could take instead (`GET /api/songs/{id}/videos`): it reads USDB and runs yt-dlp lookups, writing nothing;

@@ -13,8 +13,9 @@ failures=0
 # A fresh copy of every file the guard reads.
 copy() {
   repo="$scratch/$1"
-  mkdir -p "$repo/.github" "$repo/scripts" "$repo/e2e"
+  mkdir -p "$repo/.github" "$repo/scripts" "$repo/e2e" "$repo/song-maker"
   cp "$root/Dockerfile" "$root/renovate.json" "$repo/"
+  cp "$root/song-maker/Dockerfile" "$repo/song-maker/"
   cp -r "$root/.github/workflows" "$repo/.github/"
   cp "$root/scripts/e2e.sh" "$repo/scripts/"
   cp "$root/e2e/package.json" "$repo/e2e/"
@@ -45,6 +46,10 @@ expect fail "a base image without a digest" "debian:trixie-slim"
 copy bridge-from-tag
 sed -i 's|^FROM --platform=linux/amd64 debian:12@sha256:[0-9a-f]*|FROM --platform=linux/amd64 debian:12|' "$repo/Dockerfile"
 expect fail "the Mic bridge base image without a digest" "debian:12"
+
+copy song-maker-from-tag
+sed -i 's|^\(FROM --platform=linux/amd64 python:[^@]*\)@sha256:[0-9a-f]*|\1|' "$repo/song-maker/Dockerfile"
+expect fail "the Song maker's base image without a digest" "song-maker/Dockerfile: base image python:"
 
 copy action-tag
 sed -i '0,/uses: actions\/checkout@[0-9a-f]\{40\}/s//uses: actions\/checkout@v7/' "$repo/.github/workflows/ci.yml"

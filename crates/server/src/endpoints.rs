@@ -30,7 +30,8 @@ use tower_http::trace::TraceLayer;
 
 use crate::{
     AppState, bridge, frontend, jobs, library, local_mics, mic_bridges, mic_settings,
-    profile_stats, profiles, scores, stage_options, stage_outputs, stage_trust, unlock, usdb,
+    profile_stats, profiles, scores, song_maker, stage_options, stage_outputs, stage_trust, unlock,
+    usdb,
 };
 
 /// Whether an endpoint needs an Unlock.
@@ -511,6 +512,28 @@ pub(crate) fn router(state: &AppState) -> (Router, Vec<Endpoint>) {
             "/api/downloads/{id}/cancel",
             NotGuarded,
             usdb::download::cancel,
+        )
+        // Making a Song from a video: whether a Song maker is there and which
+        // videos there are write nothing (yt-dlp only looks them up)...
+        .add(
+            Method::GET,
+            "/api/song-maker",
+            NotGuarded,
+            song_maker::http::status,
+        )
+        .add(
+            Method::GET,
+            "/api/videos",
+            NotGuarded,
+            song_maker::http::videos,
+        )
+        // ...and making one writes a new Song into the Library, as a
+        // Download does. It is cancelled as one, too.
+        .add(
+            Method::POST,
+            "/api/made-songs",
+            Guarded(Writes),
+            song_maker::http::start,
         )
         // Which USDB version of a text the Library holds; reads only.
         .add(

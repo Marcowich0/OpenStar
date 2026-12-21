@@ -53,8 +53,11 @@
   ],
   "packageRules": [
     {
-      "description": "Our own image in the compose examples (compose.yaml, compose.caddy.yaml) follows a release tag; Renovate must not pin it by digest.",
-      "matchDepNames": ["ghcr.io/marcowich0/openstar"],
+      "description": "Our own images in the compose examples (compose.yaml, compose.caddy.yaml, compose.song-maker.yaml) follow a tag; Renovate must not pin them by digest.",
+      "matchDepNames": [
+        "ghcr.io/marcowich0/openstar",
+        "ghcr.io/marcowich0/openstar-song-maker"
+      ],
       "enabled": false
     },
     {
@@ -99,6 +102,13 @@
       "matchDatasources": ["docker"],
       "matchDepNames": ["debian"],
       "matchCurrentValue": "12",
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "enabled": false
+    },
+    {
+      "description": "The Song maker's python:3.12 base (song-maker/Dockerfile): the digest only. UltraSinger's lockfile is for Python 3.12; its commit and Python version are bumped by hand, together.",
+      "matchDatasources": ["docker"],
+      "matchDepNames": ["python"],
       "matchUpdateTypes": ["major", "minor", "patch"],
       "enabled": false
     },

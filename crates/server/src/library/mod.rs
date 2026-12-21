@@ -478,6 +478,11 @@ pub(crate) async fn new_song_test(
     }
 }
 
+/// The identity of a solo Song without a USDB id.
+pub(crate) fn identity_of(artist: &str, title: &str) -> openstar_protocol::library::SongIdentity {
+    identity::identity(None, artist, title, false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

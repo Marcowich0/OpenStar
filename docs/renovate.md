@@ -34,6 +34,10 @@ Rules that hold across the table:
   `compose.caddy.yaml` (`caddy:<v>-builder`, `caddy:<v>`, the `caddy-dns/cloudflare`
   module and the `openstar-caddy:<v>` tag) are no file Renovate reads: bump them
   together, by hand.
+- **UltraSinger is bumped by hand.** `ULTRASINGER_COMMIT` in `song-maker/Dockerfile` names
+  a commit, and its own `uv.lock` pins every Python package. A new one changes the texts
+  it writes: make a Song with it and sing it before you merge. Its `python:3.12` base gets
+  digest bumps only; its `uv` image is bumped like any other image.
 - **`debian:12` gets digest bumps only.** A newer Debian would raise the Mic bridge's
   glibc floor (2.35, checked by the bridge stage), which was decided. Runner labels (`runs-on: ubuntu-24.04`) are not
   bumped either; change them by hand.

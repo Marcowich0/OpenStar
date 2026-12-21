@@ -24,6 +24,11 @@ import type { ScanStatus } from "../generated/ScanStatus";
 import type { ServerInfo } from "../generated/ServerInfo";
 import type { SongDetail } from "../generated/SongDetail";
 import type { SongHighScores } from "../generated/SongHighScores";
+import type { MakeSong } from "../generated/MakeSong";
+import type { MakeSongStarted } from "../generated/MakeSongStarted";
+import type { SongMakerStatus } from "../generated/SongMakerStatus";
+import type { VideoSearchQuery } from "../generated/VideoSearchQuery";
+import type { VideoSearchResults } from "../generated/VideoSearchResults";
 import type { SongId } from "../generated/SongId";
 import type { SongList } from "../generated/SongList";
 import type { SongVideoCandidates } from "../generated/SongVideoCandidates";
@@ -139,6 +144,12 @@ export interface Endpoints {
   "POST /api/downloads": { body: StartDownload; response: DownloadStarted };
   /** Not guarded: stops a waiting or running Download or Video change; `204`, no body. */
   "POST /api/downloads/{id}/cancel": { response: null };
+  /** Whether the Song maker is set up and answers. */
+  "GET /api/song-maker": { response: SongMakerStatus };
+  /** The videos a Song could be made from, for words or a pasted link. */
+  "GET /api/videos": { query: VideoSearchQuery; response: VideoSearchResults };
+  /** Guarded, writes the Library: starts making a Song from a video. */
+  "POST /api/made-songs": { body: MakeSong; response: MakeSongStarted };
   "GET /api/usdb/songs/{id}/version": { response: UsdbTextVersion };
 }
 
@@ -277,6 +288,15 @@ const REFUSAL_CODES = {
   usdbNoSongText: true,
   usdbTextRejected: true,
   videoDownloadFailed: true,
+  songMakerNotSetUp: true,
+  songMakerUnreachable: true,
+  songMakerFailed: true,
+  songMakerOutOfMemory: true,
+  songMakerUnknownLanguage: true,
+  noSingingFound: true,
+  videoTooLong: true,
+  songInLibrary: true,
+  songBeingMade: true,
   pitchTrackFailed: true,
   songFileChanged: true,
   songPlaying: true,

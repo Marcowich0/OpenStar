@@ -3,6 +3,7 @@ import type { DownloadDetails } from "./DownloadDetails";
 import type { JobId } from "./JobId";
 import type { JobKind } from "./JobKind";
 import type { JobState } from "./JobState";
+import type { MakeSongDetails } from "./MakeSongDetails";
 import type { VideoChangeDetails } from "./VideoChangeDetails";
 
 /**
@@ -18,4 +19,9 @@ download?: DownloadDetails,
  * Which Song a Video change is for, and from which video. Only on
  * Video change jobs.
  */
-videoChange?: VideoChangeDetails, };
+videoChange?: VideoChangeDetails, 
+/**
+ * Which Song is being made, and from which video. Only on Make song
+ * jobs.
+ */
+makeSong?: MakeSongDetails, };

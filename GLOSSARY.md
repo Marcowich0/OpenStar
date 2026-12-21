@@ -126,6 +126,14 @@ _Avoid_: Import, fetch, sync
 Fetching another video for a Song already in the Library, which then takes its audio and video from it (or its audio from one link and its picture from another). A picture-only Video change keeps the Song's audio and only shows another video, lined up with the audio by its sound. The Song's timing is left as it was.
 _Avoid_: Re-download, replace media
 
+**Made Song**:
+A Song OpenStar made from a video instead of a USDB text: the Song maker listens to the singing and writes the lyrics and Notes. Some words and Notes may be wrong. In the Library it is a Song like any other.
+_Avoid_: Generated song, AI song, transcription
+
+**Song maker**:
+The optional second container that makes the text of a made Song from a video's sound, with UltraSinger.
+_Avoid_: Generator, transcriber, AI service
+
 **Voice**:
 One sung part of a Song. A normal Song has one Voice; a duet has two.
 _Avoid_: Track, part, P1/P2

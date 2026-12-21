@@ -7,7 +7,9 @@
 # - compose.caddy.yaml puts it behind a Caddy built with the caddy-dns/cloudflare
 #   module, one route to openstar:8080 for everything, a DNS-01 certificate,
 #   OpenStar's port not published, and both say they are an example;
-# - neither file names a real domain: only example.com and its subdomains;
+# - compose.song-maker.yaml adds the Song maker to OpenStar: its port is not
+#   published, its models are kept, and OPENSTAR_SONG_MAKER_URL points at it;
+# - no file names a real domain: only example.com and its subdomains;
 # - the docs name every setting the server reads (crates/server/src/config.rs),
 #   the `_FILE` variant of every secret, the /appdata folders and the image tags.
 #
@@ -70,10 +72,23 @@ grep -qE '^\s*reverse_proxy openstar:8080\s*$' <<<"$caddyfile" || problem "compo
 [[ "$(grep -cE '^\s*(handle|route|handle_path)\b' <<<"$caddyfile")" == 0 ]] || problem "compose.caddy.yaml: the Caddyfile splits the routes; one route must cover pages, media, /bridge and WebSockets"
 grep -qiE 'example' "$root/compose.caddy.yaml" || problem "compose.caddy.yaml: does not say it is an example"
 
-for file in compose.yaml compose.caddy.yaml; do
+# An override: it is read together with compose.yaml, as its own text says.
+maker="$(cd "$root" && docker compose -f compose.yaml -f compose.song-maker.yaml config --format json 2>&1)" || {
+    problem "compose.song-maker.yaml: docker compose config refuses it: $maker"
+    maker='{}'
+}
+expect compose.song-maker.yaml "adds the service song-maker" '.services | keys == ["openstar", "song-maker"]' "$maker"
+expect compose.song-maker.yaml "does not publish the Song maker's port (nothing there is authenticated)" \
+    '(.services["song-maker"].ports // []) | length == 0' "$maker"
+expect compose.song-maker.yaml "keeps the models in a volume on /models" \
+    '[.services["song-maker"].volumes[] | select(.target == "/models")] | length == 1' "$maker"
+expect compose.song-maker.yaml "points OpenStar at it" \
+    '.services.openstar.environment.OPENSTAR_SONG_MAKER_URL == "http://song-maker:8081"' "$maker"
+
+for file in compose.yaml compose.caddy.yaml compose.song-maker.yaml; do
     # Every domain-like name in a URL or on a Caddy site line is example.com.
     while IFS= read -r host; do
-        [[ "$host" == example.com || "$host" == *.example.com || "$host" == localhost || "$host" == openstar ]] ||
+        [[ "$host" == example.com || "$host" == *.example.com || "$host" == localhost || "$host" == openstar || "$host" == song-maker ]] ||
             problem "$file: names the host $host; use example.com in examples"
     done < <(grep -oE 'https?://[A-Za-z0-9.-]+' "$root/$file" | sed -E 's#https?://##; s#\.+$##' | grep -vE '^(github\.com|caddyserver\.com|ghcr\.io|docs\.docker\.com|developers\.cloudflare\.com)$' || true)
     grep -nE '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' "$root/$file" | grep -vE '\b(127\.0\.0\.1|0\.0\.0\.0)\b' &&
@@ -92,7 +107,7 @@ else
     while IFS= read -r name; do
         grep -qE "^\|.*\`${name}_FILE\`" "$docs" || problem "docs/deployment.md: the settings table does not name ${name}_FILE"
     done < <(grep -oE 'secret\(&var, "OPENSTAR_[A-Z_]+"\)' "$root/crates/server/src/config.rs" | grep -oE 'OPENSTAR_[A-Z_]+' | sort -u)
-    for word in openstar.db cache/ bin/ trash/ backups/ drafts/ ':X.Y.Z' ':X.Y' ':X`' ':latest' ':edge' 'user: "99:100"' ':ro' 'OPENSTAR_PUBLIC_URL' 'http://localhost' 'self-signed' 'X-Forwarded-For' 'compose.caddy.yaml'; do
+    for word in openstar.db cache/ bin/ trash/ backups/ drafts/ ':X.Y.Z' ':X.Y' ':X`' ':latest' ':edge' 'user: "99:100"' ':ro' 'OPENSTAR_PUBLIC_URL' 'http://localhost' 'self-signed' 'X-Forwarded-For' 'compose.caddy.yaml' 'compose.song-maker.yaml'; do
         grep -qF -- "$word" "$docs" || problem "docs/deployment.md: never mentions $word"
     done
 fi

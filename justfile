@@ -12,7 +12,7 @@ check: check-rust check-rest
 # tests the Cargo workspace, and everything else. A new check goes in one of
 # them, so `just check` and CI stay the same set.
 check-rust: rust-check deny-check drift-check
-check-rest: web-check e2e-check format-check fixtures-check ci-meta-check pins-check shell-check bridge-tarball-check compose-check
+check-rest: web-check e2e-check format-check fixtures-check ci-meta-check pins-check shell-check bridge-tarball-check compose-check song-maker-check
 
 # The inner loop while you work: only the checks the files changed since the
 # merge base with `base` can affect (scripts/quick-check.sh lists the rules):
@@ -200,6 +200,15 @@ ci-meta-check:
 # (scripts/compose-check.sh). Needs Docker with the compose plugin, and jq.
 compose-check:
     scripts/compose-check.sh
+
+# The Song maker's HTTP server (song-maker/server.py) with a stand-in for
+# UltraSinger: needs only python3.
+song-maker-check:
+    python3 -B -m unittest discover -s song-maker
+
+# The Song maker's image (docs/song-maker.md): about 5 GB to fetch, 9 GB on disk.
+song-maker-image tag="openstar-song-maker:local":
+    docker build -t "{{tag}}" song-maker
 
 # Every version pin is one Renovate keeps current (scripts/check-pins.sh,
 # docs/renovate.md): base images by digest, actions by SHA, a `# renovate:`

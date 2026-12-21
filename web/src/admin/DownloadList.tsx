@@ -1,5 +1,5 @@
 // The Downloads section's list of Downloads (v1 spec #47, #196): every
-// Download, newest first, waiting for a slot, running with its percent,
+// Download and every Song being made from a video, newest first, waiting for a slot, running with its percent,
 // speed and time left, in the Library, failed with the reason, or
 // cancelled. It reads `GET /api/jobs` once and then follows the
 // `jobChanged` messages, which the server sends to every browser. Anyone
@@ -14,8 +14,9 @@ import { api } from "../api/api";
 import type { DownloadDetails } from "../generated/DownloadDetails";
 import type { DownloadRate } from "../generated/DownloadRate";
 import type { Job } from "../generated/Job";
+import type { MakeSongStep } from "../generated/MakeSongStep";
 import { userMessageText } from "../i18n/serverText";
-import { t } from "../i18n/t";
+import { t, type MessageKey } from "../i18n/t";
 import type { SongId } from "../generated/SongId";
 import type { UserMessage } from "../generated/UserMessage";
 import { browserStorage, liveStore } from "../live/browserLive";
@@ -24,11 +25,49 @@ import { phoneId } from "../live/phoneId";
 import { request } from "../phone/joinRequests";
 import { useLiveJobs } from "./useLiveJobs";
 
-type Download = Job & { download: DownloadDetails };
-
-function isDownload(job: Job): job is Download {
-  return job.kind === "download" && job.download !== undefined;
+/** A Download, or a Song being made from a video: what its row shows. */
+interface Row {
+  job: Job;
+  title: string;
+  artist: string | null;
+  /** The browser that started it. */
+  browser: string;
+  /** The new Song, once it is in the Library. */
+  song: SongId | null;
+  /** What a running one says besides its percent. */
+  running: string[];
+  done: string;
 }
+
+function rowOf(job: Job): Row | null {
+  const { download, makeSong } = job;
+  if (job.kind === "download" && download !== undefined)
+    return {
+      job,
+      title: songName(download),
+      artist: download.artist,
+      browser: download.browser,
+      song: download.song,
+      running: rateText(download.rate),
+      done: t("admin.downloads.job.done"),
+    };
+  if (job.kind === "makeSong" && makeSong !== undefined)
+    return {
+      job,
+      title: makeSong.title,
+      artist: makeSong.artist,
+      browser: makeSong.browser,
+      song: makeSong.song,
+      running: makeSong.step === null ? [] : [t(STEP_TEXT[makeSong.step])],
+      done: t("admin.makeSong.job.done"),
+    };
+  return null;
+}
+
+const STEP_TEXT: Record<MakeSongStep, MessageKey> = {
+  fetching: "admin.makeSong.job.fetching",
+  listening: "admin.makeSong.job.listening",
+};
 
 export function DownloadList({
   store,
@@ -40,19 +79,22 @@ export function DownloadList({
   const jobs = useLiveJobs(live);
   const thisBrowser = phoneId(browserStorage());
 
-  const downloads = (jobs ?? []).filter(isDownload).reverse();
-  if (downloads.length === 0) return null;
+  const rows = (jobs ?? [])
+    .map(rowOf)
+    .filter((row) => row !== null)
+    .reverse();
+  if (rows.length === 0) return null;
   return (
     <ul
       aria-label={t("admin.downloads.jobs")}
       className="flex flex-col gap-3 rounded-card-sm bg-surface p-4 shadow-ledge-sm"
     >
-      {downloads.map((job) => (
+      {rows.map((row) => (
         <DownloadRow
-          key={job.id}
-          job={job}
+          key={row.job.id}
+          row={row}
           store={live}
-          startedHere={job.download.browser === thisBrowser}
+          startedHere={row.browser === thisBrowser}
         />
       ))}
     </ul>
@@ -91,7 +133,7 @@ function rateText(rate: DownloadRate | null): string[] {
   ];
 }
 
-function stateText(job: Download): string {
+function stateText({ job, running, done }: Row): string {
   switch (job.state.type) {
     case "queued":
       return t("admin.downloads.job.waiting");
@@ -100,10 +142,10 @@ function stateText(job: Download): string {
         ? t("admin.downloads.job.starting")
         : [
             t("admin.downloads.job.percent", { percent: job.state.percent }),
-            ...rateText(job.download.rate),
+            ...running,
           ].join(" · ");
     case "done":
-      return t("admin.downloads.job.done");
+      return done;
     case "failed":
       return job.state.reason.code === "jobCancelled"
         ? t("admin.downloads.job.cancelled")
@@ -139,23 +181,22 @@ function queueSong(store: LiveStore, songId: SongId): Promise<QueueResult> {
 }
 
 function DownloadRow({
-  job,
+  row,
   store,
   startedHere,
 }: {
-  job: Download;
+  row: Row;
   store: LiveStore;
   /** Whether this browser started it: only it may offer "Add to Queue". */
   startedHere: boolean;
 }) {
   const [cancelling, setCancelling] = useState(false);
   const [cancelFailed, setCancelFailed] = useState(false);
-  const details = job.download;
+  const { job } = row;
   const running = job.state.type === "running";
   const cancellable = job.state.type === "queued" || running;
   const percent = job.state.type === "running" ? job.state.percent : null;
-  const newSong =
-    startedHere && job.state.type === "done" ? details.song : null;
+  const newSong = startedHere && job.state.type === "done" ? row.song : null;
   const [queueing, setQueueing] = useState(false);
   const [queued, setQueued] = useState(false);
   const [queueFailed, setQueueFailed] = useState<QueueResult | null>(null);
@@ -188,17 +229,15 @@ function DownloadRow({
       <div className="flex min-w-0 items-center gap-3">
         <div className="flex min-w-0 grow flex-col gap-0.5">
           <h3 className="truncate text-lg leading-tight font-semibold text-ink">
-            {songName(details)}
+            {row.title}
           </h3>
-          {details.artist === null ? null : (
-            <span className="truncate text-sm text-ink-2">
-              {details.artist}
-            </span>
+          {row.artist === null ? null : (
+            <span className="truncate text-sm text-ink-2">{row.artist}</span>
           )}
           <span
             className={`text-sm font-semibold ${job.state.type === "failed" && job.state.reason.code !== "jobCancelled" ? "text-warn-fg" : "text-ink-2"}`}
           >
-            {stateText(job)}
+            {stateText(row)}
           </span>
         </div>
         {cancellable ? (
@@ -238,7 +277,7 @@ function DownloadRow({
       ) : null}
       {running ? (
         <ProgressBar
-          aria-label={songName(details)}
+          aria-label={row.title}
           value={percent ?? 0}
           isIndeterminate={percent === null}
           className="h-2 w-full overflow-hidden rounded-full bg-passed"
