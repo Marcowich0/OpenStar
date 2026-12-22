@@ -244,10 +244,9 @@ describe("the Stage's Downloads overlay", () => {
     const dialog = await openDownloads();
     stackFocusables(dialog);
 
-    // ↓ walks from the rail's last button to the search box, the section's
-    // first control (the list's upkeep is below the results).
+    // ↓ walks from the page's views to the search box right below them.
     act(() => {
-      screen.getByRole("button", { name: "Back to the Stage" }).focus();
+      within(dialog).getByRole("radio", { name: "USDB list" }).focus();
     });
     key("ArrowDown");
     expect(document.activeElement).toBe(searchBox());
@@ -274,7 +273,7 @@ describe("the Stage's Downloads overlay", () => {
     key("ArrowUp");
     expect(document.activeElement).toBe(searchBox());
     key("ArrowUp");
-    expect(document.activeElement).toHaveAccessibleName("Back to the Stage");
+    expect(document.activeElement).toHaveAccessibleName("USDB list");
   });
 
   it("closes on Esc and gives the focus back to Backstage", async () => {

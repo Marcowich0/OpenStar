@@ -10,6 +10,7 @@
 // On a narrow screen the sort and filters fold behind one button; from the
 // container's `4xl` width they stand beside the results. Under the search
 // box, `MakeSong` offers to make a song USDB does not have from a video.
+// The page holds the filters, so they outlive a look at its other views.
 
 import {
   keepPreviousData,
@@ -29,6 +30,7 @@ import {
 } from "react-aria-components";
 
 import { usdbFacetsQuery, usdbSongsQuery } from "../api/queries";
+import type { Job } from "../generated/Job";
 import type { UsdbFacets } from "../generated/UsdbFacets";
 import type { UsdbSearchField } from "../generated/UsdbSearchField";
 import type { UsdbSearchResults } from "../generated/UsdbSearchResults";
@@ -36,7 +38,6 @@ import type { UsdbSort } from "../generated/UsdbSort";
 import { t, type MessageKey } from "../i18n/t";
 import { Icon } from "../ui/Icon";
 import {
-  NO_FILTERS,
   activeFilters,
   clearFilters,
   facetsQuery,
@@ -101,12 +102,18 @@ const CHIP =
   "inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full bg-passed px-3.5 py-1.5 text-base font-semibold text-ink-2 outline-none transition-colors duration-150 data-hovered:text-ink data-focus-visible:outline-4 data-focus-visible:outline-yellow data-selected:bg-ink-fill data-selected:text-white data-selected:shadow-ledge-ink";
 
 export function UsdbBrowser({
+  filters,
+  setFilters,
+  downloads,
   foldOwnerDetail = false,
 }: {
+  filters: UsdbFilters;
+  setFilters: (change: (current: UsdbFilters) => UsdbFilters) => void;
+  /** Each song's newest Download, by USDB id (`downloadsByUsdbId`). */
+  downloads: ReadonlyMap<number, Job>;
   /** On the Stage: setup detail is folded "For the owner". */
   foldOwnerDetail?: boolean;
-} = {}) {
-  const [filters, setFilters] = useState<UsdbFilters>(NO_FILTERS);
+}) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const shown = useDeferredValue(filters);
   const found = useInfiniteQuery({
@@ -157,6 +164,7 @@ export function UsdbBrowser({
         <Results
           filters={filters}
           found={found}
+          downloads={downloads}
           remove={(key) => {
             setFilters((current) => withoutFilter(current, key));
           }}
@@ -218,7 +226,7 @@ function SearchBar({
             const field = FIELDS.find((one) => one === key);
             if (field !== undefined) update({ field });
           }}
-          className="flex flex-wrap gap-2"
+          className="flex flex-wrap gap-x-2 gap-y-3"
         >
           {FIELDS.map((field) => (
             <ToggleButton key={field} id={field} className={CHIP}>
@@ -257,7 +265,7 @@ function FilterPanel({
             const sort = SORTS.find((one) => one === key);
             if (sort !== undefined) update({ sort });
           }}
-          className="flex flex-wrap gap-2"
+          className="flex flex-wrap gap-x-2 gap-y-3"
         >
           {SORTS.map((sort) => (
             <ToggleButton key={sort} id={sort} className={CHIP}>
@@ -396,7 +404,7 @@ function Facet({
         onSelectionChange={(keys) => {
           onSelect(onlyKey(keys));
         }}
-        className="flex flex-wrap gap-2"
+        className="flex flex-wrap gap-x-2 gap-y-3"
       >
         {shown.map((value) => (
           <ToggleButton key={value.key} id={value.key} className={CHIP}>
@@ -435,11 +443,13 @@ const FILTER_NAME: Record<FilterKey, (filters: UsdbFilters) => string> = {
 function Results({
   filters,
   found,
+  downloads,
   remove,
   clear,
 }: {
   filters: UsdbFilters;
   found: UseInfiniteQueryResult<InfiniteData<UsdbSearchResults>>;
+  downloads: ReadonlyMap<number, Job>;
   remove: (key: FilterKey) => void;
   clear: () => void;
 }) {
@@ -509,7 +519,7 @@ function Results({
           {on.length === 0 ? null : (
             <AriaButton
               onPress={clear}
-              className="mt-2 inline-flex min-h-12 cursor-pointer items-center rounded-full bg-surface px-5 text-lg font-semibold text-ink shadow-ledge outline-none data-focus-visible:outline-6 data-focus-visible:outline-yellow"
+              className="mt-2 inline-flex min-h-12 cursor-pointer items-center rounded-full bg-cream px-5 text-lg font-semibold text-ink shadow-ledge-sm outline-none data-focus-visible:outline-6 data-focus-visible:outline-yellow"
             >
               {t("admin.downloads.clearFilters")}
             </AriaButton>
@@ -521,7 +531,11 @@ function Results({
           className="grid gap-1 @6xl:grid-cols-2 @6xl:gap-x-4"
         >
           {songs.map((song) => (
-            <UsdbSongRow key={song.usdbId} song={song} />
+            <UsdbSongRow
+              key={song.usdbId}
+              song={song}
+              job={downloads.get(song.usdbId)}
+            />
           ))}
         </ul>
       ) : null}
@@ -533,7 +547,7 @@ function Results({
             onPress={() => {
               void found.fetchNextPage();
             }}
-            className="inline-flex min-h-12 cursor-pointer items-center rounded-full bg-surface px-6 text-lg font-semibold text-ink shadow-ledge outline-none data-disabled:cursor-default data-disabled:opacity-60 data-focus-visible:outline-6 data-focus-visible:outline-yellow data-pressed:scale-95"
+            className="inline-flex min-h-12 cursor-pointer items-center rounded-full bg-cream px-6 text-lg font-semibold text-ink shadow-ledge-sm outline-none data-disabled:cursor-default data-disabled:opacity-60 data-focus-visible:outline-6 data-focus-visible:outline-yellow data-pressed:scale-95"
           >
             {found.isFetchingNextPage
               ? t("admin.downloads.loadingMore")

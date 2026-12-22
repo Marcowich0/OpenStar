@@ -43,6 +43,7 @@ pub use child::{Slot, ToolCommand, ToolFailure};
 use store::StoredState;
 pub use test_kind::TestJob;
 
+use crate::clock::Clock;
 use crate::db::Database;
 use crate::live::LiveHandle;
 
@@ -416,6 +417,9 @@ impl Jobs {
         let mut runner = Runner {
             db: env.db.clone(),
             live: env.live.clone(),
+            clock: usdb
+                .as_ref()
+                .map_or_else(Clock::system, |usdb| usdb.clock.clone()),
             env,
             usdb,
             tool_path,
@@ -489,6 +493,8 @@ struct Running {
 struct Runner {
     db: Database,
     live: LiveHandle,
+    /// Dates the end of each job.
+    clock: Clock,
     env: JobEnv,
     usdb: Option<UsdbEnv>,
     tool_path: Option<String>,
@@ -525,16 +531,20 @@ impl Runner {
                 },
             };
             let unfinished = matches!(state, JobState::Queued | JobState::Running { .. });
+            let now = self.clock.now_millis();
+            let mut ended_ms = row.ended_ms;
             match (&params, &state) {
                 (None, _) if unfinished => {
                     state = JobState::Failed {
                         reason: UserMessage::ServerError,
                     };
+                    ended_ms = Some(now);
                     store::set_state(
                         &self.db,
                         row.id,
                         StoredState::Failed,
                         Some(&UserMessage::ServerError),
+                        ended_ms,
                     )
                     .await?;
                 }
@@ -545,13 +555,20 @@ impl Runner {
                             "a restart interrupted a job: it starts again"
                         );
                         state = JobState::Queued;
-                        store::set_state(&self.db, row.id, StoredState::Queued, None).await?;
+                        store::set_state(&self.db, row.id, StoredState::Queued, None, None).await?;
                     }
                     AfterRestart::Fail => {
                         tracing::info!(job = row.id.0, "a restart interrupted a job: it failed");
                         let reason = UserMessage::JobInterrupted;
-                        store::set_state(&self.db, row.id, StoredState::Failed, Some(&reason))
-                            .await?;
+                        ended_ms = Some(now);
+                        store::set_state(
+                            &self.db,
+                            row.id,
+                            StoredState::Failed,
+                            Some(&reason),
+                            ended_ms,
+                        )
+                        .await?;
                         state = JobState::Failed { reason };
                     }
                 },
@@ -577,6 +594,7 @@ impl Runner {
                         id: row.id,
                         kind,
                         state,
+                        ended_ms,
                         download,
                         video_change,
                         make_song,
@@ -644,6 +662,7 @@ impl Runner {
             id,
             kind: params.kind(),
             state: JobState::Queued,
+            ended_ms: None,
             download: params.download_details(),
             video_change: params.video_change_details(),
             make_song: params.make_song_details(),
@@ -670,7 +689,9 @@ impl Runner {
             let Some(params) = self.jobs.get(&id).and_then(|e| e.params.clone()) else {
                 continue;
             };
-            if let Err(error) = store::set_state(&self.db, id, StoredState::Running, None).await {
+            if let Err(error) =
+                store::set_state(&self.db, id, StoredState::Running, None, None).await
+            {
                 tracing::error!(?error, job = id.0, "storing a job's start");
             }
             if let Err(error) = store::set_percent(&self.db, id, None).await {
@@ -716,7 +737,8 @@ impl Runner {
             JobState::Failed { reason } => Some(reason),
             _ => None,
         };
-        if let Err(error) = store::set_state(&self.db, id, stored, reason).await {
+        let ended_ms = self.end_now(id);
+        if let Err(error) = store::set_state(&self.db, id, stored, reason, ended_ms).await {
             tracing::error!(?error, job = id.0, "storing a job's end");
         }
         self.set_rate(id, None);
@@ -744,8 +766,9 @@ impl Runner {
             .is_some();
         if queued {
             let reason = UserMessage::JobCancelled;
+            let ended_ms = self.end_now(id);
             if let Err(error) =
-                store::set_state(&self.db, id, StoredState::Failed, Some(&reason)).await
+                store::set_state(&self.db, id, StoredState::Failed, Some(&reason), ended_ms).await
             {
                 tracing::error!(?error, job = id.0, "storing a job's cancellation");
             }
@@ -770,6 +793,17 @@ impl Runner {
                 let _ = job.task.await;
             }
         }
+    }
+
+    /// Dates a job's end now, for its last [`JobChanged`] and its row.
+    ///
+    /// [`JobChanged`]: ServerMessage::JobChanged
+    fn end_now(&mut self, id: JobId) -> Option<i64> {
+        let ended_ms = Some(self.clock.now_millis());
+        if let Some(entry) = self.jobs.get_mut(&id) {
+            entry.job.ended_ms = ended_ms;
+        }
+        ended_ms
     }
 
     /// Keeps a Download's rate for its next [`JobChanged`]; nothing for

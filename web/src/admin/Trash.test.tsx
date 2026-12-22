@@ -6,9 +6,9 @@ import { HOLD_DURATION_MS } from "../ui/hold";
 import { fakeLibraryServer, renderLive, settle } from "./adminTestKit";
 import { Trash } from "./Trash";
 
-// 2026-11-20 18:30 and 2026-11-24 09:05, local time.
-const OLDER = new Date(2026, 10, 20, 18, 30).getTime();
-const NEWER = new Date(2026, 10, 24, 9, 5).getTime();
+const HOUR = 60 * 60 * 1000;
+const OLDER = Date.now() - 29.5 * 24 * HOUR;
+const NEWER = Date.now() - 3 * HOUR;
 
 const TRASHED: TrashedSong[] = [
   { id: 7, originalPath: "Older/Abba - Waterloo", deletedMs: NEWER },
@@ -62,15 +62,15 @@ afterEach(() => {
 });
 
 describe("the trash in the Songs section", () => {
-  it("lists each trashed Song with its original path and deletion time", async () => {
+  it("lists each trashed Song with its original path, when it was deleted and the days it has left", async () => {
     trashServer();
     await renderLive(<Trash />);
 
     const [waterloo, rhapsody] = rows();
     expect(waterloo).toHaveTextContent("Older/Abba - Waterloo");
-    expect(waterloo).toHaveTextContent("Deleted Nov 24, 2026, 9:05 AM");
+    expect(waterloo).toHaveTextContent("Deleted 3 hours ago · 30 days left");
     expect(rhapsody).toHaveTextContent("Queen - Bohemian Rhapsody");
-    expect(rhapsody).toHaveTextContent("Deleted Nov 20, 2026, 6:30 PM");
+    expect(rhapsody).toHaveTextContent("1 day left");
     expect(screen.getByText(/kept for 30 days/)).toBeVisible();
   });
 

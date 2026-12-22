@@ -11,6 +11,11 @@ import type { VideoChangeDetails } from "./VideoChangeDetails";
  */
 export type Job = { id: JobId, kind: JobKind, state: JobState, 
 /**
+ * When it ended, in milliseconds since the Unix epoch. `None` while it
+ * waits or runs, and for a job that ended before OpenStar kept this.
+ */
+endedMs?: number, 
+/**
  * What a Download fetches, and how fast while yt-dlp runs. Only on
  * Download jobs.
  */

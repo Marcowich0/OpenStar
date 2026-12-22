@@ -24,6 +24,7 @@ export function BackstageSongs() {
         key={fixSong?.id ?? "all"}
         store={store}
         showTitle={false}
+        split
         {...(fixSong ? { initialSong: fixSong.id } : {})}
         openTiming={(song) => {
           openAdmin({ kind: "timing", song });
@@ -37,7 +38,7 @@ export function BackstageProfiles() {
   const { store } = useStageFrame();
   return (
     <div style={{ zoom: STAGE_ZOOM }}>
-      <Profiles store={store} showTitle={false} />
+      <Profiles store={store} showTitle={false} split />
     </div>
   );
 }

@@ -1,29 +1,39 @@
-// The Downloads section's list of Downloads (v1 spec #47, #196): every
-// Download and every Song being made from a video, newest first, waiting for a slot, running with its percent,
-// speed and time left, in the Library, failed with the reason, or
-// cancelled. It reads `GET /api/jobs` once and then follows the
+// The Downloads page's Activity view (v1 spec #47, #196; Marc asked,
+// 2026-12-22, for it out of the way of the search and without the old ones):
+// the Downloads and the Songs being made from a video that run or wait now,
+// with their percent, speed and time left, and those that ended in the last
+// day (`downloads/activity.ts`): in the Library, failed with the reason, or
+// cancelled. It reads `GET /api/jobs` and then follows the
 // `jobChanged` messages, which the server sends to every browser. Anyone
 // may cancel a waiting or running Download: no PIN. Once a Download is in
 // the Library, the browser that started it (#197) offers "Add to Queue" for
 // the new Song, also with no PIN.
 
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Button as AriaButton, ProgressBar } from "react-aria-components";
 
 import { api } from "../api/api";
+import { downloadActivity } from "../downloads/activity";
+import { relativeTime, useNow } from "../downloads/when";
 import type { DownloadDetails } from "../generated/DownloadDetails";
 import type { DownloadRate } from "../generated/DownloadRate";
 import type { Job } from "../generated/Job";
 import type { MakeSongStep } from "../generated/MakeSongStep";
 import { userMessageText } from "../i18n/serverText";
 import { t, type MessageKey } from "../i18n/t";
+import type { IconName } from "../icons/icons";
 import type { SongId } from "../generated/SongId";
 import type { UserMessage } from "../generated/UserMessage";
 import { browserStorage, liveStore } from "../live/browserLive";
 import type { LiveStore } from "../live/liveStore";
 import { phoneId } from "../live/phoneId";
 import { request } from "../phone/joinRequests";
+import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
 import { useLiveJobs } from "./useLiveJobs";
+
+/** How many ended ones show before "Show all". */
+const RECENT_SHOWN = 8;
 
 /** A Download, or a Song being made from a video: what its row shows. */
 interface Row {
@@ -77,28 +87,127 @@ export function DownloadList({
 }) {
   const live = store ?? liveStore();
   const jobs = useLiveJobs(live);
+  const now = useNow();
+  const [all, setAll] = useState(false);
   const thisBrowser = phoneId(browserStorage());
+  if (jobs === undefined) return null;
 
-  const rows = (jobs ?? [])
-    .map(rowOf)
-    .filter((row) => row !== null)
-    .reverse();
-  if (rows.length === 0) return null;
+  const activity = downloadActivity(jobs, now);
+  const active = activity.active.map(rowOf).filter((row) => row !== null);
+  const recent = activity.recent.map(rowOf).filter((row) => row !== null);
+  const rowsOf = (rows: Row[]) =>
+    rows.map((row) => (
+      <DownloadRow
+        key={row.job.id}
+        row={row}
+        now={now}
+        store={live}
+        startedHere={row.browser === thisBrowser}
+      />
+    ));
   return (
-    <ul
-      aria-label={t("admin.downloads.jobs")}
-      className="flex flex-col gap-3 rounded-card-sm bg-surface p-4 shadow-ledge-sm"
-    >
-      {rows.map((row) => (
-        <DownloadRow
-          key={row.job.id}
-          row={row}
-          store={live}
-          startedHere={row.browser === thisBrowser}
-        />
-      ))}
-    </ul>
+    <div className="flex flex-col gap-5">
+      {active.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 rounded-card-sm bg-surface px-6 py-10 text-center shadow-ledge-lg">
+          <Disc icon="download" className="size-16 bg-passed text-ink-2" />
+          <p className="text-2xl font-bold text-ink">
+            {t("admin.downloads.activity.idle")}
+          </p>
+          <p className="max-w-md text-base text-ink-2">
+            {t("admin.downloads.activity.idleHint")}
+          </p>
+        </div>
+      ) : (
+        <Group title={t("admin.downloads.activity.now")} count={active.length}>
+          {rowsOf(active)}
+        </Group>
+      )}
+      {recent.length === 0 ? null : (
+        <Group
+          title={t("admin.downloads.activity.recent")}
+          count={recent.length}
+          after={
+            recent.length > RECENT_SHOWN ? (
+              <Button
+                size="small"
+                fill="cream"
+                className="self-center"
+                onPress={() => {
+                  setAll((open) => !open);
+                }}
+              >
+                {all
+                  ? t("admin.downloads.showFewer")
+                  : t("admin.downloads.showAll", { count: recent.length })}
+              </Button>
+            ) : null
+          }
+        >
+          {rowsOf(all ? recent : recent.slice(0, RECENT_SHOWN))}
+        </Group>
+      )}
+    </div>
   );
+}
+
+/** One group of the view: its heading with a count, and its rows. */
+function Group({
+  title,
+  count,
+  children,
+  after,
+}: {
+  title: string;
+  count: number;
+  children: ReactNode;
+  after?: ReactNode;
+}) {
+  const titleId = useId();
+  return (
+    <section className="flex flex-col gap-4 rounded-card-sm bg-surface p-5 shadow-ledge-lg">
+      <h3 className="flex items-baseline gap-2.5 text-2xl font-bold text-ink">
+        <span id={titleId}>{title}</span>
+        <span className="text-lg font-semibold text-ink-2 tabular-nums">
+          {t("admin.downloads.count", { count })}
+        </span>
+      </h3>
+      <ul
+        aria-labelledby={titleId}
+        className="grid gap-x-8 gap-y-4 @4xl:grid-cols-2"
+      >
+        {children}
+      </ul>
+      {after}
+    </section>
+  );
+}
+
+/** A round icon that says where a Download stands before its text is read. */
+function Disc({ icon, className }: { icon: IconName; className: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-flex shrink-0 items-center justify-center rounded-full ${className}`}
+    >
+      <Icon name={icon} className="size-1/2" />
+    </span>
+  );
+}
+
+function look({ state, kind }: Job): { icon: IconName; className: string } {
+  const working: IconName = kind === "makeSong" ? "wand" : "download";
+  switch (state.type) {
+    case "queued":
+      return { icon: working, className: "bg-passed text-ink-2" };
+    case "running":
+      return { icon: working, className: "bg-blue text-white" };
+    case "done":
+      return { icon: "check", className: "bg-green text-white" };
+    case "failed":
+      return state.reason.code === "jobCancelled"
+        ? { icon: "close", className: "bg-passed text-ink-2" }
+        : { icon: "alert", className: "bg-warn-bg text-warn-fg" };
+  }
 }
 
 function songName(details: DownloadDetails): string {
@@ -133,7 +242,11 @@ function rateText(rate: DownloadRate | null): string[] {
   ];
 }
 
-function stateText({ job, running, done }: Row): string {
+function stateText({ job, running, done }: Row, now: number): string {
+  const ended =
+    job.endedMs === undefined
+      ? []
+      : [relativeTime(Math.min(job.endedMs, now), now)];
   switch (job.state.type) {
     case "queued":
       return t("admin.downloads.job.waiting");
@@ -145,10 +258,10 @@ function stateText({ job, running, done }: Row): string {
             ...running,
           ].join(" · ");
     case "done":
-      return done;
+      return [done, ...ended].join(" · ");
     case "failed":
       return job.state.reason.code === "jobCancelled"
-        ? t("admin.downloads.job.cancelled")
+        ? [t("admin.downloads.job.cancelled"), ...ended].join(" · ")
         : t("admin.downloads.job.failed", {
             reason: userMessageText(job.state.reason),
           });
@@ -180,12 +293,17 @@ function queueSong(store: LiveStore, songId: SongId): Promise<QueueResult> {
   );
 }
 
+const ROW_BUTTON =
+  "inline-flex min-h-12 shrink-0 cursor-pointer items-center rounded-full px-5 text-lg font-semibold outline-none transition-transform duration-200 data-disabled:cursor-default data-disabled:opacity-50 data-focus-visible:outline-6 data-focus-visible:outline-yellow data-pressed:scale-95";
+
 function DownloadRow({
   row,
+  now,
   store,
   startedHere,
 }: {
   row: Row;
+  now: number;
   store: LiveStore;
   /** Whether this browser started it: only it may offer "Add to Queue". */
   startedHere: boolean;
@@ -200,6 +318,7 @@ function DownloadRow({
   const [queueing, setQueueing] = useState(false);
   const [queued, setQueued] = useState(false);
   const [queueFailed, setQueueFailed] = useState<QueueResult | null>(null);
+  const { icon, className } = look(job);
 
   const addToQueue = async (songId: SongId) => {
     setQueueing(true);
@@ -225,76 +344,79 @@ function DownloadRow({
   };
 
   return (
-    <li className="flex min-w-0 flex-col gap-1.5">
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="flex min-w-0 grow flex-col gap-0.5">
-          <h3 className="truncate text-lg leading-tight font-semibold text-ink">
-            {row.title}
-          </h3>
-          {row.artist === null ? null : (
-            <span className="truncate text-sm text-ink-2">{row.artist}</span>
-          )}
-          <span
-            className={`text-sm font-semibold ${job.state.type === "failed" && job.state.reason.code !== "jobCancelled" ? "text-warn-fg" : "text-ink-2"}`}
-          >
-            {stateText(row)}
-          </span>
+    <li className="flex min-w-0 items-start gap-3.5">
+      <Disc icon={icon} className={`size-12 ${className}`} />
+      <div className="flex min-w-0 grow flex-col gap-1.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 grow flex-col gap-0.5">
+            <h4 className="truncate text-lg leading-tight font-semibold text-ink">
+              {row.title}
+            </h4>
+            {row.artist === null ? null : (
+              <span className="truncate text-sm text-ink-2">{row.artist}</span>
+            )}
+            <span
+              className={`text-sm font-semibold tabular-nums ${job.state.type === "failed" && job.state.reason.code !== "jobCancelled" ? "text-warn-fg" : "text-ink-2"}`}
+            >
+              {stateText(row, now)}
+            </span>
+          </div>
+          {cancellable ? (
+            <AriaButton
+              isDisabled={cancelling}
+              onPress={() => {
+                void cancel();
+              }}
+              className={`${ROW_BUTTON} bg-cream text-ink shadow-ledge-sm`}
+            >
+              {t("admin.downloads.job.cancel")}
+            </AriaButton>
+          ) : null}
+          {newSong !== null && !queued ? (
+            <AriaButton
+              isDisabled={queueing}
+              onPress={() => {
+                void addToQueue(newSong);
+              }}
+              className={`${ROW_BUTTON} bg-green text-white shadow-ledge-green`}
+            >
+              {t("admin.downloads.job.addToQueue")}
+            </AriaButton>
+          ) : null}
         </div>
-        {cancellable ? (
-          <AriaButton
-            isDisabled={cancelling}
-            onPress={() => {
-              void cancel();
-            }}
-            className="inline-flex min-h-12 shrink-0 cursor-pointer items-center rounded-full bg-surface px-5 text-lg font-semibold text-ink shadow-ledge outline-none transition-transform duration-200 data-disabled:cursor-default data-disabled:opacity-50 data-focus-visible:outline-6 data-focus-visible:outline-yellow data-pressed:scale-95"
-          >
-            {t("admin.downloads.job.cancel")}
-          </AriaButton>
+        {queued ? (
+          <p role="status" className="text-sm font-semibold text-ink-2">
+            {t("admin.downloads.job.addedToQueue")}
+          </p>
         ) : null}
-        {newSong !== null && !queued ? (
-          <AriaButton
-            isDisabled={queueing}
-            onPress={() => {
-              void addToQueue(newSong);
-            }}
-            className="inline-flex min-h-12 shrink-0 cursor-pointer items-center rounded-full bg-green px-5 text-lg font-semibold text-white shadow-ledge-green outline-none transition-transform duration-200 data-disabled:cursor-default data-disabled:opacity-50 data-focus-visible:outline-6 data-focus-visible:outline-yellow data-pressed:scale-95"
+        {queueFailed !== null && !queueFailed.ok ? (
+          <p role="alert" className="text-sm font-semibold text-warn-fg">
+            {queueFailed.reason === null
+              ? t("request.noAnswer")
+              : userMessageText(queueFailed.reason)}
+          </p>
+        ) : null}
+        {running ? (
+          <ProgressBar
+            aria-label={row.title}
+            value={percent ?? 0}
+            isIndeterminate={percent === null}
+            className="h-2 w-full overflow-hidden rounded-full bg-passed"
           >
-            {t("admin.downloads.job.addToQueue")}
-          </AriaButton>
+            {({ percentage }) => (
+              <div
+                className="h-full rounded-full bg-green transition-[width] duration-300"
+                style={{ width: `${String(percentage ?? 0)}%` }}
+              />
+            )}
+          </ProgressBar>
+        ) : null}
+        {cancelFailed ? (
+          <p role="alert" className="text-sm font-semibold text-warn-fg">
+            {t("admin.downloads.job.cancelFailed")}
+          </p>
         ) : null}
       </div>
-      {queued ? (
-        <p role="status" className="text-sm font-semibold text-ink-2">
-          {t("admin.downloads.job.addedToQueue")}
-        </p>
-      ) : null}
-      {queueFailed !== null && !queueFailed.ok ? (
-        <p role="alert" className="text-sm font-semibold text-warn-fg">
-          {queueFailed.reason === null
-            ? t("request.noAnswer")
-            : userMessageText(queueFailed.reason)}
-        </p>
-      ) : null}
-      {running ? (
-        <ProgressBar
-          aria-label={row.title}
-          value={percent ?? 0}
-          isIndeterminate={percent === null}
-          className="h-2 w-full overflow-hidden rounded-full bg-passed"
-        >
-          {({ percentage }) => (
-            <div
-              className="h-full rounded-full bg-green transition-[width] duration-300"
-              style={{ width: `${String(percentage ?? 0)}%` }}
-            />
-          )}
-        </ProgressBar>
-      ) : null}
-      {cancelFailed ? (
-        <p role="alert" className="text-sm font-semibold text-warn-fg">
-          {t("admin.downloads.job.cancelFailed")}
-        </p>
-      ) : null}
     </li>
   );
 }

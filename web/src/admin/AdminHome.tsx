@@ -49,7 +49,7 @@ export function AdminHome() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-lg text-ink-2">{t("admin.intro")}</p>
-      <ul className="flex flex-col gap-3">
+      <ul className="grid gap-3 lg:grid-cols-3">
         {ADMIN_SECTIONS.map(({ to, label, icon }) => (
           <li key={to}>
             <Link

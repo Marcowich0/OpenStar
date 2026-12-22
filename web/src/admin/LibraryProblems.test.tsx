@@ -30,27 +30,31 @@ const PROBLEMS: LibraryProblem[] = [
   },
 ];
 
-const list = () => screen.getByRole("list", { name: "Library problems" });
-const rows = () => within(list()).getAllByRole("listitem");
+const rows = (group?: string) =>
+  screen
+    .getAllByRole("list", group === undefined ? {} : { name: group })
+    .flatMap((list) => within(list).getAllByRole("listitem"));
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe("the Library problems section", () => {
-  it("lists every problem with its path and its reason", async () => {
+  it("groups every problem by what it means, with its path and its reason", async () => {
     fakeLibraryServer({
       "GET /api/library/problems": PROBLEMS,
       "GET /api/library/scan": idle(1),
     });
     await renderLive(<LibraryProblems />);
 
-    const [rejection, warning, media] = rows();
+    expect(
+      screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent),
+    ).toEqual(["Can't be played1", "Warnings2"]);
+    const [rejection] = rows("Can't be played");
+    const [warning, media] = rows("Warnings");
     expect(rejection).toHaveTextContent("Readme/readme.txt");
-    expect(rejection).toHaveTextContent("Rejected");
     expect(rejection).toHaveTextContent("The file has no #BPM");
     expect(warning).toHaveTextContent("Band - Song/Band - Song.txt");
-    expect(warning).toHaveTextContent("Warning");
     expect(warning).toHaveTextContent("Line 3: #TITLE appears more than once");
     expect(media).toHaveTextContent("#COVER names co.jpg, which is not found");
   });
@@ -71,12 +75,29 @@ describe("the Library problems section", () => {
     });
     await renderLive(<LibraryProblems />);
 
-    const [hidden] = rows();
+    const [hidden] = rows("Hidden duplicates");
     expect(hidden).toHaveTextContent("Copy/song.txt");
-    expect(hidden).toHaveTextContent("Hidden");
     expect(hidden).toHaveTextContent(
       "Hidden duplicate of Band - Song/song.txt",
     );
+  });
+
+  it("shows a long group's first eight, and all of them when asked", async () => {
+    fakeLibraryServer({
+      "GET /api/library/problems": Array.from({ length: 12 }, (_, i) => ({
+        path: `Song ${String(i)}/song.txt`,
+        severity: "rejection",
+        reason: { code: "missingBpm" },
+      })) satisfies LibraryProblem[],
+      "GET /api/library/scan": idle(1),
+    });
+    await renderLive(<LibraryProblems />);
+    expect(rows()).toHaveLength(8);
+
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Show all 12" }));
+    });
+    expect(rows()).toHaveLength(12);
   });
 
   it("says so when the Library has no problems", async () => {

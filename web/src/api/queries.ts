@@ -178,15 +178,20 @@ export const usdbStatusQuery = queryOptions({
   queryFn: ({ signal }) => api("GET /api/usdb/status", { signal }),
 });
 
+/** The start of every USDB search's key, and of every facets query's. */
+export const usdbSongsKey = ["usdb", "songs"] as const;
+export const usdbFacetsKey = ["usdb", "facets"] as const;
+
 /**
  * `GET /api/usdb/songs`: a search over the USDB mirror (never a request to
  * USDB itself), a page of results at a time: each next page starts at the
  * offset after the last. Refreshed by the `usdbMirror` notice as the mirror
- * fills. `query`'s own `offset` is not used.
+ * fills, and by the `library` notice (which songs are in the Library).
+ * `query`'s own `offset` is not used.
  */
 export const usdbSongsQuery = (query: UsdbSearchQuery = {}) =>
   infiniteQueryOptions({
-    queryKey: ["usdb", "songs", query],
+    queryKey: [...usdbSongsKey, query],
     queryFn: ({ pageParam, signal }) =>
       api("GET /api/usdb/songs", {
         query: pageParam === 0 ? query : { ...query, offset: pageParam },
@@ -202,11 +207,11 @@ export const usdbSongsQuery = (query: UsdbSearchQuery = {}) =>
 /**
  * `GET /api/usdb/facets`: what the Downloads page's filters offer for a
  * search (languages, genres and decades, with their counts). On the mirror
- * alone; refreshed by the `usdbMirror` notice like the search.
+ * alone; refreshed by the same notices as the search.
  */
 export const usdbFacetsQuery = (query: UsdbSearchQuery = {}) =>
   queryOptions({
-    queryKey: ["usdb", "facets", query],
+    queryKey: [...usdbFacetsKey, query],
     queryFn: ({ signal }) => api("GET /api/usdb/facets", { query, signal }),
   });
 

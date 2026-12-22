@@ -1,7 +1,7 @@
 // The short pick lists under a Line-up field (v1 spec #55): Who lists the
 // Party members, then the Profiles not in the Party yet (most recently sung
-// first), then + Guest and + Profile, which turn the list into a small form
-// (`NewPlayerForm`). Mic lists the Mics, dimming those another seat has (with who
+// first), then + Guest and + Profile, which stay in view under a long list
+// and turn it into a small form (`NewPlayerForm`). Mic lists the Mics, dimming those another seat has (with who
 // has them) and unplugged Local mics. The seat's current choice takes the
 // focus.
 
@@ -127,7 +127,7 @@ export function WhoPickList({
     <StagePickList aria-label={label} onClose={onClose} className={POSITION}>
       <div
         ref={fit}
-        className="-m-3 flex max-h-[600px] flex-col gap-3 overflow-y-auto p-5"
+        className="-m-3 flex max-h-[490px] flex-col gap-3 overflow-y-auto p-5"
         onFocus={(event) => {
           event.target.scrollIntoView({ block: "nearest" });
         }}
@@ -184,11 +184,16 @@ export function WhoPickList({
             </span>
           </StagePickListEntry>
         ))}
-        {problem && (
-          <p role="alert" className="px-4 text-2xl font-semibold text-warn-fg">
-            {userMessageText(problem)}
-          </p>
-        )}
+      </div>
+      {problem && (
+        <p
+          role="alert"
+          className="px-4 pt-3 text-2xl font-semibold text-warn-fg"
+        >
+          {userMessageText(problem)}
+        </p>
+      )}
+      <div className="-mx-3 flex gap-3 border-t-4 border-ledge px-5 pt-3 pb-2 whitespace-nowrap">
         <StagePickListEntry
           onPick={() => {
             setForm("guest");

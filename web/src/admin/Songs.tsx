@@ -21,12 +21,7 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import {
-  useDeferredValue,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { useDeferredValue, useState, type ReactNode } from "react";
 import { Input, SearchField } from "react-aria-components";
 
 import {
@@ -51,6 +46,7 @@ import { LibraryProblemsBody } from "./LibraryProblems";
 import { RestoreOriginal } from "./RestoreOriginal";
 import { Trash } from "./Trash";
 import { useLiveJobs } from "./useLiveJobs";
+import { useRoomForSplit } from "./useRoomForSplit";
 import { PhoneAutoFit } from "./timing/PhoneAutoFit";
 import { TimingEditorLink } from "./timing/TimingEditorLink";
 import { useFullTimingEditor } from "./timing/useFullTimingEditor";
@@ -87,30 +83,6 @@ export function SongsPage() {
 function searchQuery(search: string): SongQuery {
   const words = search.trim();
   return words === "" ? {} : { search: words };
-}
-
-/** Room for the Song's panel beside the list. */
-const SPLIT_QUERY = "(min-width: 1100px)";
-
-function splitMedia(): MediaQueryList | null {
-  return typeof window.matchMedia === "function"
-    ? window.matchMedia(SPLIT_QUERY)
-    : null;
-}
-
-function subscribeSplit(onChange: () => void): () => void {
-  const list = splitMedia();
-  list?.addEventListener("change", onChange);
-  return () => {
-    list?.removeEventListener("change", onChange);
-  };
-}
-
-function useRoomForSplit(): boolean {
-  return useSyncExternalStore(
-    subscribeSplit,
-    () => splitMedia()?.matches ?? false,
-  );
 }
 
 export function Songs({
@@ -172,7 +144,9 @@ export function Songs({
   const counts: Record<SongFilter, number | undefined> = {
     all: query.search === undefined ? all?.length : undefined,
     noVideo: all?.filter((song) => !song.hasVideo).length,
-    problems: problems?.length,
+    // The red ones only, as on Backstage's rail: a warning still plays.
+    problems: problems?.filter(({ severity }) => severity === "rejection")
+      .length,
     trash: trash?.songs.length,
   };
 
@@ -290,19 +264,23 @@ export function Songs({
           <Trash />
         ) : (
           <>
-            <SearchField
-              aria-label={t("admin.songs.search")}
-              value={search}
-              onChange={setSearch}
-              className="flex h-13 items-center gap-2.5 rounded-full bg-surface px-4.5 ring-2 ring-ledge"
-            >
-              <Icon name="search" className="size-5.5 shrink-0 text-ink-2" />
-              <Input
-                placeholder={t("admin.songs.search")}
-                autoComplete="off"
-                className="min-w-0 grow bg-transparent text-lg text-ink outline-none placeholder:text-mute [&::-webkit-search-cancel-button]:hidden"
-              />
-            </SearchField>
+            {/* It stays in reach however far down a long Library one is, the
+                rows passing out of sight behind it. */}
+            <div className="sticky -top-2.5 z-10 -mx-5 -mt-2 -mb-2 bg-surface px-5 pt-4 pb-2">
+              <SearchField
+                aria-label={t("admin.songs.search")}
+                value={search}
+                onChange={setSearch}
+                className="flex h-13 items-center gap-2.5 rounded-full bg-cream px-4.5 ring-2 ring-ledge focus-within:ring-ink"
+              >
+                <Icon name="search" className="size-5.5 shrink-0 text-ink-2" />
+                <Input
+                  placeholder={t("admin.songs.search")}
+                  autoComplete="off"
+                  className="min-w-0 grow bg-transparent text-lg text-ink outline-none placeholder:text-mute [&::-webkit-search-cancel-button]:hidden"
+                />
+              </SearchField>
+            </div>
 
             {shown ? (
               shown.length === 0 ? (
@@ -330,6 +308,7 @@ export function Songs({
                         key={song.id}
                         song={song}
                         open={open?.id === song.id}
+                        hideNoVideo={filter === "noVideo"}
                         onChoose={() => {
                           // Under its row a second press folds the panel away.
                           setChosen(
@@ -345,7 +324,7 @@ export function Songs({
                     ))}
                   </ul>
                   {split && open ? (
-                    <div className="sticky top-0">{panel(open)}</div>
+                    <div className="sticky top-20">{panel(open)}</div>
                   ) : null}
                 </div>
               )
@@ -380,6 +359,8 @@ export interface AdminSongRowProps {
   /** Its panel shows. */
   open: boolean;
   onChoose: () => void;
+  /** Under the "No video" filter every row would say it. */
+  hideNoVideo?: boolean;
   /** The Song's panel, under its row on a narrow screen. */
   below?: ReactNode;
 }
@@ -389,6 +370,7 @@ export function AdminSongRow({
   song,
   open,
   onChoose,
+  hideNoVideo = false,
   below,
 }: AdminSongRowProps) {
   return (
@@ -397,7 +379,8 @@ export function AdminSongRow({
         type="button"
         aria-expanded={open}
         onClick={onChoose}
-        className={`flex min-h-16 w-full min-w-0 cursor-pointer items-center gap-3 rounded-[22px] px-2 py-1.5 text-left outline-none focus-visible:outline-6 focus-visible:outline-yellow ${open ? "bg-cream ring-3 ring-ink" : "hover:bg-cream"}`}
+        // The focus moves in under the sticky search box, not behind it.
+        className={`flex scroll-mt-20 min-h-16 w-full min-w-0 cursor-pointer items-center gap-3 rounded-[22px] px-2 py-1.5 text-left outline-none focus-visible:outline-6 focus-visible:outline-yellow ${open ? "bg-cream ring-3 ring-ink" : "hover:bg-cream"}`}
       >
         <Cover src={song.cover} song={song} rim={3} className="w-13 shrink-0" />
         <span className="flex min-w-0 grow flex-col gap-0.5">
@@ -411,8 +394,8 @@ export function AdminSongRow({
             {t("chip.duet")}
           </span>
         ) : null}
-        {song.hasVideo ? null : (
-          <span className={`${TAG} bg-yellow text-on-bright`}>
+        {song.hasVideo || hideNoVideo ? null : (
+          <span className={`${TAG} bg-passed text-ink-2`}>
             {t("admin.songs.noVideo")}
           </span>
         )}

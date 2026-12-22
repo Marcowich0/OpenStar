@@ -12,7 +12,9 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
+import { useLiveJobs } from "../admin/useLiveJobs";
 import { libraryProblemsQuery } from "../api/queries";
+import { isDownloading } from "../downloads/activity";
 import type { IconName } from "../icons/icons";
 import { t, type MessageKey } from "../i18n/t";
 import {
@@ -67,11 +69,28 @@ export function useNeedsALook(): number {
   return problems.filter((problem) => problem.severity === "rejection").length;
 }
 
-/** A red count on a pill or a rail entry; nothing at 0. */
-export function CountBadge({ count }: { count: number }) {
+/** How many Downloads, and Songs being made from a video, run or wait. */
+export function useActiveDownloads(): number {
+  const { store } = useStageFrame();
+  return (useLiveJobs(store) ?? []).filter(isDownloading).length;
+}
+
+/**
+ * A count on a pill or a rail entry; nothing at 0. Red asks for a look, blue
+ * only tells what goes on.
+ */
+export function CountBadge({
+  count,
+  fill = "red",
+}: {
+  count: number;
+  fill?: "red" | "blue";
+}) {
   if (count === 0) return null;
   return (
-    <span className="inline-flex h-9 min-w-9 items-center justify-center rounded-full bg-red px-2.5 text-xl font-bold text-white">
+    <span
+      className={`inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-xl font-bold text-white ${fill === "red" ? "bg-red" : "bg-blue"}`}
+    >
       {t("backstage.count", { count })}
     </span>
   );
@@ -91,11 +110,12 @@ export function BackstageShell({
 }) {
   const { openOverlay, closeOverlay } = useStageFrame();
   const needsALook = useNeedsALook();
+  const downloading = useActiveDownloads();
   return (
     <div className="flex h-full gap-10 p-10">
       <nav
         aria-label={t("backstage.sections")}
-        className="flex w-[372px] shrink-0 flex-col gap-2.5 rounded-card bg-surface px-5 py-7 shadow-ledge-lg"
+        className="flex w-[392px] shrink-0 flex-col gap-2.5 rounded-card bg-surface px-4 py-7 shadow-ledge-lg"
       >
         <p className="flex items-center gap-3.5 px-3 pb-4 text-[42px] leading-none font-bold">
           <span className="inline-flex size-14 items-center justify-center rounded-full bg-ink-fill text-white">
@@ -115,15 +135,18 @@ export function BackstageShell({
               onClick={() => {
                 openOverlay(id);
               }}
-              className={`flex min-h-19 w-full cursor-pointer items-center gap-4 rounded-full px-4 text-left text-[28px] font-semibold ${current ? "bg-ink-fill text-white shadow-ledge-ink" : "text-ink"}`}
+              className={`flex min-h-19 w-full cursor-pointer items-center gap-3 rounded-full px-3.5 text-left text-[28px] font-semibold ${current ? "bg-ink-fill text-white shadow-ledge-ink" : "text-ink"}`}
             >
               <span
                 className={`inline-flex size-12 shrink-0 items-center justify-center rounded-full ${colour}`}
               >
                 <Icon name={icon} className="size-7" />
               </span>
-              <span className="grow">{t(label)}</span>
+              <span className="grow whitespace-nowrap">{t(label)}</span>
               {id === "songs" && <CountBadge count={needsALook} />}
+              {id === "downloads" && (
+                <CountBadge count={downloading} fill="blue" />
+              )}
             </button>
           );
         })}

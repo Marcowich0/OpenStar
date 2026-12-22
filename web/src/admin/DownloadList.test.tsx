@@ -7,6 +7,10 @@ import type { PartySnapshot } from "../generated/PartySnapshot";
 import { fakeLibraryServer, renderLive, settle } from "./adminTestKit";
 import { DownloadList } from "./DownloadList";
 
+/** As the server does: only an ended job says when it ended. */
+const ended = (state: JobState, endedMs: number) =>
+  state.type === "queued" || state.type === "running" ? {} : { endedMs };
+
 function download(
   id: number,
   state: JobState,
@@ -15,17 +19,21 @@ function download(
     rate = null,
     browser = "some-phone",
     song = null,
+    endedMs = Date.now(),
   }: {
     title?: string | null;
     rate?: { bytesPerSecond: number | null; etaSeconds: number | null } | null;
     browser?: string;
     song?: number | null;
+    /** For one that ended: when. */
+    endedMs?: number;
   } = {},
 ): Job {
   return {
     id,
     kind: "download",
     state,
+    ...ended(state, endedMs),
     download: {
       usdbId: 100 + id,
       artist: title === null ? null : "Placeholder Band",
@@ -39,8 +47,12 @@ function download(
 
 const MIB = 1024 * 1024;
 
-const list = () => screen.getByRole("list", { name: "Started Downloads" });
-const rows = () => within(list()).getAllByRole("listitem");
+const rows = (list?: string) =>
+  screen
+    .getAllByRole("list", list === undefined ? {} : { name: list })
+    .flatMap((element) => within(element).getAllByRole("listitem"));
+const titles = (list: string) =>
+  rows(list).map((item) => item.querySelector("h4")?.textContent);
 const row = (text: string) =>
   rows().find((item) => item.textContent.includes(text)) ??
   expect.unreachable(`no row with ${text}`);
@@ -95,16 +107,23 @@ describe("DownloadList", () => {
     window.localStorage.clear();
   });
 
-  it("lists waiting, running, finished, failed and cancelled Downloads, newest first", async () => {
+  it("lists what runs and waits, and apart from it what ended in the last day, the newest first", async () => {
+    const ago = (minutes: number) => Date.now() - minutes * 60_000;
     fakeLibraryServer({
       "GET /api/jobs": {
         jobs: [
-          download(1, { type: "done" }),
-          download(2, {
-            type: "failed",
-            reason: { code: "videoDownloadFailed" },
-          }),
-          download(3, { type: "failed", reason: { code: "jobCancelled" } }),
+          download(9, { type: "done" }, { endedMs: ago(25 * 60) }),
+          download(1, { type: "done" }, { endedMs: ago(3 * 60) }),
+          download(
+            2,
+            { type: "failed", reason: { code: "videoDownloadFailed" } },
+            { endedMs: ago(10) },
+          ),
+          download(
+            3,
+            { type: "failed", reason: { code: "jobCancelled" } },
+            { endedMs: ago(5) },
+          ),
           { id: 4, kind: "loudness", state: { type: "done" } },
           download(
             5,
@@ -117,9 +136,9 @@ describe("DownloadList", () => {
     });
     await renderLive((store) => <DownloadList store={store} />);
 
-    expect(rows().map((item) => item.querySelector("h3")?.textContent)).toEqual(
-      ["USDB song 106", "Tune 5", "Tune 3", "Tune 2", "Tune 1"],
-    );
+    expect(titles("Downloading now")).toEqual(["Tune 5", "USDB song 106"]);
+    // Tune 9 ended more than a day ago.
+    expect(titles("Last 24 hours")).toEqual(["Tune 3", "Tune 2", "Tune 1"]);
     expect(row("USDB song 106")).toHaveTextContent("Waiting for a free slot");
     const running = row("Tune 5");
     expect(running).toHaveTextContent("50%");
@@ -129,11 +148,11 @@ describe("DownloadList", () => {
       "aria-valuenow",
       "50",
     );
-    expect(row("Tune 3")).toHaveTextContent("Cancelled");
+    expect(row("Tune 3")).toHaveTextContent("Cancelled · 5 minutes ago");
     expect(row("Tune 2")).toHaveTextContent(
       "Failed: The video couldn't be downloaded",
     );
-    expect(row("Tune 1")).toHaveTextContent("In the Library");
+    expect(row("Tune 1")).toHaveTextContent("In the Library · 3 hours ago");
     // Only waiting and running Downloads can be cancelled.
     expect(
       within(row("USDB song 106")).getByRole("button", { name: "Cancel" }),
@@ -215,12 +234,33 @@ describe("DownloadList", () => {
     );
   });
 
-  it("shows nothing before the first Download", async () => {
-    fakeLibraryServer({ "GET /api/jobs": { jobs: [] } });
+  it("says so when nothing downloads, and keeps no list of the old ones", async () => {
+    fakeLibraryServer({
+      "GET /api/jobs": {
+        jobs: [download(1, { type: "done" }, { endedMs: 1 })],
+      },
+    });
     await renderLive((store) => <DownloadList store={store} />);
-    expect(
-      screen.queryByRole("list", { name: "Started Downloads" }),
-    ).toBeNull();
+    expect(screen.getByText("Nothing is downloading")).toBeVisible();
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("shows the newest eight of the last day, and all of them when asked", async () => {
+    fakeLibraryServer({
+      "GET /api/jobs": {
+        jobs: Array.from({ length: 11 }, (_, id) =>
+          download(id, { type: "done" }, { endedMs: Date.now() - 1000 + id }),
+        ),
+      },
+    });
+    await renderLive((store) => <DownloadList store={store} />);
+    expect(rows("Last 24 hours")).toHaveLength(8);
+    expect(titles("Last 24 hours")[0]).toBe("Tune 10");
+
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Show all 11" }));
+    });
+    expect(rows("Last 24 hours")).toHaveLength(11);
   });
 
   it("offers Add to Queue only on the browser that started a finished Download, once its Song is in the Library", async () => {
@@ -339,6 +379,7 @@ describe("DownloadList", () => {
       id: 9,
       kind: "makeSong",
       state,
+      ...ended(state, Date.now()),
       makeSong: {
         artist: "Placeholder Band",
         title: "Made Tune",

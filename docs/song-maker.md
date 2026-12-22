@@ -15,8 +15,8 @@ out the pitch and timing of every Note. That work is done by
    no voice to listen to, and is marked "No singing".
 4. Check the artist and title, and press **Make the Song**. The Admin PIN is asked for once.
 
-The list at the top of the page shows how far it is. When it's done, the Song is in the Library
-and **Add to Queue** is beside it.
+**Activity**, at the top of the page, shows how far it is. When it's done, the Song is in the
+Library and **Add to Queue** is beside it there.
 
 Expect a good start, not a perfect Song: some words will be misheard and some Notes will be off,
 most often in fast, dense or heavily processed singing. Fix the timing in the Timing editor. The

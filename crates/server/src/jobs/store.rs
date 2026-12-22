@@ -42,13 +42,14 @@ pub struct Row {
     pub params: String,
     pub state: StoredState,
     pub error: Option<String>,
+    pub ended_ms: Option<i64>,
 }
 
 /// Every kept job, oldest first.
 pub async fn load(db: &Database) -> anyhow::Result<Vec<Row>> {
     db.call(|conn| {
         let mut statement =
-            conn.prepare("SELECT id, params, state, error FROM jobs ORDER BY id")?;
+            conn.prepare("SELECT id, params, state, error, ended_ms FROM jobs ORDER BY id")?;
         let rows = statement.query_map([], |row| {
             let state: String = row.get(2)?;
             Ok(Row {
@@ -57,6 +58,7 @@ pub async fn load(db: &Database) -> anyhow::Result<Vec<Row>> {
                 // An unknown state counts as failed.
                 state: StoredState::parse(&state).unwrap_or(StoredState::Failed),
                 error: row.get(3)?,
+                ended_ms: row.get(4)?,
             })
         })?;
         rows.collect()
@@ -76,18 +78,20 @@ pub async fn insert(db: &Database, params: String) -> anyhow::Result<JobId> {
     .await
 }
 
-/// Stores a job's new state, with the reason when it failed.
+/// Stores a job's new state, with the reason when it failed and the time
+/// when it ended (`None` for a job that waits or runs).
 pub async fn set_state(
     db: &Database,
     id: JobId,
     state: StoredState,
     reason: Option<&UserMessage>,
+    ended_ms: Option<i64>,
 ) -> anyhow::Result<()> {
     let error = reason.map(serde_json::to_string).transpose()?;
     db.call(move |conn| {
         conn.execute(
-            "UPDATE jobs SET state = ?2, error = ?3 WHERE id = ?1",
-            params![id.0, state.as_str(), error],
+            "UPDATE jobs SET state = ?2, error = ?3, ended_ms = ?4 WHERE id = ?1",
+            params![id.0, state.as_str(), error, ended_ms],
         )?;
         Ok(())
     })

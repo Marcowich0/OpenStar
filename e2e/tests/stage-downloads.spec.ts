@@ -5,6 +5,7 @@ import {
   openBackstage,
   test,
 } from "../fixtures";
+import { openDownloadsView, refetchUsdbList } from "../flows";
 
 // Downloads on the Stage (Marc asked for it, 2026-11-27) in real Chromium,
 // against the fake USDB: Backstage's Download songs shows the Admin area's
@@ -40,9 +41,8 @@ test("the Stage opens Download songs from the song browser, in place", async ({
   await expect(overlay).toBeVisible();
   await expect(stage).toHaveURL(/\/stage$/);
 
-  await overlay
-    .getByRole("button", { name: "Fetch the whole list again" })
-    .click();
+  await refetchUsdbList(overlay);
+  await openDownloadsView(overlay, "Find songs");
   const results = overlay.getByRole("list", { name: "USDB songs" });
   await expect(results).toContainText("Stage Tune", { timeout: 20_000 });
 

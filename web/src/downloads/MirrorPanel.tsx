@@ -1,4 +1,5 @@
-// Where OpenStar's copy of USDB's song list stands, on the Downloads page:
+// Where OpenStar's copy of USDB's song list stands: the Downloads page's
+// "USDB list" view, out of the search's way, for it is upkeep. It shows
 // one line for its state (filling with a progress bar, updating, up to
 // date, a day old), how many songs it holds against how many USDB lists,
 // when it was last updated, USDB's newest change in it, and when the next
@@ -128,7 +129,7 @@ export function MirrorPanel({
             onPress={() => {
               void start("refetch");
             }}
-            className={`${BUTTON} bg-surface text-ink shadow-ledge`}
+            className={`${BUTTON} bg-cream text-ink shadow-ledge-sm`}
           >
             {t("admin.downloads.refetch")}
           </AriaButton>

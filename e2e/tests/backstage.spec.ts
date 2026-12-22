@@ -80,7 +80,7 @@ test("Fix on the song browser opens the selected Song's panel, and the Library p
     .click();
   await expect(
     songs
-      .getByRole("list", { name: "Library problems" })
+      .getByRole("list", { name: "Can't be played" })
       .getByRole("listitem")
       .filter({ hasText: FIXTURE_SONGS.rejected }),
   ).toHaveCount(1);

@@ -194,7 +194,7 @@ export function ChangeVideo({
             onPress={() => {
               void cancel(job.id);
             }}
-            className={`${PILL} bg-surface text-ink shadow-ledge`}
+            className={`${PILL} bg-cream text-ink shadow-ledge-sm`}
           >
             {t(text.cancel)}
           </AriaButton>
@@ -204,7 +204,7 @@ export function ChangeVideo({
             onPress={() => {
               setPicking(true);
             }}
-            className={`${PILL} bg-surface text-ink shadow-ledge`}
+            className={`${PILL} bg-cream text-ink shadow-ledge-sm`}
           >
             {t(text.button)}
           </AriaButton>
