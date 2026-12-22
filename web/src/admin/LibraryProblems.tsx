@@ -1,14 +1,17 @@
 // The Admin area's Library problems section (v1 spec #46, "Library
 // problems"): every rejected file, every warning and every hidden duplicate,
-// with its path and its reason, and the Rescan button. Nothing here is guarded: anyone in the
-// Party can see why a Song they copied in does not show up, and rescan.
+// with its path and its reason, and the Rescan button. They stand in a group
+// for each severity, the ones that keep a Song from the Players first, and a
+// long group shows its first few until asked for all. Nothing here is
+// guarded: anyone in the Party can see why a Song they copied in does not
+// show up, and rescan.
 //
 // The list and the scan state refresh only from the server's `library`
 // change notice, which a finished scan sends (`QUERIES_BY_TOPIC`); nothing
 // polls.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { api } from "../api/api";
 import { libraryProblemsQuery, scanStatusQuery } from "../api/queries";
@@ -17,7 +20,9 @@ import type { ProblemSeverity } from "../generated/ProblemSeverity";
 import type { ScanStatus } from "../generated/ScanStatus";
 import { problemReasonText } from "../i18n/serverText";
 import { type MessageKey, t } from "../i18n/t";
+import type { IconName } from "../icons/icons";
 import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
 import { AdminSection } from "./AdminSection";
 
 /**
@@ -46,9 +51,13 @@ export function LibraryProblems() {
 export function LibraryProblemsBody() {
   const problems = useQuery(libraryProblemsQuery);
   return (
-    <div className="flex flex-col gap-4">
-      <p>{t("admin.libraryProblems.intro")}</p>
-      <Rescan />
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <p className="min-w-0 grow basis-64">
+          {t("admin.libraryProblems.intro")}
+        </p>
+        <Rescan />
+      </div>
       {problems.data ? (
         <ProblemList problems={problems.data} />
       ) : (
@@ -89,7 +98,8 @@ function Rescan() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <Button
-        fill="green"
+        fill="cream"
+        size="small"
         isDisabled={running}
         onPress={() => {
           void rescan();
@@ -108,56 +118,111 @@ function Rescan() {
   );
 }
 
-/** The badge of each severity: a rejection stands out, a hidden duplicate least. */
-const SEVERITY_BADGE: Record<
-  ProblemSeverity,
-  { className: string; label: MessageKey }
-> = {
-  rejection: {
-    className: "bg-warn-bg text-warn-fg",
-    label: "admin.libraryProblems.rejection",
+/** Each severity's group, the one that keeps a Song from the Players first. */
+const GROUPS: readonly {
+  severity: ProblemSeverity;
+  title: MessageKey;
+  help: MessageKey;
+  icon: IconName;
+  look: string;
+}[] = [
+  {
+    severity: "rejection",
+    title: "admin.libraryProblems.rejection",
+    help: "admin.libraryProblems.rejection.help",
+    icon: "alert",
+    look: "bg-warn-bg text-warn-fg",
   },
-  warning: {
-    className: "bg-yellow text-on-bright",
-    label: "admin.libraryProblems.warning",
+  {
+    severity: "warning",
+    title: "admin.libraryProblems.warning",
+    help: "admin.libraryProblems.warning.help",
+    icon: "alert",
+    look: "bg-yellow text-on-bright",
   },
-  hidden: {
-    className: "bg-ledge text-ink",
-    label: "admin.libraryProblems.hidden",
+  {
+    severity: "hidden",
+    title: "admin.libraryProblems.hidden",
+    help: "admin.libraryProblems.hidden.help",
+    icon: "list",
+    look: "bg-passed text-ink-2",
   },
-};
+];
+
+/** How many problems a group shows before "Show all". */
+const SHOWN = 8;
 
 function ProblemList({ problems }: { problems: LibraryProblem[] }) {
   if (problems.length === 0)
     return (
       <p className="py-4 text-center">{t("admin.libraryProblems.none")}</p>
     );
+  return GROUPS.map((group) => {
+    const own = problems.filter(({ severity }) => severity === group.severity);
+    return own.length === 0 ? null : (
+      <ProblemGroup key={group.severity} group={group} problems={own} />
+    );
+  });
+}
+
+function ProblemGroup({
+  group,
+  problems,
+}: {
+  group: (typeof GROUPS)[number];
+  problems: LibraryProblem[];
+}) {
+  const titleId = useId();
+  const [all, setAll] = useState(false);
+  const shown = all ? problems : problems.slice(0, SHOWN);
   return (
-    <ul
-      aria-label={t("admin.libraryProblems.list")}
-      className="flex flex-col divide-y-2 divide-ledge"
-    >
-      {problems.map((problem, index) => (
-        <li
-          // A file can have several problems, and the list has no ids.
-          key={`${problem.path}#${String(index)}`}
-          className="flex min-w-0 flex-col gap-1 py-3 first:pt-0 last:pb-0"
+    <section className="flex flex-col gap-3 rounded-card-sm bg-cream p-4">
+      <div className="flex min-w-0 items-center gap-3">
+        <span
+          aria-hidden="true"
+          className={`inline-flex size-11 shrink-0 items-center justify-center rounded-full ${group.look}`}
         >
-          <div className="flex min-w-0 items-start gap-2">
-            <span
-              className={`shrink-0 rounded-full px-2.5 py-0.5 text-sm font-semibold ${SEVERITY_BADGE[problem.severity].className}`}
-            >
-              {t(SEVERITY_BADGE[problem.severity].label)}
+          <Icon name={group.icon} className="size-6" />
+        </span>
+        <div className="flex min-w-0 flex-col">
+          <h3 className="flex items-baseline gap-2 text-xl leading-tight font-bold text-ink">
+            <span id={titleId}>{t(group.title)}</span>
+            <span className="text-base font-semibold text-ink-2 tabular-nums">
+              {t("admin.songs.filter.count", { count: problems.length })}
             </span>
-            <span className="min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">
+          </h3>
+          <p className="text-base text-ink-2">{t(group.help)}</p>
+        </div>
+      </div>
+      <ul aria-labelledby={titleId} className="flex flex-col gap-1.5">
+        {shown.map((problem, index) => (
+          <li
+            // A file can have several problems, and the list has no ids.
+            key={`${problem.path}#${String(index)}`}
+            className="flex min-w-0 flex-col gap-0.5 rounded-[18px] bg-surface px-4 py-2.5"
+          >
+            <span className="text-base leading-snug font-semibold [overflow-wrap:anywhere] text-ink">
               {problem.path}
             </span>
-          </div>
-          <span className="[overflow-wrap:anywhere]">
-            {problemReasonText(problem.reason)}
-          </span>
-        </li>
-      ))}
-    </ul>
+            <span className="text-base leading-snug [overflow-wrap:anywhere]">
+              {problemReasonText(problem.reason)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {problems.length <= SHOWN ? null : (
+        <Button
+          size="small"
+          className="self-center"
+          onPress={() => {
+            setAll(!all);
+          }}
+        >
+          {all
+            ? t("admin.libraryProblems.showFewer")
+            : t("admin.libraryProblems.showAll", { count: problems.length })}
+        </Button>
+      )}
+    </section>
   );
 }

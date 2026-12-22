@@ -33,7 +33,7 @@ const backstageSources = import.meta.glob<string>(
 /** The Admin area code Backstage shows in place. */
 const BACKSTAGE_ADMIN: Record<string, string[]> = {
   "../backstage/BackstageSongs.tsx": ["Profiles", "Songs"],
-  "../backstage/Overview.tsx": ["useLiveJobs"],
+  "../backstage/BackstageShell.tsx": ["useLiveJobs"],
 };
 
 /** The Admin area modules the Downloads page brings onto the Stage. */

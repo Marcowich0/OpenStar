@@ -2,8 +2,8 @@
 // its search box, for a song USDB has no text for. "Find videos" looks for
 // music videos by the same search words (or a pasted link); picking one
 // opens a sheet with the artist and title guessed from it to check, and the
-// language it is sung in; "Make the Song" starts the job, which the list at
-// the page's top follows (`admin/DownloadList.tsx`).
+// language it is sung in; "Make the Song" starts the job, which the page's
+// Activity view follows (`admin/DownloadList.tsx`).
 //
 // It shows once something is typed. Searching is free; starting is guarded
 // and writes the Library. The Song maker is a container of its own

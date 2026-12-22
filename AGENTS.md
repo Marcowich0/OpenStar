@@ -54,7 +54,7 @@ Crates:
 - `phone/`: the Phone: join flow, Remote tabs (Songs, Queue, Stage, People), mic and Calibrating takeovers.
 - `landing/`: the desktop landing page that `/` shows a wide screen in no Party, before the join pad: Start the Stage, Join a Party and the Library's scrolling cover wall.
 - `admin/`: the Admin area: Songs (with the Library problems and the trash under its filter), Downloads, Profiles, and the Timing editor (`timing/`).
-- `downloads/`: the Downloads page's parts (the USDB mirror's panel, the search with its sort and filters, the result rows, the cover queue, making a Song from a video); the page is `admin/Downloads.tsx`, full screen on the Stage.
+- `downloads/`: the Downloads page's parts (the search with its sort and filters, the result rows, the cover queue, making a Song from a video, which Downloads the Activity view lists, the USDB mirror's panel); the page is `admin/Downloads.tsx`, full screen on the Stage.
 - `live/`: the WebSocket client and live store: Party state, seats, the playing Song, toasts, Stage trust.
 - `api/`: the one `fetch` wrapper, typed endpoints, TanStack queries, change notices that invalidate queries.
 - `i18n/`: `t(key, params)`, the English catalogue `en.ts`, the text for server codes (`serverText.ts`).

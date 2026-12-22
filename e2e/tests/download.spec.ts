@@ -12,6 +12,7 @@ import {
   fixtureLibraryFile,
   test,
 } from "../fixtures";
+import { openDownloadsView, refetchUsdbList } from "../flows";
 
 // E2E flow 4 (#231): a Download from start to finish against the fake USDB
 // and the yt-dlp stub, never the real USDB or a video site. `just e2e`
@@ -189,9 +190,7 @@ test("a Download runs against the fake USDB and the yt-dlp stub", async ({
     const admin = await context.newPage();
     await admin.goto("/admin/downloads");
     await expect(admin.getByRole("button", { name: "Lock" })).toHaveCount(0);
-    await admin
-      .getByRole("button", { name: "Fetch the whole list again" })
-      .click();
+    await refetchUsdbList(admin);
     // The refetch read the fake's list and is over: the list then holds
     // our one song.
     await expect
@@ -204,6 +203,7 @@ test("a Download runs against the fake USDB and the yt-dlp stub", async ({
       )
       .toBe(true);
     await expect(admin.getByText("1 USDB song, up to date")).toBeVisible(SLOW);
+    await openDownloadsView(admin, "Find songs");
     await admin.getByRole("searchbox", { name: "Search USDB" }).fill("stacks");
     const results = admin.getByRole("list", { name: "USDB songs" });
     await expect(results.getByRole("listitem")).toHaveCount(1, SLOW);
@@ -227,14 +227,16 @@ test("a Download runs against the fake USDB and the yt-dlp stub", async ({
     await expect(pad).toHaveCount(0);
     await expect(admin.getByRole("button", { name: "Lock" })).toBeVisible();
 
-    // 5. It finishes.
-    const started = admin.getByRole("list", { name: "Started Downloads" });
-    const rows = started.getByRole("listitem").filter({ hasText: TITLE });
-    await expect(rows).toHaveCount(earlierJobs.size + 1, SLOW);
-    await expect(rows.filter({ hasText: "In the Library" })).toHaveCount(
-      earlierJobs.size + 1,
-      { timeout: 120_000 },
-    );
+    // 5. It finishes: its own row in the results says so, and the Activity
+    // view lists it among the last day's, the newest first.
+    await expect(results).toContainText("In Library", { timeout: 120_000 });
+    await openDownloadsView(admin, "Activity");
+    const newest = admin
+      .getByRole("list", { name: "Last 24 hours" })
+      .getByRole("listitem")
+      .first();
+    await expect(newest).toContainText(TITLE, SLOW);
+    await expect(newest).toContainText("In the Library");
     const [job, ...more] = await newDownloads();
     expect(more).toEqual([]);
     expect(job?.state.type).toBe("done");

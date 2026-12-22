@@ -282,6 +282,12 @@ describe("the Songs section", () => {
           severity: "rejection",
           reason: { code: "missingBpm" },
         },
+        // It still plays, so the filter's red count leaves it out.
+        {
+          path: "Fine/fine.txt",
+          severity: "warning",
+          reason: { code: "missingBpm" },
+        },
       ],
     });
     await renderLive(<SongsInRouter />);

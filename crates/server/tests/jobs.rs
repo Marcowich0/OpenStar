@@ -78,6 +78,11 @@ async fn follow(
     loop {
         let job = next_job(socket).await;
         if job.id == id {
+            assert_eq!(
+                job.ended_ms.is_some(),
+                is_finished(&job.state),
+                "only an ended job says when it ended: {job:?}"
+            );
             let finished = done(&job.state);
             seen.push(job.state);
             if finished {
@@ -132,17 +137,36 @@ async fn progress_and_completion_reach_every_connected_browser() {
     }
 
     let list: JobList = app.get_json("/api/jobs").await;
+    let ended_ms = list.jobs[0].ended_ms;
+    assert!(ended_ms.is_some(), "an ended job says when it ended");
     assert_eq!(
         list.jobs,
         vec![Job {
             id,
             kind: JobKind::Test,
             state: JobState::Done,
+            ended_ms,
             download: None,
             video_change: None,
             make_song: None,
         }]
     );
+}
+
+#[tokio::test]
+async fn when_a_job_ended_is_kept_across_a_restart() {
+    let mut app = start().await;
+    let mut socket = connect(&app).await;
+    let id = enqueue(&app, &job(Lane::Ffmpeg, 1, 0)).await;
+    follow(&mut socket, id, is_finished).await;
+    let before: JobList = app.get_json("/api/jobs").await;
+    assert!(before.jobs[0].ended_ms.is_some());
+
+    drop(socket);
+    app.restart().await;
+
+    let after: JobList = app.get_json("/api/jobs").await;
+    assert_eq!(after.jobs, before.jobs);
 }
 
 #[tokio::test]
@@ -344,6 +368,8 @@ async fn a_kind_that_does_not_run_again_fails_when_a_restart_interrupts_it() {
     app.restart().await;
 
     let list: JobList = app.get_json("/api/jobs").await;
+    let ended_ms = list.jobs[0].ended_ms;
+    assert!(ended_ms.is_some(), "an ended job says when it ended");
     assert_eq!(
         list.jobs,
         vec![Job {
@@ -352,6 +378,7 @@ async fn a_kind_that_does_not_run_again_fails_when_a_restart_interrupts_it() {
             state: JobState::Failed {
                 reason: UserMessage::JobInterrupted
             },
+            ended_ms,
             download: None,
             video_change: None,
             make_song: None,

@@ -1,6 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 
 import { ADMIN_PIN, expect, newParty, openBackstage, test } from "../fixtures";
+import { openDownloadsView } from "../flows";
 
 // Making a Song from a video on the Stage, from the search words to the
 // Library, against the yt-dlp stub and a fake Song maker (`just e2e`): never
@@ -61,9 +62,10 @@ test("a Song is made from a video, from Backstage", async ({ stage }) => {
     await pad.getByRole("button", { name: "OK" }).click();
     await expect(sheet).toHaveCount(0);
 
-    // 4. The list follows it into the Library, ready for the Queue.
+    // 4. The Activity view follows it into the Library, ready for the Queue.
+    await openDownloadsView(page, "Activity");
     const row = page
-      .getByRole("list", { name: "Started Downloads" })
+      .getByRole("list", { name: "Last 24 hours" })
       .getByRole("listitem")
       .filter({ hasText: TITLE })
       .first();

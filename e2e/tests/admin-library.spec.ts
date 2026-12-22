@@ -32,12 +32,11 @@ test("Library problems lists the rejected file and rescans without a PIN", async
   const page = await openPhoneBrowser(browser);
   await page.goto("/admin/library-problems");
 
-  const problems = page.getByRole("list", { name: "Library problems" });
+  const problems = page.getByRole("list", { name: "Can't be played" });
   const rejected = problems
     .getByRole("listitem")
     .filter({ hasText: FIXTURE_SONGS.rejected });
   await expect(rejected).toHaveCount(1);
-  await expect(rejected).toContainText("Rejected");
   await expect(rejected).toContainText("#VERSION");
   await expectNoSideways(page);
 

@@ -6,6 +6,7 @@ import {
   expect,
   test,
 } from "../fixtures";
+import { openDownloadsView, refetchUsdbList } from "../flows";
 
 // The Admin area's Downloads page (#193) against the real server and the
 // fake USDB (never the real one), at Phone width and with no Unlock: the
@@ -103,14 +104,13 @@ test("Downloads searches the USDB mirror at Phone width without a PIN", async ({
   await page.goto("/admin/downloads");
   // The start-up fill read the fake's saved list page; a full refetch by
   // hand (no PIN) brings in the songs given above.
-  await page
-    .getByRole("button", { name: "Fetch the whole list again" })
-    .click();
-  const results = page.getByRole("list", { name: "USDB songs" });
-  await expect(results).toContainText("Downloadable Tune", { timeout: 20_000 });
+  await refetchUsdbList(page);
   await expect(page.getByText("3 USDB songs, up to date")).toBeVisible({
     timeout: 20_000,
   });
+  await openDownloadsView(page, "Find songs");
+  const results = page.getByRole("list", { name: "USDB songs" });
+  await expect(results).toContainText("Downloadable Tune", { timeout: 20_000 });
 
   // Most views first.
   const rows = results.getByRole("listitem");
@@ -175,9 +175,8 @@ test("a USDB result downloads at a tap, with no choice of video, at Phone width"
   });
 
   await page.goto("/admin/downloads");
-  await page
-    .getByRole("button", { name: "Fetch the whole list again" })
-    .click();
+  await refetchUsdbList(page);
+  await openDownloadsView(page, "Find songs");
   const results = page.getByRole("list", { name: "USDB songs" });
   await expect(results.getByRole("listitem")).toHaveCount(1, {
     timeout: 20_000,

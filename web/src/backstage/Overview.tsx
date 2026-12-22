@@ -3,7 +3,6 @@
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useLiveJobs } from "../admin/useLiveJobs";
 import { profilesQuery, songsQuery, usdbMirrorQuery } from "../api/queries";
 import type { IconName } from "../icons/icons";
 import { t } from "../i18n/t";
@@ -12,7 +11,11 @@ import { useLive } from "../live/useLive";
 import type { OverlayId } from "../stage/frame/overlayIds";
 import { useStageFrame } from "../stage/frame/stageFrameContext";
 import { Icon } from "../ui/Icon";
-import { SECTION_LOOK, useNeedsALook } from "./BackstageShell";
+import {
+  SECTION_LOOK,
+  useActiveDownloads,
+  useNeedsALook,
+} from "./BackstageShell";
 
 const selectParty = (live: LiveState) => live.stage?.party ?? null;
 
@@ -69,12 +72,7 @@ export function Overview() {
   const songs = useQuery(songsQuery()).data?.songs;
   const profiles = useQuery(profilesQuery).data;
   const mirror = useQuery(usdbMirrorQuery).data;
-  const jobs = useLiveJobs(store) ?? [];
-  const downloading = jobs.filter(
-    (job) =>
-      job.download !== undefined &&
-      (job.state.type === "queued" || job.state.type === "running"),
-  ).length;
+  const downloading = useActiveDownloads();
   const needsALook = useNeedsALook();
   return (
     <div className="grid grid-cols-3 gap-7">

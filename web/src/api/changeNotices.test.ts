@@ -1,4 +1,5 @@
 import {
+  InfiniteQueryObserver,
   QueryObserver,
   type QueryClient,
   type QueryKey,
@@ -13,7 +14,12 @@ import { createLiveStore } from "../live/liveStore";
 import { api } from "./api";
 import { invalidateOnChange } from "./changeNotices";
 import { createQueryClient } from "./queryClient";
-import { profileQuery, profilesQuery, serverInfoQuery } from "./queries";
+import {
+  profileQuery,
+  profilesQuery,
+  serverInfoQuery,
+  usdbSongsQuery,
+} from "./queries";
 
 /** A stand-in for the browser's WebSocket that the test drives by hand. */
 class FakeSocket implements LiveSocket {
@@ -157,6 +163,35 @@ describe("change notices", () => {
       expect(list.data?.[0]?.name).toBe("Grace");
     });
     expect(server.count("/api/server-info")).toBe(1);
+  });
+
+  it("refetch the USDB search on a Library notice, for what is in the Library", async () => {
+    let total = 1;
+    mockServer({
+      "/api/usdb/songs?sort=views": () => ({ songs: [], total, offset: 0 }),
+    });
+    const queryClient = createQueryClient();
+    const { socket } = connect(queryClient);
+    const observer = new InfiniteQueryObserver(
+      queryClient,
+      usdbSongsQuery({ sort: "views" }),
+    );
+    const latest = { total: 0 };
+    cleanups.push(
+      observer.subscribe((result) => {
+        latest.total = result.data?.pages[0]?.total ?? 0;
+      }),
+    );
+    await vi.waitFor(() => {
+      expect(latest.total).toBe(1);
+    });
+
+    total = 2;
+    socket.receive({ type: "changed", topics: ["library"] });
+
+    await vi.waitFor(() => {
+      expect(latest.total).toBe(2);
+    });
   });
 
   it("refetch nothing for a notice with no topics", async () => {

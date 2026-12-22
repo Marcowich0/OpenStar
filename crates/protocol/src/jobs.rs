@@ -79,6 +79,11 @@ pub struct Job {
     pub id: JobId,
     pub kind: JobKind,
     pub state: JobState,
+    /// When it ended, in milliseconds since the Unix epoch. `None` while it
+    /// waits or runs, and for a job that ended before OpenStar kept this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub ended_ms: Option<i64>,
     /// What a Download fetches, and how fast while yt-dlp runs. Only on
     /// Download jobs.
     #[serde(default, skip_serializing_if = "Option::is_none")]

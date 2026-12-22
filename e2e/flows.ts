@@ -30,6 +30,26 @@ export async function stageWithPin(
   return { context, stage };
 }
 
+/** Switches the Downloads page (or the Stage's, in its dialog) to a view. */
+export async function openDownloadsView(
+  within: Page | Locator,
+  view: "Find songs" | "Activity" | "USDB list",
+) {
+  const pill = within
+    .getByRole("radiogroup", { name: "Downloads views" })
+    .getByRole("radio", { name: new RegExp(`^${view}`) });
+  await pill.click();
+  await expect(pill).toBeChecked();
+}
+
+/** Fetches the fake USDB's list again by hand (no PIN), from its own view. */
+export async function refetchUsdbList(within: Page | Locator) {
+  await openDownloadsView(within, "USDB list");
+  await within
+    .getByRole("button", { name: "Fetch the whole list again" })
+    .click();
+}
+
 /** A Profile with a name no other test uses (Profiles outlive a test). */
 export async function createProfile(
   request: APIRequestContext,

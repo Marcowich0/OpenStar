@@ -461,6 +461,10 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE usdb_mirror ADD COLUMN usdb_total INTEGER;
     DELETE FROM usdb_songs;
     UPDATE usdb_mirror SET last_refreshed_ms = NULL, last_full_ms = NULL;",
+    // 34: when a job ended (ms since the epoch), so the Downloads page lists
+    // only the recent ones. NULL while it waits or runs, and for the jobs
+    // that ended before this.
+    "ALTER TABLE jobs ADD COLUMN ended_ms INTEGER;",
 ];
 
 /// The schema version this build migrates to.

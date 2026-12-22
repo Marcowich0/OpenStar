@@ -123,6 +123,11 @@ const rows = () => within(list()).getAllByRole("listitem");
 const deleteButton = (name: string) =>
   screen.getByRole("button", { name: `Delete ${name}` });
 const pad = () => screen.queryByRole("dialog", { name: "Admin PIN" });
+/** The Profile's row, a button that opens its panel. */
+const rowButton = (name: string) =>
+  within(list()).getByRole("button", {
+    name: new RegExp(`^${name}\\s*(Last sung|Never sung)`),
+  });
 const nameField = () => screen.getByRole("textbox", { name: "Name" });
 
 function typeName(name: string) {
@@ -137,8 +142,23 @@ function press(name: string | RegExp) {
   });
 }
 
-/** Presses Delete for `name` for `ms`, then lets go. */
+/** Opens the panel of `name` under its row. */
+async function choose(name: string) {
+  act(() => {
+    fireEvent.click(rowButton(name));
+  });
+  await settle();
+}
+
+/** Opens the panel of `name` and its Edit form. */
+async function edit(name: string) {
+  await choose(name);
+  press(`Edit ${name}`);
+}
+
+/** Opens the panel of `name`, presses its Delete for `ms`, then lets go. */
 async function holdDelete(name: string, ms = HOLD_DURATION_MS) {
+  await choose(name);
   vi.useFakeTimers();
   const button = deleteButton(name);
   act(() => {
@@ -261,47 +281,62 @@ describe("the Profiles section", () => {
     expect(rows()).toHaveLength(2);
   });
 
-  it("shows a Profile's page inline under its row", async () => {
+  it("keeps a row to one line until it is chosen: its panel holds the stats, Edit and Delete", async () => {
     const server = profilesServer([ADA, BO]);
     server.answers["GET /api/profiles/1/stats"] = STATS_ADA;
     await renderLive(<Profiles />);
-    const [ada] = rows();
-    const toggle = screen.getByRole("button", { name: "Stats for Ada" });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: /^(Edit|Delete)/ })).toBeNull();
+    expect(rowButton("Ada")).toHaveAttribute("aria-expanded", "false");
     expect(server.count("GET /api/profiles/1/stats")).toBe(0);
 
-    act(() => {
-      fireEvent.click(toggle);
-    });
-    await settle();
+    await choose("Ada");
 
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const page = within(ada as HTMLElement);
-    expect(page.getByRole("heading", { name: "Ada" })).toBeInTheDocument();
-    expect(page.getByText("Songs sung")).toBeInTheDocument();
-    expect(page.getByRole("list", { name: "Most sung" })).toBeInTheDocument();
-
-    act(() => {
-      fireEvent.click(toggle);
+    expect(rowButton("Ada")).toHaveAttribute("aria-expanded", "true");
+    const panel = within(rows()[0] as HTMLElement).getByRole("region", {
+      name: "Profile of Ada",
     });
-    expect(page.queryByText("Songs sung")).toBeNull();
+    expect(within(panel).getByText("Songs sung")).toBeInTheDocument();
+    expect(
+      within(panel).getByRole("list", { name: "Most sung" }),
+    ).toBeInTheDocument();
+    expect(deleteButton("Ada")).toHaveAccessibleDescription(
+      "Hold Delete: its Score records go with it.",
+    );
+
+    await choose("Ada");
+    expect(screen.queryByText("Songs sung")).toBeNull();
   });
 
-  it("shows the Profile page or the Edit form under a row, not both", async () => {
+  it("shows the Profile's page or the Edit form in the panel, not both", async () => {
     const server = profilesServer([ADA, BO]);
     server.answers["GET /api/profiles/1/stats"] = STATS_ADA;
     await renderLive((store) => <Profiles store={store} />);
 
-    press("Stats for Ada");
-    await settle();
-    expect(screen.getByText("Songs sung")).toBeInTheDocument();
-
-    press("Edit Ada");
+    await edit("Ada");
     expect(screen.getByRole("form", { name: "Edit Ada" })).toBeInTheDocument();
     expect(screen.queryByText("Songs sung")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Stats for Ada" }),
-    ).toHaveAttribute("aria-expanded", "false");
+
+    press("Close");
+    await settle();
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(screen.getByText("Songs sung")).toBeInTheDocument();
+  });
+
+  it("shows the panel beside the list where there is room, the first Profile's until one is chosen", async () => {
+    profilesServer([ADA, BO]);
+    const live = await renderLive((store) => <Profiles store={store} split />);
+    const panel = (name: string) =>
+      screen.queryByRole("region", { name: `Profile of ${name}` });
+    expect(panel("Ada")).not.toBeNull();
+    expect(list()).not.toContainElement(panel("Ada"));
+
+    await choose("Bo");
+    expect(panel("Ada")).toBeNull();
+    expect(panel("Bo")).not.toBeNull();
+
+    await holdDelete("Bo");
+    await live.changed("profiles");
+    expect(panel("Ada")).not.toBeNull();
   });
 });
 
@@ -310,7 +345,7 @@ describe("editing a Profile", () => {
     profilesServer([ADA, BO]);
     await renderLive((store) => <Profiles store={store} />);
 
-    press("Edit Ada");
+    await edit("Ada");
 
     const form = screen.getByRole("form", { name: "Edit Ada" });
     expect(nameField()).toHaveValue("Ada");
@@ -330,7 +365,7 @@ describe("editing a Profile", () => {
     const server = profilesServer([ADA, BO]);
     const live = await renderLive((store) => <Profiles store={store} />);
 
-    press("Edit Ada");
+    await edit("Ada");
     typeName(" Ada L ");
     act(() => {
       fireEvent.click(screen.getByRole("radio", { name: "Teal" }));
@@ -360,7 +395,7 @@ describe("editing a Profile", () => {
     const server = profilesServer([ADA, BO]);
     await renderLive((store) => <Profiles store={store} />);
 
-    press("Edit Ada");
+    await edit("Ada");
     typeName("ADA");
     expect(screen.queryByRole("alert")).toBeNull();
 
@@ -379,7 +414,7 @@ describe("editing a Profile", () => {
     });
     await renderLive((store) => <Profiles store={store} />);
 
-    press("Edit Ada");
+    await edit("Ada");
     typeName("Cleo");
     press("Save");
     await settle();
@@ -401,7 +436,7 @@ describe("editing a Profile", () => {
       party: partyWithGuest("Kim"),
     });
 
-    press("Edit Ada");
+    await edit("Ada");
     typeName("kim");
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Someone already has that name tonight",

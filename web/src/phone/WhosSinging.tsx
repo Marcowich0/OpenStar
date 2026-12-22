@@ -40,8 +40,9 @@ export interface WhosSingingProps {
 
 /**
  * "Who's singing?": the remembered Profile with one big button, or the grid
- * of every Profile, then "New Profile" and "I'm a Guest". Picking a Profile
- * joins the Phone as it.
+ * of every Profile over a bar with "New Profile" and "I'm a Guest", which
+ * stays in reach however many Profiles there are. Picking a Profile joins
+ * the Phone as it.
  */
 export function WhosSinging({
   store,
@@ -132,7 +133,7 @@ export function WhosSinging({
   return (
     <main className="flex min-h-dvh flex-col">
       <TopBar>{onBack ? <BackButton onPress={onBack} /> : null}</TopBar>
-      <div className="flex flex-col gap-2 px-5 pb-8">
+      <div className="flex grow flex-col gap-2 px-5 pb-8">
         <h1 className="text-4xl leading-tight font-bold">
           {t("join.whosSinging")}
         </h1>
@@ -170,12 +171,24 @@ export function WhosSinging({
             </li>
           ))}
         </ul>
-        <div className="mt-6 flex flex-col gap-4">
-          {problemText}
-          <Button className="w-full" onPress={onNewProfile}>
+      </div>
+      <div className="sticky bottom-0 flex flex-col gap-3 bg-surface px-5 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-[0_-4px_0_var(--color-ledge)]">
+        {problemText}
+        <div className="flex gap-3">
+          <Button
+            size="small"
+            fill="cream"
+            className="min-h-14 grow whitespace-nowrap"
+            onPress={onNewProfile}
+          >
             {t("join.newProfile")}
           </Button>
-          <Button className="w-full" onPress={onGuest}>
+          <Button
+            size="small"
+            fill="cream"
+            className="min-h-14 grow whitespace-nowrap"
+            onPress={onGuest}
+          >
             {t("join.guest")}
           </Button>
         </div>

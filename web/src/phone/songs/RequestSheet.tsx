@@ -257,7 +257,9 @@ function SheetBody({
         })}
       </section>
 
-      <div className="flex flex-col gap-2.5">
+      {/* In reach under a full Party's list; it reaches through the sheet's own
+          bottom padding, so nothing shows below it. */}
+      <div className="sticky bottom-[calc(-1.25rem-env(safe-area-inset-bottom,0px))] -mx-4.5 -mb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] flex flex-col gap-2.5 bg-cream px-4.5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]">
         {problem !== null && (
           <p role="alert" className="text-center font-semibold text-warn-fg">
             {problem === "noAnswer"

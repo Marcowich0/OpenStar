@@ -12,6 +12,8 @@ import {
   scanStatusQuery,
   serverInfoQuery,
   songsKey,
+  usdbFacetsKey,
+  usdbSongsKey,
 } from "./queries";
 
 /**
@@ -27,6 +29,9 @@ export const QUERIES_BY_TOPIC: Record<ChangeTopic, readonly QueryKey[]> = {
     libraryProblemsQuery.queryKey,
     scanStatusQuery.queryKey,
     profileStatsKey,
+    // The USDB results say which songs are in the Library, and filter by it.
+    usdbSongsKey,
+    usdbFacetsKey,
   ],
   // Mic settings and Local mics: every such query's key starts with
   // "micSettings" (`localMicsQuery`, `stageOutputMicSettingsQuery`).

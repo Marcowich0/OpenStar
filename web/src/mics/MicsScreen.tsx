@@ -23,7 +23,7 @@
 // the Pitch readings the Phone sends while its mic is on (a seat's mic, or
 // Check my mic on its Stage tab), and "Mic on" or "Mic off" with how to
 // turn it on. A Phone has no switch: it is a Mic once seated.
-// At the top, "Show mic lag" (the Stage option of the same name, also in
+// At the bottom, "Show mic lag" (the Stage option of the same name, also in
 // Backstage › Options): while on, each Phone's row shows how its readings reach
 // the Stage (`stage/micLag/StageMicReports.tsx`, the figures the Phone's
 // Check my mic asks for), and the sing screen shows every seated Player's
@@ -960,7 +960,6 @@ export function MicsScreen() {
 
   return (
     <div className="flex flex-col gap-10">
-      <ShowMicLag />
       <PhonesGroup
         party={party}
         levelDbfs={phoneLevelDbfs}
@@ -1041,6 +1040,8 @@ export function MicsScreen() {
         <NewBridges requests={bridges.requests} onApprove={approveBridge} />
       )}
       <AddMicBridge />
+      {/* A tool for finding a fault, so it comes after the Mics themselves. */}
+      <ShowMicLag />
     </div>
   );
 }

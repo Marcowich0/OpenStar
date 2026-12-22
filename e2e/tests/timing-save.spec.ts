@@ -60,7 +60,7 @@ test("a Timing edit is saved from the browser and only its line changes on disk"
     // 2. The Library problems list the fixture Library's rejected file and why.
     await page.goto("/admin/library-problems");
     const rejected = page
-      .getByRole("list", { name: "Library problems" })
+      .getByRole("list", { name: "Can't be played" })
       .getByRole("listitem")
       .filter({ hasText: FIXTURE_SONGS.rejected });
     await expect(rejected).toHaveCount(1);

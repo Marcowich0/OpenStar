@@ -1,6 +1,8 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { Job } from "../generated/Job";
+import type { JobState } from "../generated/JobState";
 import type { UsdbFacets } from "../generated/UsdbFacets";
 import type { UsdbMirrorStatus } from "../generated/UsdbMirrorStatus";
 import type { UsdbSearchResults } from "../generated/UsdbSearchResults";
@@ -77,11 +79,30 @@ const FACETS: UsdbFacets = {
   ],
 };
 
+function downloadJob(id: number, usdbId: number, state: JobState): Job {
+  const active = state.type === "queued" || state.type === "running";
+  return {
+    id,
+    kind: "download",
+    state,
+    ...(active ? {} : { endedMs: Date.now() }),
+    download: {
+      usdbId,
+      artist: "Placeholder Band",
+      title: `Tune ${String(usdbId)}`,
+      browser: "some-phone",
+      rate: null,
+      song: null,
+    },
+  };
+}
+
 function usdbServer(
   answers: {
     status?: UsdbState;
     mirror?: UsdbMirrorStatus | (() => UsdbMirrorStatus);
     songs?: UsdbSearchResults | ((url: URL) => UsdbSearchResults);
+    jobs?: Job[];
   } = {},
 ) {
   const status = { state: answers.status ?? "loggedIn" };
@@ -96,6 +117,7 @@ function usdbServer(
       mirror({ type: "refreshing", full: true, percent: null }),
     "GET /api/usdb/songs": answers.songs ?? results(SONGS),
     "GET /api/usdb/facets": FACETS,
+    "GET /api/jobs": { jobs: answers.jobs ?? [] },
   });
 }
 
@@ -117,6 +139,14 @@ const click = async (element: HTMLElement) => {
   });
   await settle();
 };
+
+/** Switches to one of the page's views: "Find songs", "Activity", "USDB list". */
+const openView = (name: RegExp) =>
+  click(
+    within(
+      screen.getByRole("radiogroup", { name: "Downloads views" }),
+    ).getByRole("radio", { name }),
+  );
 
 const songCalls = (server: { calls: string[] }) =>
   server.calls.filter((call) => call.startsWith("GET /api/usdb/songs"));
@@ -317,6 +347,7 @@ describe("the Downloads page", () => {
   it("checks for new songs by hand without the Admin PIN", async () => {
     const server = usdbServer();
     await renderLive((store) => <Downloads store={store} />);
+    await openView(/^USDB list/);
 
     await click(screen.getByRole("button", { name: "Check for new songs" }));
 
@@ -341,6 +372,7 @@ describe("the Downloads page", () => {
       }),
     });
     await renderLive((store) => <Downloads store={store} />);
+    await openView(/^USDB list/);
 
     const stats = screen.getByRole("region", { name: "USDB song list" });
     expect(stats).toHaveTextContent("48,000 USDB songs, up to date");
@@ -353,6 +385,7 @@ describe("the Downloads page", () => {
   it("starts a full refetch by hand without the Admin PIN", async () => {
     const server = usdbServer();
     await renderLive((store) => <Downloads store={store} />);
+    await openView(/^USDB list/);
 
     act(() => {
       fireEvent.click(
@@ -386,6 +419,7 @@ describe("the Downloads page", () => {
     // The Admin area is the owner's: the full text, shown, with no fold.
     expect(notices().querySelector("p")).toBeVisible();
     expect(screen.queryByRole("button", { name: "For the owner" })).toBeNull();
+    await openView(/^USDB list/);
     expect(
       screen.getByRole("button", { name: "Fetch the whole list again" }),
     ).toBeDisabled();
@@ -407,16 +441,21 @@ describe("the Downloads page", () => {
     const live = await renderLive((store) => <Downloads store={store} />);
     const panel = () => screen.getByRole("region", { name: "USDB song list" });
 
+    // The search's view says that the list still fills, on the other's pill.
+    expect(screen.getByRole("radio", { name: "USDB list 10%" })).toBeVisible();
+    expect(rows()).toHaveLength(2);
+    const searches = songCalls(server);
+    status = mirror({ type: "filling", percent: 20 }, 600);
+    await live.changed("usdbMirror");
+    expect(songCalls(server).length).toBeGreaterThan(searches.length);
+
+    await openView(/^USDB list/);
     expect(panel()).toHaveTextContent(
-      "Fetching USDB's song list: 10% (300 songs so far)",
+      "Fetching USDB's song list: 20% (600 songs so far)",
     );
     expect(
       screen.getByRole("progressbar", { name: "Progress of the USDB list" }),
-    ).toHaveAttribute("aria-valuenow", "10");
-    expect(rows()).toHaveLength(2);
-    const searches = server.calls.filter((c) =>
-      c.startsWith("GET /api/usdb/songs"),
-    );
+    ).toHaveAttribute("aria-valuenow", "20");
 
     status = mirror({ type: "filling", percent: 40 }, 1200);
     await live.changed("usdbMirror");
@@ -424,9 +463,6 @@ describe("the Downloads page", () => {
     expect(panel()).toHaveTextContent(
       "Fetching USDB's song list: 40% (1,200 songs so far)",
     );
-    expect(
-      server.calls.filter((c) => c.startsWith("GET /api/usdb/songs")).length,
-    ).toBeGreaterThan(searches.length);
   });
 
   it("says why the last mirror run failed", async () => {
@@ -442,5 +478,65 @@ describe("the Downloads page", () => {
       "The last update of the USDB list failed",
     );
     expect(notices()).toHaveTextContent("503");
+  });
+
+  it("keeps the search while another view shows, and shows one view at a time", async () => {
+    usdbServer();
+    await renderLive((store) => <Downloads store={store} />);
+    act(() => {
+      fireEvent.change(screen.getByRole("searchbox"), {
+        target: { value: "tune" },
+      });
+    });
+    await settle();
+    expect(screen.queryByText("Nothing is downloading")).toBeNull();
+
+    await openView(/^Activity/);
+    expect(screen.getByText("Nothing is downloading")).toBeVisible();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+
+    await openView(/^Find songs/);
+    expect(screen.getByRole("searchbox")).toHaveValue("tune");
+  });
+
+  it("counts the active Downloads on the Activity pill, not the ended ones", async () => {
+    usdbServer({
+      jobs: [
+        downloadJob(1, 91, { type: "done" }),
+        downloadJob(2, 92, { type: "running", percent: 5 }),
+        downloadJob(3, 93, { type: "queued" }),
+      ],
+    });
+    const live = await renderLive((store) => <Downloads store={store} />);
+    expect(screen.getByRole("radio", { name: "Activity 2" })).toBeVisible();
+
+    await live.receive({
+      type: "jobChanged",
+      job: downloadJob(2, 92, { type: "done" }),
+    });
+    expect(screen.getByRole("radio", { name: "Activity 1" })).toBeVisible();
+  });
+
+  it("follows a song's Download on its own row, and offers a failed one again", async () => {
+    usdbServer();
+    const live = await renderLive((store) => <Downloads store={store} />);
+    const second = () => rows()[1] ?? expect.unreachable();
+    const button = () =>
+      within(second()).getByRole("button", { name: "Download Second Tune" });
+    const is = (state: JobState) =>
+      live.receive({ type: "jobChanged", job: downloadJob(5, 12, state) });
+    expect(button()).toBeEnabled();
+
+    await is({ type: "queued" });
+    expect(second()).toHaveTextContent("Waiting");
+    expect(button()).toBeDisabled();
+
+    await is({ type: "running", percent: 41 });
+    expect(second()).toHaveTextContent("Downloading 41%");
+    expect(button()).toBeDisabled();
+
+    await is({ type: "failed", reason: { code: "videoDownloadFailed" } });
+    expect(second()).toHaveTextContent("Failed, try again");
+    expect(button()).toBeEnabled();
   });
 });

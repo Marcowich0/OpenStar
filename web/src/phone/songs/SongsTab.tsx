@@ -46,7 +46,8 @@ export function SongsTab({ store }: { store: LiveStore }) {
         aria-label={t("songs.search")}
         value={search}
         onChange={setSearch}
-        className="flex h-13 items-center gap-2.5 rounded-full bg-surface px-4.5 ring-2 ring-ledge"
+        // In reach however far down the Library one has scrolled.
+        className="sticky top-[calc(0.5rem+env(safe-area-inset-top,0px))] z-10 flex h-13 items-center gap-2.5 rounded-full bg-surface px-4.5 ring-2 ring-ledge"
       >
         <Icon name="search" className="size-5.5 shrink-0 text-ink-2" />
         <Input

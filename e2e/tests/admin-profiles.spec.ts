@@ -57,6 +57,8 @@ test("deleting a Party member's Profile needs the PIN and a hold, and the Party 
   await admin.goto("/admin/profiles");
   const row = admin.getByRole("listitem").filter({ hasText: name });
   await expect(row).toContainText("Never sung");
+  // Its row opens its panel, with Delete.
+  await row.getByRole("button", { name }).click();
 
   // A plain tap does nothing but say how.
   await admin.getByRole("button", { name: `Delete ${name}` }).click();
