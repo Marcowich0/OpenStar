@@ -107,6 +107,12 @@ describe("the Stage's Calibration tones", () => {
             micThresholdDbfs: -34,
           },
         ],
+        failures: [
+          {
+            mic: phone("jonas"),
+            failure: { reason: "tooFewTones", tonesHeard: 4 },
+          },
+        ],
       },
     ]);
     expect(listening()).toBe(0);
@@ -148,6 +154,7 @@ describe("the Stage's Calibration tones", () => {
             micThresholdDbfs: -34,
           },
         ],
+        failures: [],
       },
     ]);
     expect(local.listening()).toBe(0);
@@ -178,6 +185,7 @@ describe("the Stage's Calibration tones", () => {
             micThresholdDbfs: -34,
           },
         ],
+        failures: [],
       },
     ]);
   });
@@ -191,7 +199,9 @@ describe("the Stage's Calibration tones", () => {
       wait: noWait,
       signal: new AbortController().signal,
     });
-    expect(sent).toEqual([{ type: "finishCalibration", results: [] }]);
+    expect(sent).toEqual([
+      { type: "finishCalibration", results: [], failures: [] },
+    ]);
   });
 
   it("reports nothing when the run ends before the analysis", async () => {

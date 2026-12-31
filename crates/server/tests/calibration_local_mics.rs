@@ -568,6 +568,7 @@ async fn a_successful_local_mic_stores_its_threshold_set_by_calibration_and_a_fa
     stage
         .send(&ClientMessage::FinishCalibration {
             results: vec![local_success(&red.0, 12.0, -48.0)],
+            failures: vec![],
         })
         .await;
     let results = run(&mut stage).await.unwrap();
@@ -583,7 +584,10 @@ async fn a_successful_local_mic_stores_its_threshold_set_by_calibration_and_a_fa
         outcome(&red.0),
         Some(CalibrationOutcome::Calibrated { mic_delay_ms: 12.0 })
     );
-    assert_eq!(outcome(&blue.0), Some(CalibrationOutcome::Failed));
+    assert_eq!(
+        outcome(&blue.0),
+        Some(CalibrationOutcome::Failed { failure: None })
+    );
 
     assert_eq!(
         stored(&app).await,
@@ -598,6 +602,7 @@ async fn a_successful_local_mic_stores_its_threshold_set_by_calibration_and_a_fa
                     reference_dbfs: -42.0,
                     set_by: ThresholdSetBy::Calibration,
                 }),
+                hand_mic_delay_ms: None
             },
         }]
     );

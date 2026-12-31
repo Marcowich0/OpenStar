@@ -14,4 +14,9 @@ calibration?: StoredCalibration,
  * The Mic threshold, if one was stored: by Calibration or by hand, for a
  * Local mic or a Phone. Last write wins.
  */
-micThreshold?: StoredMicThreshold, };
+micThreshold?: StoredMicThreshold, 
+/**
+ * A Phone's Mic delay set by hand, in milliseconds. It wins over
+ * `calibration`'s until the next Calibration, which removes it.
+ */
+handMicDelayMs?: number, };

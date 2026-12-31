@@ -5,6 +5,7 @@
  * `calibrationResult`), so a failed Mic keeps its previous values.
  */
 
+import type { CalibrationFailure } from "../generated/CalibrationFailure";
 import type { CalibrationResult } from "../generated/CalibrationResult";
 import type { MicKey } from "../generated/MicKey";
 import type { PitchReading } from "../generated/PitchReading";
@@ -26,8 +27,6 @@ export interface CalibrationRun<M> {
   mics: readonly { mic: M; readings: readonly PitchReading[] }[];
 }
 
-export type CalibrationFailure = "tooFewTones" | "delaysTooSpread";
-
 export type MicCalibration =
   | {
       result: "calibrated";
@@ -36,7 +35,7 @@ export type MicCalibration =
       bleedLevelDbfs: number;
       tonesHeard: number;
     }
-  | { result: "failed"; reason: CalibrationFailure; tonesHeard: number };
+  | ({ result: "failed" } & CalibrationFailure);
 
 /** Each chosen Mic's outcome, in the order the run gave them. */
 export function analyseCalibration<M>(
@@ -69,19 +68,11 @@ function analyseMic(
   volume: number,
   readings: readonly PitchReading[],
 ): MicCalibration {
-  // The earliest tone start per tone: a counting reading after at least
-  // `onsetSilenceMs` without one. The rest of a tone heard late can run into
-  // the next tone's window, and must not count as that tone's start.
+  if (readings.length === 0)
+    return { result: "failed", reason: "noReadings", tonesHeard: 0 };
+  // The earliest tone start per tone.
   const onsets: (number | undefined)[] = tones.map(() => undefined);
-  let lastCounting = Number.NEGATIVE_INFINITY;
-  for (const reading of [...readings].sort(
-    (a, b) => a.captureMs - b.captureMs,
-  )) {
-    if (!countsAsTone(reading)) continue;
-    const startsTone =
-      reading.captureMs - lastCounting >= CALIBRATION.onsetSilenceMs;
-    lastCounting = reading.captureMs;
-    if (!startsTone) continue;
+  for (const reading of toneStarts(readings)) {
     const tone = toneFor(tones, reading.captureMs);
     if (tone === undefined) continue;
     const onset = onsets[tone];
@@ -90,21 +81,36 @@ function analyseMic(
     }
   }
 
-  const delays: number[] = [];
+  const measured: number[] = [];
   onsets.forEach((onset, tone) => {
     const output = tones[tone];
     if (onset !== undefined && output !== undefined)
-      delays.push(onset - output);
+      measured.push(onset - output);
   });
+  // A noise or a swallowed start puts one tone far off the others: without
+  // it the rest still measure the Mic.
+  const middle = median(measured);
+  const delays = measured.filter(
+    (delay) => Math.abs(delay - middle) <= CALIBRATION.maxDelayFromMedianMs,
+  );
   const tonesHeard = delays.length;
 
-  if (tonesHeard < CALIBRATION.minTonesHeard) {
-    return { result: "failed", reason: "tooFewTones", tonesHeard };
+  if (measured.length < CALIBRATION.minTonesHeard) {
+    return {
+      result: "failed",
+      reason: "tooFewTones",
+      tonesHeard: measured.length,
+    };
   }
   if (
+    tonesHeard < CALIBRATION.minTonesHeard ||
     sampleStandardDeviation(delays) > CALIBRATION.maxDelayStandardDeviationMs
   ) {
-    return { result: "failed", reason: "delaysTooSpread", tonesHeard };
+    return {
+      result: "failed",
+      reason: "delaysTooSpread",
+      tonesHeard: measured.length,
+    };
   }
 
   const micDelayMs = median(delays);
@@ -126,6 +132,42 @@ function analyseMic(
     ),
     tonesHeard,
   };
+}
+
+/**
+ * The counting readings that start a tone, in capture order: about as loud
+ * as the readings just after them (`onsetLevelDropDb` under their median at
+ * most), with none that loud in the `onsetSilenceMs` before. The echo of the
+ * previous tone is quieter, so it neither starts a tone nor hides the next.
+ */
+function toneStarts(readings: readonly PitchReading[]): PitchReading[] {
+  const counting = readings
+    .filter(countsAsTone)
+    .sort((a, b) => a.captureMs - b.captureMs);
+  return counting.filter((reading, at) => {
+    const level: number[] = [];
+    for (let i = at; i < counting.length; i++) {
+      const next = counting[i];
+      if (
+        !next ||
+        next.captureMs - reading.captureMs >= CALIBRATION.onsetLevelWindowMs
+      )
+        break;
+      level.push(next.loudness);
+    }
+    const floor = median(level) - CALIBRATION.onsetLevelDropDb;
+    if (reading.loudness < floor) return false;
+    for (let i = at - 1; i >= 0; i--) {
+      const before = counting[i];
+      if (
+        !before ||
+        reading.captureMs - before.captureMs >= CALIBRATION.onsetSilenceMs
+      )
+        break;
+      if (before.loudness >= floor) return false;
+    }
+    return true;
+  });
 }
 
 /** On A4 (octave folded, within the tolerance) and clear enough. */

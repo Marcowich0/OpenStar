@@ -29,6 +29,7 @@
 // Check my mic asks for), and the sing screen shows every seated Player's
 // lag, whatever their Mic (`stage/micLag/MicLagReadout.tsx`). Only Phones
 // send readings outside a Song, so only they have figures here.
+// Each Phone's row also sets its Mic delay by hand (`PhoneDelay`, − and +).
 // Switching a Local mic on offers "Calibrate this mic now" under its row
 // (#210): the normal run with that Local mic alone, past the checklist. It
 // is a suggestion; on a bridge with an interface not in Pro Audio it waits
@@ -60,7 +61,7 @@ import { ForgetBridge } from "./ForgetBridge";
 import { useStageFrame, useStageKeys } from "../stage/frame/stageFrameContext";
 import { useLocalMics } from "./LocalMics";
 import { SILENCE_DBFS, type UnavailableCause } from "./localMicCapture";
-import type { ThresholdSource } from "./micSettings";
+import { MIC_DELAY, type ThresholdSource } from "./micSettings";
 import { useMicThresholds, type MicThresholds } from "./StageMicSettings";
 import {
   bridgeGroupChannels,
@@ -399,6 +400,76 @@ function PhoneLag({ store, phoneId }: { store: LiveStore; phoneId: string }) {
   );
 }
 
+const DELAY_BUTTON =
+  "inline-flex min-h-14 min-w-14 cursor-pointer items-center justify-center rounded-full bg-cream px-6 text-2xl font-bold shadow-ledge-sm disabled:cursor-default disabled:opacity-45";
+
+/** A Phone's Mic delay by hand: − and +, and the way back once set. */
+function PhoneDelay({
+  phoneId,
+  name,
+  thresholds,
+}: {
+  phoneId: string;
+  name: string;
+  thresholds: MicThresholds;
+}) {
+  const { ms, source } = thresholds.delay({ kind: "phone", phoneId });
+  const shown = Math.round(ms);
+  const from = sourceText(source);
+  const step = (by: number) => {
+    thresholds.setDelayByHand(phoneId, shown + by);
+  };
+  return (
+    <div
+      role="group"
+      aria-label={t("micDelay.of", { name })}
+      className="flex basis-full items-center gap-5 text-2xl"
+      data-phone-delay={shown}
+    >
+      <span className="text-ink-2">{t("micDelay.label")}</span>
+      <button
+        type="button"
+        aria-label={t("micDelay.less", { name })}
+        disabled={!thresholds.ready || shown <= 0}
+        onClick={() => {
+          step(-MIC_DELAY.handStepMs);
+        }}
+        className={DELAY_BUTTON}
+      >
+        {t("micDelay.minus")}
+      </button>
+      <span className="min-w-28 text-center font-semibold tabular-nums">
+        {t("micDelay.ms", { value: shown })}
+      </span>
+      <button
+        type="button"
+        aria-label={t("micDelay.more", { name })}
+        disabled={!thresholds.ready || shown >= MIC_DELAY.handMaxMs}
+        onClick={() => {
+          step(MIC_DELAY.handStepMs);
+        }}
+        className={DELAY_BUTTON}
+      >
+        {t("micDelay.plus")}
+      </button>
+      <span className="text-xl font-medium text-ink-2">{from}</span>
+      {source === "hand" && (
+        <button
+          type="button"
+          aria-label={t("micDelay.resetOf", { name })}
+          disabled={!thresholds.ready}
+          onClick={() => {
+            thresholds.setDelayByHand(phoneId, null);
+          }}
+          className={DELAY_BUTTON}
+        >
+          {t("micDelay.reset")}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /**
  * A joined Phone's row: its member, the live level while its mic is on and
  * the threshold line (moved like a Local mic's), and whether the mic is on;
@@ -461,6 +532,7 @@ function PhoneRow({
         />
         {sending ? t("mics.phone.micOn") : t("mics.phone.micOff")}
       </span>
+      <PhoneDelay phoneId={phoneId} name={label} thresholds={thresholds} />
       {lag && (
         <div className="basis-full">
           <PhoneLag store={lag} phoneId={phoneId} />

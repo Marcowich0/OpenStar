@@ -17,6 +17,7 @@ import type { MicKey } from "../generated/MicKey";
 import type { StageOutputMicSettings } from "../generated/StageOutputMicSettings";
 import {
   resolveMicSettings,
+  withHandMicDelay,
   type MicKind,
   type MicSettings,
   type StoredMicSettings,
@@ -36,6 +37,8 @@ export interface StageMicSettings {
   setByHand(localMicId: string, referenceDbfs: number): string | null;
   /** `setByHand` for any Mic: a Local mic or a Phone. */
   setByHandFor(mic: MicKey, referenceDbfs: number): string | null;
+  /** The same for a Phone's Mic delay by hand; `null` removes it. */
+  setDelayByHand(phoneId: string, micDelayMs: number | null): string | null;
   /**
    * Replaces the input delays the Local mics report now, by Local mic id:
    * a Stage-browser device's (its track's `latency`) and a Mic bridge
@@ -67,13 +70,9 @@ export function createStageMicSettings(): StageMicSettings {
   };
   const storedFor = (mic: MicKey) =>
     loaded?.mics.find((entry) => sameMic(entry.mic, mic))?.settings;
-  const setByHandFor = (mic: MicKey, referenceDbfs: number) => {
+  const store = (mic: MicKey, settings: StoredMicSettings) => {
     if (!loaded) return null;
     const { stageOutput, mics } = loaded;
-    const settings: StoredMicSettings = {
-      ...storedFor(mic),
-      micThreshold: { referenceDbfs, setBy: "hand" },
-    };
     set({
       stageOutput,
       mics: [
@@ -83,10 +82,19 @@ export function createStageMicSettings(): StageMicSettings {
     });
     return stageOutput;
   };
+  const setByHandFor = (mic: MicKey, referenceDbfs: number) =>
+    store(mic, {
+      ...storedFor(mic),
+      micThreshold: { referenceDbfs, setBy: "hand" },
+    });
   return {
     set,
     storedFor,
     setByHandFor,
+    setDelayByHand(phoneId, micDelayMs) {
+      const mic: MicKey = { kind: "phone", phoneId };
+      return store(mic, withHandMicDelay(storedFor(mic) ?? {}, micDelayMs));
+    },
     setByHand(localMicId, referenceDbfs) {
       return setByHandFor({ kind: "localMic", localMicId }, referenceDbfs);
     },

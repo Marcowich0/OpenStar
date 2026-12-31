@@ -334,6 +334,11 @@ fn every_client_message() -> Vec<ClientMessage> {
             phone_id: PhoneId("phone".into()),
             reference_dbfs: -30.0,
         },
+        ClientMessage::SetPhoneMicDelay {
+            stage_output: String::new(),
+            phone_id: PhoneId("phone".into()),
+            mic_delay_ms: Some(300.0),
+        },
         ClientMessage::StoreCalibration {
             stage_output: String::new(),
             results: Vec::new(),
@@ -447,7 +452,10 @@ fn every_client_message() -> Vec<ClientMessage> {
         ClientMessage::StartCalibration,
         ClientMessage::CalibrationListening,
         ClientMessage::CalibrationGo,
-        ClientMessage::FinishCalibration { results: vec![] },
+        ClientMessage::FinishCalibration {
+            results: vec![],
+            failures: vec![],
+        },
         ClientMessage::EndCalibration,
         ClientMessage::CalibrateLocalMicNow {
             local_mic_id: "browser:stage:device:0".into(),
@@ -1191,6 +1199,15 @@ const V1_ACTIONS: &[Action] = {
                     "the_stage_sets_any_phones_mic_threshold",
                 ),
             ],
+        },
+        Action {
+            name: "A Phone's Mic delay by hand, from that Phone or the Mics screen",
+            needs: Nothing,
+            via: &[Ws("setPhoneMicDelay")],
+            proofs: &[(
+                "phone_mic_diagnostics.rs",
+                "a_phones_mic_delay_is_set_by_hand_from_that_phone_or_the_stage",
+            )],
         },
         Action {
             name: "On the Mics screen: Local mics on and off, renaming one, Find it, a Mic threshold",

@@ -6,8 +6,8 @@
 //! `micReport` goes back to that Phone alone.
 
 use openstar_protocol::mics::{
-    CalibrationResult, MicKey, StageOutputMicSettings, StoredMicSettings, StoredMicThreshold,
-    ThresholdSetBy,
+    CalibrationResult, MicKey, StageOutputMicSettings, StoredCalibration, StoredMicSettings,
+    StoredMicThreshold, ThresholdSetBy,
 };
 use openstar_protocol::pitch::StageMicReport;
 use openstar_protocol::{ChangeTopic, ClientMessage, MicId, PhoneId, ServerMessage, UserMessage};
@@ -155,6 +155,7 @@ async fn a_phone_sets_its_own_mic_threshold_without_a_pin() {
         Some(StoredMicSettings {
             calibration: None,
             mic_threshold: by(-36.5, ThresholdSetBy::Hand),
+            hand_mic_delay_ms: None
         })
     );
 
@@ -236,6 +237,80 @@ async fn the_stage_sets_any_phones_mic_threshold() {
         stored_for(&app, "ph-9").await.unwrap().mic_threshold,
         by(-41.0, ThresholdSetBy::Hand)
     );
+    app.stop().await;
+}
+
+fn set_delay(phone_id: &str, mic_delay_ms: Option<f64>) -> ClientMessage {
+    ClientMessage::SetPhoneMicDelay {
+        stage_output: SPEAKERS.into(),
+        phone_id: PhoneId(phone_id.into()),
+        mic_delay_ms,
+    }
+}
+
+#[tokio::test]
+async fn a_phones_mic_delay_is_set_by_hand_from_that_phone_or_the_stage() {
+    let app = TestApp::start().await;
+    let mut stage = open_stage(&app).await;
+    let mut phone = open_phone(&app, "ph-1").await;
+    report_output(&mut stage).await;
+    assert_eq!(recv(&mut stage).await, volume_at_speakers());
+    assert_eq!(recv(&mut phone).await, volume_at_speakers());
+    let calibration = |mic_delay_ms| StoredCalibration {
+        mic_delay_ms,
+        bleed_level_dbfs: -40.0,
+    };
+    let calibrate = |mic_delay_ms| ClientMessage::StoreCalibration {
+        stage_output: SPEAKERS.into(),
+        results: vec![CalibrationResult {
+            mic: MicKey::Phone {
+                phone_id: "ph-1".into(),
+            },
+            mic_delay_ms,
+            bleed_level_dbfs: -40.0,
+            mic_threshold_dbfs: None,
+        }],
+    };
+
+    // The Phone sets its own; what Calibration stored stays beside it.
+    stage.send(&calibrate(104.0)).await;
+    assert_eq!(recv(&mut stage).await, changed());
+    assert_eq!(recv(&mut phone).await, changed());
+    phone.send(&set_delay("ph-1", Some(320.0))).await;
+    assert_eq!(recv(&mut phone).await, changed());
+    assert_eq!(recv(&mut stage).await, changed());
+    let stored = stored_for(&app, "ph-1").await.unwrap();
+    assert_eq!(stored.hand_mic_delay_ms, Some(320.0));
+    assert_eq!(stored.calibration, Some(calibration(104.0)));
+
+    // Not another Phone's, nor a delay out of range.
+    for (message, reason) in [
+        (set_delay("ph-2", Some(320.0)), UserMessage::NotTheStage),
+        (set_delay("ph-1", Some(-1.0)), UserMessage::InvalidMessage),
+        (set_delay("ph-1", Some(1000.5)), UserMessage::InvalidMessage),
+    ] {
+        phone.send(&message).await;
+        assert_eq!(recv(&mut phone).await, ServerMessage::Rejected { reason });
+    }
+
+    // Removed, the calibrated one counts again.
+    phone.send(&set_delay("ph-1", None)).await;
+    assert_eq!(recv(&mut phone).await, changed());
+    assert_eq!(recv(&mut stage).await, changed());
+    let stored = stored_for(&app, "ph-1").await.unwrap();
+    assert_eq!(stored.hand_mic_delay_ms, None);
+    assert_eq!(stored.calibration, Some(calibration(104.0)));
+
+    // The Stage sets any Phone's, and a later Calibration replaces it.
+    stage.send(&set_delay("ph-1", Some(280.0))).await;
+    assert_eq!(recv(&mut stage).await, changed());
+    let stored = stored_for(&app, "ph-1").await.unwrap();
+    assert_eq!(stored.hand_mic_delay_ms, Some(280.0));
+    stage.send(&calibrate(290.0)).await;
+    assert_eq!(recv(&mut stage).await, changed());
+    let stored = stored_for(&app, "ph-1").await.unwrap();
+    assert_eq!(stored.hand_mic_delay_ms, None);
+    assert_eq!(stored.calibration, Some(calibration(290.0)));
     app.stop().await;
 }
 

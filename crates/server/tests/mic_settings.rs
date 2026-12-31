@@ -49,6 +49,7 @@ fn calibrated(
             reference_dbfs,
             set_by,
         }),
+        hand_mic_delay_ms: None,
     }
 }
 
@@ -262,6 +263,7 @@ async fn a_hand_setting_on_a_never_calibrated_local_mic_stores_a_threshold_and_n
                     reference_dbfs: -35.0,
                     set_by: ThresholdSetBy::Hand,
                 }),
+                hand_mic_delay_ms: None
             }
         )]
     );
@@ -363,6 +365,7 @@ async fn a_local_mics_values_move_to_a_new_id_and_can_be_deleted_at_every_output
                     reference_dbfs: -36.0,
                     set_by: ThresholdSetBy::Hand,
                 }),
+                hand_mic_delay_ms: None
             }
         )]
     );

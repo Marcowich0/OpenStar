@@ -4,7 +4,8 @@
 // check, `openMicCheck`, whatever the Line-up does), and once on it shows
 // the live level against this Phone's Mic threshold with the slider that
 // sets it by hand (`ThresholdMeter`, the same one as the mic takeover's),
-// and the mic diagnostics. Readings leave as usual while the mic is on, so
+// and the mic diagnostics. Under it, with the mic on or not, is this Phone's
+// Mic delay by hand (`MicDelaySetting`). Readings leave as usual while the mic is on, so
 // the Stage's Mics screen meters this Phone at the same time. Closing the
 // sheet turns the mic off again, unless the Phone has become a Mic.
 
@@ -23,7 +24,11 @@ import { micRole, openMicCheck } from "../mic/micLineUp";
 import type { PhoneMic } from "../mic/phoneMic";
 import { usePhoneMicSettings } from "../mic/usePhoneMicSettings";
 import { phoneMember } from "../phonePage";
-import { MicDiagnostics, ThresholdMeter } from "../takeover/MicCheck";
+import {
+  MicDelaySetting,
+  MicDiagnostics,
+  ThresholdMeter,
+} from "../takeover/MicCheck";
 import { isSeatedMic } from "../takeover/micTakeover";
 import { BLOCKED_REASON, BLOCKED_TEXT } from "../takeover/MicTakeover";
 
@@ -182,6 +187,13 @@ function MicCheckBody({
             <MicDiagnostics mic={mic} settings={settings} />
           </>
         )}
+      </section>
+      {/* Set without the mic on: it is about time, not about level. */}
+      <section
+        aria-label={t("micDelay.label")}
+        className="rounded-card bg-surface p-5 shadow-ledge-sm"
+      >
+        <MicDelaySetting settings={settings} started={started} />
       </section>
       <p className="text-base text-ink-2">{t("micCheck.onTheStage")}</p>
       {state !== "off" && !aMic && (

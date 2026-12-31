@@ -85,7 +85,7 @@ The loudness a Mic's Pitch reading must reach to count as singing, so that Bleed
 _Avoid_: Loudness gate, noise gate, sensitivity
 
 **Mic delay**:
-How long after the Stage plays a sound a Mic's Pitch readings show it. Each Mic has its own, which depends on the Stage's sound output too.
+How long after the Stage plays a sound a Mic's Pitch readings show it. Each Mic has its own, which depends on the Stage's sound output too: measured by Calibration, or for a Phone set by hand on the Stage or on that Phone.
 _Avoid_: Latency, lag, offset
 
 **Calibration**:

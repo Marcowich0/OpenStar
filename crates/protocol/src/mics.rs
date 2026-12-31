@@ -7,9 +7,9 @@
 //! accepted from the active Stage
 //! ([`crate::ClientMessage::StoreCalibration`],
 //! [`crate::ClientMessage::SetMicThreshold`],
-//! [`crate::ClientMessage::SetPhoneMicThreshold`]) and, for its own Mic
-//! threshold, from a Phone ([`crate::ClientMessage::SetPhoneMicThreshold`]);
-//! reads are
+//! [`crate::ClientMessage::SetPhoneMicThreshold`],
+//! [`crate::ClientMessage::SetPhoneMicDelay`]) and, for its own Mic
+//! threshold and Mic delay, from a Phone (the last two); reads are
 //! `GET /api/mic-settings?stageOutput=…`. After every accepted write every
 //! browser gets [`crate::ChangeTopic::MicSettings`].
 
@@ -31,6 +31,9 @@ pub enum MicKey {
     /// A Local mic, by its Local mic id.
     LocalMic { local_mic_id: String },
 }
+
+/// The longest Mic delay a hand may set, in milliseconds.
+pub const MAX_HAND_MIC_DELAY_MS: f64 = 1000.0;
 
 /// One Mic's successful Calibration result, as the Stage computed it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -93,6 +96,11 @@ pub struct StoredMicSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub mic_threshold: Option<StoredMicThreshold>,
+    /// A Phone's Mic delay set by hand, in milliseconds. It wins over
+    /// `calibration`'s until the next Calibration, which removes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub hand_mic_delay_ms: Option<f64>,
 }
 
 /// One Mic's values at a Stage output.
@@ -253,8 +261,45 @@ pub struct CalibrationMic {
 pub enum CalibrationOutcome {
     /// Stored: its new Mic delay, in milliseconds.
     Calibrated { mic_delay_ms: f64 },
-    /// It couldn't hear the Stage; it keeps its previous values.
-    Failed,
+    /// It could not be measured; it keeps its previous values.
+    Failed {
+        /// Why, when the Stage said so.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        failure: Option<CalibrationFailure>,
+    },
+}
+
+/// Why a Mic's Calibration failed, as the Stage's analysis found it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CalibrationFailure {
+    pub reason: CalibrationFailureReason,
+    /// How many of the run's tones the Mic heard.
+    pub tones_heard: u32,
+}
+
+/// See [`CalibrationFailure`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum CalibrationFailureReason {
+    /// No Pitch reading from the Mic reached the Stage during the run.
+    NoReadings,
+    /// It heard too few of the tones.
+    TooFewTones,
+    /// It heard the tones, each after a different delay.
+    DelaysTooSpread,
+}
+
+/// A Mic whose Calibration failed, in [`crate::ClientMessage::FinishCalibration`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FailedCalibration {
+    pub mic: MicKey,
+    pub failure: CalibrationFailure,
 }
 
 #[cfg(test)]
@@ -280,6 +325,7 @@ mod tests {
                 reference_dbfs: -37.5,
                 set_by: ThresholdSetBy::Hand,
             }),
+            hand_mic_delay_ms: None,
         };
         assert_eq!(
             serde_json::to_string(&settings).unwrap(),

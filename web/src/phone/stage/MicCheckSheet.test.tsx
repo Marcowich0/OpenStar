@@ -119,7 +119,11 @@ describe("Check my mic on the Stage tab", () => {
     expect(
       within(check).getByRole("slider", { name: /Mic threshold/ }),
     ).toHaveValue("-30");
-    expect(within(check).getByText("Default: not calibrated")).toBeVisible();
+    expect(
+      within(screen.getByTestId("threshold-meter")).getByText(
+        "Default: not calibrated",
+      ),
+    ).toBeVisible();
     // No Stage output known yet: the line waits for the Stage.
     expect(
       within(check).getByText("The line can be moved once the Stage is open."),
@@ -160,6 +164,49 @@ describe("Check my mic on the Stage tab", () => {
         referenceDbfs: -36,
       });
     });
+  });
+
+  it("sets this Phone's Mic delay by hand with the mic off, and undoes it", async () => {
+    stubFetchWith((url) =>
+      url.pathname === "/api/mic-settings"
+        ? Response.json({
+            stageOutput: url.searchParams.get("stageOutput"),
+            mics: [],
+          })
+        : undefined,
+    );
+    const { sent, server } = renderTab(NO_LINE_UP);
+    server({
+      type: "volume",
+      volume: 80,
+      stepped: false,
+      stageOutput: "Speakers",
+    });
+    const check = openCheck();
+    const slider = within(check).getByRole("slider", { name: /Mic delay/ });
+    expect(slider).toHaveValue("300");
+    await waitFor(() => {
+      expect(slider).toBeEnabled();
+    });
+    const message = (micDelayMs: number | null) => ({
+      type: "setPhoneMicDelay",
+      stageOutput: "Speakers",
+      phoneId: MY_PHONE,
+      micDelayMs,
+    });
+    fireEvent.change(slider, { target: { value: "420" } });
+    const undo = await within(check).findByRole("button", {
+      name: "Undo hand setting",
+    });
+    expect(slider).toHaveValue("420");
+    await waitFor(() => {
+      expect(sent).toContainEqual(message(420));
+    });
+    fireEvent.click(undo);
+    await waitFor(() => {
+      expect(sent).toContainEqual(message(null));
+    });
+    expect(slider).toHaveValue("300");
   });
 
   it("turns the mic off again on Back while this Phone is no Mic", () => {

@@ -27,8 +27,8 @@ const MIA_MIC: MicId = { kind: "phone", phoneId: "phone-1" };
 
 /**
  * Mia sings Beats `first`–`last` of the test Song (#GAP 1 s, 250 ms Beats)
- * in tune on her Phone (default 100 ms Mic delay), each Beat's readings
- * arriving in a burst 150 ms after it ends; the Song clock started at Stage
+ * in tune on her Phone (default 300 ms Mic delay), each Beat's readings
+ * arriving in a burst 350 ms after it ends; the Song clock started at Stage
  * time `songStartMs`. Before the first Beat the Phone sends one quiet reading
  * during the intro, so it is never silent for the lost-Mic rule's 1 s.
  */
@@ -45,14 +45,14 @@ function sing(
   ) => {
     t.pitch.receive(MIA_MIC, { captureMs, pitch, clarity: 0.95, loudness });
   };
-  t.frames(songStartMs + 600);
+  t.frames(songStartMs + 800);
   // Silence before the first Beat; only before it, so readings stay in order.
-  if (first === 0) receive(songStartMs + 600, null, -90);
+  if (first === 0) receive(songStartMs + 800, null, -90);
   for (let b = first; b <= last; b++) {
     const beatMs = songStartMs + 1000 + 250 * b;
-    t.frames(beatMs + 250 + 150);
+    t.frames(beatMs + 250 + 350);
     for (const offset of [25, 85, 145, 205]) {
-      receive(beatMs + offset + 100, 60, -10);
+      receive(beatMs + offset + 300, 60, -10);
     }
   }
 }
@@ -571,10 +571,10 @@ describe("the Stage plays the head's Request", () => {
     t.song.onScoring((change) => totals.push(change.score.total));
     view.clock.play(); // the media plays from Stage time 0
 
-    sing(t, 0, 3); // each Beat delivered 150 ms after it ends
+    sing(t, 0, 3); // each Beat delivered 350 ms after it ends
     // Nothing comes after Beat 3: it is final once the judged point is at
-    // its most behind, 2.0 s + 100 ms Mic delay + 400 ms.
-    t.frames(2520);
+    // its most behind, 2.0 s + 300 ms Mic delay + 400 ms.
+    t.frames(2720);
     // 12 scored Beats: 750 points each.
     expect(view.state.lanes[0]?.player?.score).toBe(3000);
     expect(totals.at(-1)).toBe(3000);
@@ -603,14 +603,14 @@ describe("the Stage plays the head's Request", () => {
     if (view.kind !== "singing") throw new Error("not singing");
     view.clock.play();
     sing(t, 0, 3);
-    t.frames(2520);
+    t.frames(2720);
     expect(view.state.lanes[0]?.player?.score).toBe(3000);
 
     t.control("restart");
     view.clock.seek(0); // the media's Restart re-anchors the clock
     expect(view.state.lanes[0]?.player?.score).toBe(0);
-    sing(t, 0, 0, 2520); // Song time 0 at the Restart, Stage 2520 ms
-    t.frames(4700); // Beat 0 final by 1.25 s + 100 + 400 ms after the Restart
+    sing(t, 0, 0, 2720); // Song time 0 at the Restart, Stage 2720 ms
+    t.frames(4900); // Beat 0 final by 1.25 s + 300 + 400 ms after the Restart
     expect(view.state.lanes[0]?.player?.score).toBe(750);
   });
 

@@ -115,8 +115,9 @@ export function imListening(
   return unsubscribe;
 }
 
-/** From the first tone's start to the end of the Stage's listening after the last. */
+/** From the run's start to the end of the Stage's listening after the last tone. */
 export const TONES_RUN_MS =
+  CALIBRATION.leadMs +
   (CALIBRATION.toneCount - 1) * CALIBRATION.toneOnsetSpacingMs +
   CALIBRATION.toneDurationMs +
   LISTEN_AFTER_TONES_MS;

@@ -268,6 +268,35 @@ describe("Calibrate mics on the Stage", () => {
     expect(dialog()).toBeNull();
   });
 
+  it.each([
+    [
+      { reason: "tooFewTones", tonesHeard: 3 },
+      "Jonas heard 3 of 8 beeps: move closer or turn the sound up",
+    ],
+    [
+      { reason: "delaysTooSpread", tonesHeard: 8 },
+      "Jonas heard the beeps at uneven times: hold still, stay quiet and try again",
+    ],
+    [
+      { reason: "noReadings", tonesHeard: 0 },
+      "Nothing arrived from Jonas's mic: keep the phone awake with OpenStar open, and try again",
+    ],
+  ] as const)("says why a Mic failed: $0.reason", (failure, text) => {
+    const { tell } = renderStage();
+    tell({
+      phase: "results",
+      mics: [
+        {
+          mic: JONAS,
+          chosen: true,
+          ready: true,
+          outcome: { result: "failed", failure },
+        },
+      ],
+    });
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
   it("names a Local mic by its name: unticked after the Phones, waiting or ready, and on its result row", () => {
     const RED = { kind: "localMic", localMicId: "browser:s:red:0" } as const;
     const BLUE = { kind: "localMic", localMicId: "bridge:b:card:1" } as const;

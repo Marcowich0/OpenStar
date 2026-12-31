@@ -250,7 +250,7 @@ describe("the sing screen's state, built from the Line-up fixed at Start", () =>
     expect(setup.capacity).toBeGreaterThan(0);
   });
 
-  it("sings uncalibrated Mics on the defaults: a Phone 100 ms and −30 dBFS, a Local mic 0 ms and −40 dBFS at volume 80", () => {
+  it("sings uncalibrated Mics on the defaults: a Phone 300 ms and −30 dBFS, a Local mic 0 ms and −40 dBFS at volume 80", () => {
     const party = testParty({ lineUp: testLineUp([MIA_SEAT, LEO_SEAT], true) });
     const setup = singSetup({
       detail: testDetail({ duet: true }),
@@ -262,7 +262,7 @@ describe("the sing screen's state, built from the Line-up fixed at Start", () =>
     expect(
       setup.players.map((p) => [p.micDelayMs, p.micThresholdDbfs]),
     ).toEqual([
-      [100, -30],
+      [300, -30],
       [0, -40],
     ]);
   });
@@ -279,8 +279,8 @@ describe("the sing screen's state, built from the Line-up fixed at Start", () =>
       reportedInputDelayFor,
       volume: 80,
     });
-    // A Phone has no reported input delay; it keeps its 100 ms default.
-    expect(uncalibrated.players.map((p) => p.micDelayMs)).toEqual([100, 9.5]);
+    // A Phone has no reported input delay; it keeps its 300 ms default.
+    expect(uncalibrated.players.map((p) => p.micDelayMs)).toEqual([300, 9.5]);
     const calibrated = singSetup({
       detail: testDetail({ duet: true }),
       party,

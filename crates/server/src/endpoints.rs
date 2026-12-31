@@ -82,8 +82,10 @@ pub fn ws_access(message: &ClientMessage) -> Access {
         // Calibrate mics and setting a Mic threshold need no Admin PIN.
         | ClientMessage::StoreCalibration { .. }
         | ClientMessage::SetMicThreshold { .. }
-        // A Phone's Mic threshold, from the Stage or that Phone itself.
+        // A Phone's Mic threshold and Mic delay, from the Stage or that
+        // Phone itself.
         | ClientMessage::SetPhoneMicThreshold { .. }
+        | ClientMessage::SetPhoneMicDelay { .. }
         // Switching a Local mic on or off deletes nothing.
         | ClientMessage::SetLocalMicSwitchedOn { .. }
         // Naming a Local mic and Find it delete nothing: Find it moves what

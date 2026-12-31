@@ -32,8 +32,16 @@ export const MIC_THRESHOLD = {
 
 /** Default Mic delays for a Mic not calibrated at the current Stage output. */
 export const MIC_DELAY = {
-  /** Measured on Android with echo cancellation on. */
-  phoneDefaultMs: 100,
+  /**
+   * A Phone in front of a TV: the TV's own sound delay plus the Phone's
+   * capture. Computer speakers are nearer 100 ms (measured on Android with
+   * echo cancellation on), which Calibration or a hand setting gives.
+   */
+  phoneDefaultMs: 300,
+  /** The longest a hand may set, as the server accepts it. */
+  handMaxMs: 1000,
+  /** One step of the hand setting. */
+  handStepMs: 10,
 } as const;
 
 /** The Calibration run and the rules for reading its results. */
@@ -42,21 +50,42 @@ export const CALIBRATION = {
   toneDurationMs: 200,
   /** A4. */
   toneFrequencyHz: 440,
-  /** From one tone's start to the next ("about 600 ms apart"). */
-  toneOnsetSpacingMs: 600,
+  /**
+   * From the start of the run to the first tone: the last Phone to get ready
+   * starts the run, so its clock sync, its voice processing and a sleeping
+   * soundbar get this long to settle.
+   */
+  leadMs: 1500,
+  /**
+   * From one tone's start to the next. Longer than the reading window, so
+   * a tone heard late is never inside the next one's window, and long enough
+   * for a room's echo of one tone to die away before the next.
+   */
+  toneOnsetSpacingMs: 1000,
   /** The Song loudness target (EBU R128 integrated loudness). */
   toneLoudnessLufs: -18,
-  /** A reading counts for a tone from this long before its reported output time… */
-  readingWindowStartMs: -150,
-  /** …to this long after it. */
-  readingWindowEndMs: 700,
   /**
-   * A counting reading starts a tone only after this long without one. The
-   * tones are 400 ms apart, so a tone heard late, whose end runs into the next
-   * tone's window, is never taken for the next tone's start: Mic delays up to
-   * about 450 ms (a Phone through a TV, soundbar or Bluetooth) still calibrate.
+   * A reading counts for a tone from this long before its reported output
+   * time… Nothing is heard before it is played, so this only allows for the
+   * clocks' error: a longer one would take a tone heard very late for the
+   * next one heard early.
+   */
+  readingWindowStartMs: -50,
+  /** …to this long after it. */
+  readingWindowEndMs: 900,
+  /**
+   * A counting reading starts a tone only after this long without one about
+   * as loud as the tone, so a tone's end is never taken for a tone's start.
    */
   onsetSilenceMs: 200,
+  /** A tone's level is the median loudness over this long from its start. */
+  onsetLevelWindowMs: 150,
+  /**
+   * A reading more than this under a tone's level is not part of it. The
+   * room's echo of the previous tone stays clear and on pitch far longer
+   * than the pause between tones, so only its level tells it from a tone.
+   */
+  onsetLevelDropDb: 6,
   /** Within this many cents of A4, octave folded. */
   pitchToleranceCents: 50,
   /**
@@ -70,7 +99,9 @@ export const CALIBRATION = {
   minClarity: 0.8,
   /** A Mic that heard fewer tones fails. */
   minTonesHeard: 5,
-  /** A Mic whose per-tone delays spread more than this fails. */
+  /** A tone whose delay is further than this from the median is left out. */
+  maxDelayFromMedianMs: 75,
+  /** A Mic whose remaining per-tone delays spread more than this fails. */
   maxDelayStandardDeviationMs: 25,
   /** The bleed level is this percentile of loudness during the tones. */
   bleedLevelPercentile: 95,
@@ -88,6 +119,9 @@ export type { StoredMicSettings, ThresholdSetBy };
 /** Where an effective Mic threshold came from. */
 export type ThresholdSource = ThresholdSetBy | "default";
 
+/** Where a Mic delay came from: `default` is a Local mic's reported one too. */
+export type DelaySource = ThresholdSource;
+
 export interface MicSettingsInput {
   kind: MicKind;
   /** What is stored for this Mic at the current Stage output, if anything. */
@@ -100,6 +134,7 @@ export interface MicSettingsInput {
 
 export interface MicSettings {
   micDelayMs: number;
+  micDelaySource: DelaySource;
   effectiveThresholdDbfs: number;
   calibrated: boolean;
   thresholdSource: ThresholdSource;
@@ -118,6 +153,17 @@ export function volumeLevelDb(volume: number): number {
  */
 export function atReferenceVolume(dbfs: number, volume: number): number {
   return dbfs - volumeLevelDb(volume);
+}
+
+/** `stored` with its Mic delay set by hand, or with none (`null`). */
+export function withHandMicDelay(
+  stored: StoredMicSettings,
+  micDelayMs: number | null,
+): StoredMicSettings {
+  const next = { ...stored };
+  if (micDelayMs === null) delete next.handMicDelayMs;
+  else next.handMicDelayMs = micDelayMs;
+  return next;
 }
 
 /** The values stored for a Mic at one Stage output, if any. */
@@ -145,6 +191,7 @@ export function resolveMicSettings(input: MicSettingsInput): MicSettings {
       micDelayMs: calibration
         ? calibration.micDelayMs
         : (input.reportedInputDelayMs ?? 0),
+      micDelaySource: calibration ? "calibration" : "default",
       effectiveThresholdDbfs:
         (threshold?.referenceDbfs ?? MIC_THRESHOLD.localMicDefaultDbfs) + level,
       calibrated: calibration !== undefined,
@@ -156,12 +203,16 @@ export function resolveMicSettings(input: MicSettingsInput): MicSettings {
   // Phones store one too) wins, last write wins. A Phone calibrated before
   // Calibration stored its threshold has only its bleed level: + 6 dB.
   const threshold = input.stored?.micThreshold;
-  const micDelayMs = calibration
-    ? calibration.micDelayMs
-    : MIC_DELAY.phoneDefaultMs;
+  // A Mic delay set by hand wins until the next Calibration removes it.
+  const byHand = input.stored?.handMicDelayMs;
+  const micDelayMs =
+    byHand ?? calibration?.micDelayMs ?? MIC_DELAY.phoneDefaultMs;
+  const micDelaySource: DelaySource =
+    byHand !== undefined ? "hand" : calibration ? "calibration" : "default";
   if (threshold) {
     return {
       micDelayMs,
+      micDelaySource,
       effectiveThresholdDbfs: threshold.referenceDbfs + level,
       calibrated: calibration !== undefined,
       thresholdSource: threshold.setBy,
@@ -170,6 +221,7 @@ export function resolveMicSettings(input: MicSettingsInput): MicSettings {
   if (calibration) {
     return {
       micDelayMs,
+      micDelaySource,
       effectiveThresholdDbfs:
         calibration.bleedLevelDbfs + MIC_THRESHOLD.bleedMarginDb + level,
       calibrated: true,
@@ -178,6 +230,7 @@ export function resolveMicSettings(input: MicSettingsInput): MicSettings {
   }
   return {
     micDelayMs,
+    micDelaySource,
     effectiveThresholdDbfs: MIC_THRESHOLD.phoneFallbackDbfs + level,
     calibrated: false,
     thresholdSource: "default",

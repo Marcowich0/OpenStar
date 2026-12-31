@@ -9,8 +9,9 @@ use std::path::Path;
 
 use openstar_protocol::library::SongList;
 use openstar_protocol::mics::{
-    CalibrationMic, CalibrationOutcome, CalibrationPhase, CalibrationResult, CalibrationRun,
-    MicKey, MicSettingsEntry, StageOutputMicSettings, StoredCalibration, StoredMicSettings,
+    CalibrationFailure, CalibrationFailureReason, CalibrationMic, CalibrationOutcome,
+    CalibrationPhase, CalibrationResult, CalibrationRun, FailedCalibration, MicKey,
+    MicSettingsEntry, StageOutputMicSettings, StoredCalibration, StoredMicSettings,
 };
 use openstar_protocol::profile::{Avatar, AvatarKey, PaletteKey};
 use openstar_protocol::{
@@ -180,6 +181,7 @@ fn calibrated(delay: f64, bleed: f64) -> StoredMicSettings {
             bleed_level_dbfs: bleed,
         }),
         mic_threshold: None,
+        hand_mic_delay_ms: None,
     }
 }
 
@@ -203,6 +205,12 @@ async fn all_hear(sockets: &mut [&mut WsClient], expected: &Option<CalibrationRu
         assert_eq!(&run(socket).await, expected);
     }
 }
+
+/// Why a Mic failed, as the Stage reports it and every browser hears it.
+const HEARD_TWO: CalibrationFailure = CalibrationFailure {
+    reason: CalibrationFailureReason::TooFewTones,
+    tones_heard: 2,
+};
 
 #[tokio::test]
 async fn the_checklist_ticks_every_joined_phone_and_needs_one_to_continue() {
@@ -340,6 +348,7 @@ async fn a_remote_starts_ticks_and_goes_in_the_one_run_the_stage_shows() {
     stage
         .send(&ClientMessage::FinishCalibration {
             results: vec![success(1, 98.0, -40.0)],
+            failures: vec![],
         })
         .await;
     let results = at(
@@ -450,6 +459,7 @@ async fn go_leaves_out_the_mics_not_ready_and_they_keep_their_values() {
     stage
         .send(&ClientMessage::FinishCalibration {
             results: vec![success(1, 102.4, -38.0), success(2, 90.0, -30.0)],
+            failures: vec![],
         })
         .await;
     assert_eq!(
@@ -459,6 +469,7 @@ async fn go_leaves_out_the_mics_not_ready_and_they_keep_their_values() {
     stage
         .send(&ClientMessage::FinishCalibration {
             results: vec![success(1, 102.4, -38.0)],
+            failures: vec![],
         })
         .await;
     assert_eq!(
@@ -543,7 +554,8 @@ async fn only_successes_are_stored_against_the_output_in_effect_when_the_run_sta
         refused(
             &mut one,
             ClientMessage::FinishCalibration {
-                results: vec![success(1, 1.0, -1.0)]
+                results: vec![success(1, 1.0, -1.0)],
+                failures: vec![]
             }
         )
         .await,
@@ -553,6 +565,10 @@ async fn only_successes_are_stored_against_the_output_in_effect_when_the_run_sta
     stage
         .send(&ClientMessage::FinishCalibration {
             results: vec![success(1, 101.6, -37.5)],
+            failures: vec![FailedCalibration {
+                mic: key(2),
+                failure: HEARD_TWO,
+            }],
         })
         .await;
     let results = at(
@@ -565,7 +581,9 @@ async fn only_successes_are_stored_against_the_output_in_effect_when_the_run_sta
                 ..mic(1, true, true)
             },
             CalibrationMic {
-                outcome: Some(CalibrationOutcome::Failed),
+                outcome: Some(CalibrationOutcome::Failed {
+                    failure: Some(HEARD_TWO),
+                }),
                 ..mic(2, true, true)
             },
         ],
@@ -596,7 +614,10 @@ async fn only_successes_are_stored_against_the_output_in_effect_when_the_run_sta
     assert_eq!(
         refused(
             &mut stage,
-            ClientMessage::FinishCalibration { results: vec![] }
+            ClientMessage::FinishCalibration {
+                results: vec![],
+                failures: vec![]
+            }
         )
         .await,
         UserMessage::CalibrationNotRunning
@@ -624,7 +645,8 @@ async fn cancel_before_the_tones_and_a_stage_drop_end_the_run_with_nothing_store
         refused(
             &mut stage,
             ClientMessage::FinishCalibration {
-                results: vec![success(1, 100.0, -40.0)]
+                results: vec![success(1, 100.0, -40.0)],
+                failures: vec![]
             }
         )
         .await,

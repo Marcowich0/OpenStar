@@ -10,7 +10,7 @@
 
 use openstar_protocol::mics::{
     CalibrationMic, CalibrationOutcome, CalibrationPhase, CalibrationResult, CalibrationRun,
-    LocalMicSource, MicKey,
+    FailedCalibration, LocalMicSource, MicKey,
 };
 use openstar_protocol::{ChangeTopic, ServerMessage, UserMessage};
 
@@ -347,6 +347,7 @@ impl LiveState {
         &mut self,
         id: ConnectionId,
         results: Vec<CalibrationResult>,
+        failures: Vec<FailedCalibration>,
     ) -> Result<(), UserMessage> {
         if self.stage().connection != Some(id) {
             return Err(UserMessage::NotTheStage);
@@ -369,16 +370,19 @@ impl LiveState {
         }
         let run = self.calibration_at(CalibrationPhase::Tones)?;
         for entry in &mut run.mics {
-            entry.outcome = Some(
-                results
+            let result = results.iter().find(|result| result.mic == entry.mic);
+            entry.outcome = Some(if let Some(result) = result {
+                CalibrationOutcome::Calibrated {
+                    mic_delay_ms: result.mic_delay_ms,
+                }
+            } else {
+                let failure = failures
                     .iter()
-                    .find(|result| result.mic == entry.mic)
-                    .map_or(CalibrationOutcome::Failed, |result| {
-                        CalibrationOutcome::Calibrated {
-                            mic_delay_ms: result.mic_delay_ms,
-                        }
-                    }),
-            );
+                    .find(|failed| failed.mic == entry.mic)
+                    .map(|failed| failed.failure);
+                tracing::info!(mic = ?entry.mic, ?failure, "a Calibration failed");
+                CalibrationOutcome::Failed { failure }
+            });
         }
         run.phase = CalibrationPhase::Results;
         self.hub.send_all(&ServerMessage::Changed {

@@ -8,6 +8,7 @@
  */
 
 import type { BeatGrid } from "../clock/beats";
+import { MIC_DELAY } from "../mics/micSettings";
 import { SCORING } from "../scoring/constants";
 import type { LaneLayout } from "../stage/sing/laneLayout";
 
@@ -23,11 +24,8 @@ const MARGIN = 2;
  * the lanes may need this much more Song time than their width shows.
  */
 const AV_OFFSET_ALLOWANCE_SECONDS = 1;
-/**
- * The longest Mic delay the judged point waits out: Calibration measures up
- * to about 450 ms (a Phone through a TV, soundbar or Bluetooth).
- */
-const MAX_MIC_DELAY_SECONDS = 0.5;
+/** The longest Mic delay the judged point waits out: the longest by hand. */
+const MAX_MIC_DELAY_SECONDS = MIC_DELAY.handMaxMs / 1000;
 
 /** The capacity for a Song with Beat grid `grid` drawn in `lanes`. */
 export function pitchBufferCapacity(grid: BeatGrid, lanes: LaneLayout): number {

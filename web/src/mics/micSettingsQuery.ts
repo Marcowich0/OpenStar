@@ -5,7 +5,7 @@
 import { queryOptions } from "@tanstack/react-query";
 
 import { api } from "../api/api";
-import { atReferenceVolume } from "./micSettings";
+import { atReferenceVolume, MIC_DELAY } from "./micSettings";
 
 /** `GET /api/mic-settings`: every Mic's values at one Stage output. */
 export function stageOutputMicSettingsQuery(stageOutput: string) {
@@ -31,4 +31,9 @@ export function handReferenceDbfs(effective: number, volume: number): number {
     Math.min(METER_RANGE_DBFS.top, effective),
   );
   return Math.round(atReferenceVolume(shown, volume) * 100) / 100;
+}
+
+/** A Mic delay set by hand, as it is kept: whole ms, inside its range. */
+export function handMicDelayMs(ms: number): number {
+  return Math.max(0, Math.min(MIC_DELAY.handMaxMs, Math.round(ms)));
 }

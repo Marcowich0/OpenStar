@@ -109,7 +109,7 @@ describe("the Stage's answers to a Phone's mic diagnostics", () => {
       report: {
         receivedPerSecond: 0,
         arrivalP50Ms: null,
-        micDelayMs: 100,
+        micDelayMs: 300,
         micThresholdDbfs: -30,
       },
     });

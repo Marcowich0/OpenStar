@@ -82,6 +82,7 @@ A Phone's Fit to the singing starts with `POST /api/songs/{id}/auto-fit`, classi
 - hiding the join card;
 - on the Mics screen: switching Local mics on and off, renaming a Local mic, Find it, and setting a Mic threshold;
 - a Phone's Mic threshold set by hand, from that Phone's own meter or from its Line-up seat on the Stage;
+- a Phone's Mic delay set by hand, from that Phone's Check my mic or from the Mics screen on the Stage;
 - Add a Mic bridge, the `/bridge` page and its download;
 - approving a new Mic bridge on the Stage's Mics screen (the Stage browser is already trusted through the PIN);
 - Switch to Pro Audio for a Mic bridge's interface, on the Mics screen or in the bridge window (it changes a sound card's profile on the bridge's computer, no Library file and no kept data);

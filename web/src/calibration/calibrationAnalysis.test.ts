@@ -48,10 +48,13 @@ describe("analyseCalibration", () => {
       "bleed.json",
       "chatter.json",
       "clean.json",
+      "echo.json",
       "long-delay.json",
+      "outlier.json",
       "overlap.json",
       "spread.json",
       "tones-heard.json",
+      "very-long-delay.json",
     ]);
   });
 

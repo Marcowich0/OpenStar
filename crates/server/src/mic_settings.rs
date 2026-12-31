@@ -4,7 +4,7 @@
 //! `web/src/mics/micSettings.ts`); the server only keeps them, across
 //! Parties and restarts. Writes come over the active Stage's WebSocket and
 //! are handled by the live-state task, which calls [`store_calibration`] and
-//! [`set_threshold_by_hand`]. Reads are `GET /api/mic-settings`. Find it and
+//! [`set_threshold_by_hand`] and [`set_delay_by_hand`]. Reads are `GET /api/mic-settings`. Find it and
 //! Forget (#122, #200) use [`move_local_mic`] and [`forget_local_mic`].
 
 use axum::Json;
@@ -41,7 +41,8 @@ fn set_by_key(set_by: ThresholdSetBy) -> &'static str {
 /// Stores a Calibration run's results at `stage_output`, in one transaction.
 /// Only the Mics included are written; for each, the Mic delay and bleed
 /// level are replaced, and its Mic threshold too when the result has one
-/// (then marked set by Calibration). Every other value stays as it was.
+/// (then marked set by Calibration). A Mic delay set by hand is removed: the
+/// newest measurement wins. Every other value stays as it was.
 pub async fn store_calibration(
     db: Database,
     stage_output: String,
@@ -63,7 +64,8 @@ pub async fn store_calibration(
                      mic_delay_ms     = excluded.mic_delay_ms,
                      bleed_level_dbfs = excluded.bleed_level_dbfs,
                      threshold_dbfs   = coalesce(excluded.threshold_dbfs, threshold_dbfs),
-                     threshold_set_by = coalesce(excluded.threshold_set_by, threshold_set_by)",
+                     threshold_set_by = coalesce(excluded.threshold_set_by, threshold_set_by),
+                     hand_mic_delay_ms = NULL",
                 params![
                     kind,
                     id,
@@ -112,6 +114,28 @@ pub async fn set_threshold_by_hand(
     .await
 }
 
+/// Sets a Phone's Mic delay by hand at `stage_output`, or removes it
+/// (`None`). What Calibration stored stays, so removing it goes back to that.
+pub async fn set_delay_by_hand(
+    db: Database,
+    stage_output: String,
+    mic: MicKey,
+    mic_delay_ms: Option<f64>,
+) -> anyhow::Result<()> {
+    db.call(move |conn| {
+        let (kind, id) = key_parts(&mic);
+        conn.execute(
+            "INSERT INTO mic_settings (mic_kind, mic_id, stage_output, hand_mic_delay_ms)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (mic_kind, mic_id, stage_output) DO UPDATE SET
+                 hand_mic_delay_ms = excluded.hand_mic_delay_ms",
+            params![kind, id, stage_output, mic_delay_ms],
+        )?;
+        Ok(())
+    })
+    .await
+}
+
 /// Every Mic's values at `stage_output`; none for an output nothing was
 /// stored for.
 pub async fn at_stage_output(
@@ -121,7 +145,7 @@ pub async fn at_stage_output(
     db.call(move |conn| {
         let mut statement = conn.prepare(
             "SELECT mic_kind, mic_id, mic_delay_ms, bleed_level_dbfs,
-                    threshold_dbfs, threshold_set_by
+                    threshold_dbfs, threshold_set_by, hand_mic_delay_ms
              FROM mic_settings WHERE stage_output = ?1
              ORDER BY mic_kind, mic_id",
         )?;
@@ -160,6 +184,7 @@ pub async fn at_stage_output(
                 settings: StoredMicSettings {
                     calibration,
                     mic_threshold,
+                    hand_mic_delay_ms: row.get(6)?,
                 },
             })
         })?;
