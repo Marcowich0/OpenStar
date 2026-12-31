@@ -38,7 +38,9 @@ use std::sync::Arc;
 
 use openstar_protocol::bridge::{BridgeId, bridge_local_mic_id};
 use openstar_protocol::library::SongId;
-use openstar_protocol::mics::{LocalMic, LocalMicSource, MicKey, PartyLocalMic};
+use openstar_protocol::mics::{
+    LocalMic, LocalMicSource, MAX_HAND_MIC_DELAY_MS, MicKey, PartyLocalMic,
+};
 use openstar_protocol::profile::{Difficulty, NewProfile, Profile, ProfileEdit, ProfileId};
 use openstar_protocol::stage_options::StageOptionsChange;
 use openstar_protocol::volume::is_valid_volume;
@@ -933,8 +935,36 @@ impl LiveState {
                 phone_id,
                 reference_dbfs,
             }) => {
-                self.set_phone_mic_threshold(id, stage_output, phone_id, reference_dbfs)
-                    .await;
+                if self.may_set_phone_mic(id, &stage_output, &phone_id) {
+                    let stored = crate::mic_settings::set_threshold_by_hand(
+                        self.db.clone(),
+                        stage_output,
+                        MicKey::Phone {
+                            phone_id: phone_id.0,
+                        },
+                        reference_dbfs,
+                    );
+                    self.phone_mic_write(id, stored).await;
+                }
+            }
+            Ok(ClientMessage::SetPhoneMicDelay {
+                stage_output,
+                phone_id,
+                mic_delay_ms,
+            }) => {
+                if mic_delay_ms.is_some_and(|ms| !(0.0..=MAX_HAND_MIC_DELAY_MS).contains(&ms)) {
+                    self.reject(id, UserMessage::InvalidMessage);
+                } else if self.may_set_phone_mic(id, &stage_output, &phone_id) {
+                    let stored = crate::mic_settings::set_delay_by_hand(
+                        self.db.clone(),
+                        stage_output,
+                        MicKey::Phone {
+                            phone_id: phone_id.0,
+                        },
+                        mic_delay_ms,
+                    );
+                    self.phone_mic_write(id, stored).await;
+                }
             }
             Ok(ClientMessage::StoreCalibration {
                 stage_output,
@@ -1070,8 +1100,8 @@ impl LiveState {
                 let result = self.calibration_go(id);
                 self.refuse_on_error(id, result);
             }
-            Ok(ClientMessage::FinishCalibration { results }) => {
-                let result = self.finish_calibration(id, results).await;
+            Ok(ClientMessage::FinishCalibration { results, failures }) => {
+                let result = self.finish_calibration(id, results, failures).await;
                 self.refuse_on_error(id, result);
             }
             Ok(ClientMessage::CalibrateLocalMicNow { local_mic_id }) => {
@@ -1312,50 +1342,55 @@ impl LiveState {
         }
     }
 
-    /// Runs a Mic settings (or Local mic) write if `id` is the active Stage, then tells
-    /// every connection Mic settings changed. Anyone else is refused and
-    /// nothing is written.
-    /// A Phone's Mic threshold set by hand: from the active Stage for any
-    /// Phone, or from a Phone for its own at the Stage's current output.
-    async fn set_phone_mic_threshold(
+    /// Whether `id` may set a Phone's Mic threshold or Mic delay by hand: the
+    /// active Stage for any Phone, or a Phone for its own at the Stage's
+    /// current output. Refuses otherwise.
+    fn may_set_phone_mic(
         &mut self,
         id: ConnectionId,
-        stage_output: String,
-        phone_id: PhoneId,
-        reference_dbfs: f64,
-    ) {
-        if self.stage().connection != Some(id) {
-            if self.phones.get(&id) != Some(&phone_id) {
-                self.reject(id, UserMessage::NotTheStage);
-                return;
-            }
-            let current = self.stage().output.as_ref().map(|(o, _)| &o.stage_output);
-            if current != Some(&stage_output) {
-                self.reject(id, UserMessage::NoStage);
-                return;
-            }
+        stage_output: &str,
+        phone_id: &PhoneId,
+    ) -> bool {
+        if self.stage().connection == Some(id) {
+            return true;
         }
-        let mic = MicKey::Phone {
-            phone_id: phone_id.0,
-        };
-        match crate::mic_settings::set_threshold_by_hand(
-            self.db.clone(),
-            stage_output,
-            mic,
-            reference_dbfs,
-        )
-        .await
-        {
-            Ok(()) => self.hub.send_all(&ServerMessage::Changed {
-                topics: vec![ChangeTopic::MicSettings],
-            }),
+        if self.phones.get(&id) != Some(phone_id) {
+            self.reject(id, UserMessage::NotTheStage);
+            return false;
+        }
+        let current = self.stage().output.as_ref().map(|(o, _)| &o.stage_output);
+        if current.is_none_or(|current| current != stage_output) {
+            self.reject(id, UserMessage::NoStage);
+            return false;
+        }
+        true
+    }
+
+    /// Runs a Phone's hand setting that [`Self::may_set_phone_mic`] allowed,
+    /// then tells every connection Mic settings changed.
+    async fn phone_mic_write(
+        &mut self,
+        id: ConnectionId,
+        write: impl Future<Output = anyhow::Result<()>>,
+    ) {
+        match write.await {
+            Ok(()) => {
+                self.hub.send_all(&ServerMessage::Changed {
+                    topics: vec![ChangeTopic::MicSettings],
+                });
+                // A Mic delay set by hand may end a "Not calibrated".
+                self.refresh_calibrated().await;
+            }
             Err(error) => {
-                tracing::error!(?error, "storing a Phone's Mic threshold");
+                tracing::error!(?error, "storing a Phone's Mic setting");
                 self.reject(id, UserMessage::ServerError);
             }
         }
     }
 
+    /// Runs a Mic settings (or Local mic) write if `id` is the active Stage, then tells
+    /// every connection Mic settings changed. Anyone else is refused and
+    /// nothing is written.
     async fn mic_settings_write(
         &mut self,
         id: ConnectionId,
@@ -1443,7 +1478,10 @@ impl LiveState {
         };
         let calibrated: HashSet<MicKey> = stored
             .into_iter()
-            .filter(|entry| entry.settings.calibration.is_some())
+            .filter(|entry| {
+                // A Mic delay set by hand needs no measuring either.
+                entry.settings.calibration.is_some() || entry.settings.hand_mic_delay_ms.is_some()
+            })
             .map(|entry| entry.mic)
             .collect();
         if self.calibrated_mics.as_ref() == Some(&calibrated) {

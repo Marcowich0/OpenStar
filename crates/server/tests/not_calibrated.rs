@@ -337,6 +337,7 @@ async fn a_successful_run_clears_the_warning_and_a_seat_mic_can_be_ticked_on_ope
     stage
         .send(&ClientMessage::FinishCalibration {
             results: vec![success(phone_mic(2))],
+            failures: vec![],
         })
         .await;
     warns(&mut one, &[not_calibrated(member_one)]).await;

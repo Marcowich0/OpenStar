@@ -150,7 +150,7 @@ describe("the Phone page during a Calibration run", () => {
 describe("the tones' progress", () => {
   it("runs from 0 to 1 over the 8 tones and the listening after them", () => {
     // 8 tones 600 ms apart, the last 200 ms long, then 1.2 s more listening.
-    expect(TONES_RUN_MS).toBe(7 * 600 + 200 + 1200);
+    expect(TONES_RUN_MS).toBe(1500 + 7 * 1000 + 200 + 1400);
     expect(tonesProgress(0)).toBe(0);
     expect(tonesProgress(TONES_RUN_MS / 2)).toBeCloseTo(0.5);
     expect(tonesProgress(TONES_RUN_MS * 3)).toBe(1);

@@ -117,7 +117,7 @@ describe("the diagnostics snapshot", () => {
     expect(snapshot.rates.stageReceivedPerSecond).toBeNull();
     expect(snapshot.latency.captureToStageP50Ms).toBeNull();
     // The Phone's own Mic delay stands in.
-    expect(snapshot.latency.micDelayMs).toBe(100);
+    expect(snapshot.latency.micDelayMs).toBe(300);
   });
 
   it("is plain JSON", () => {

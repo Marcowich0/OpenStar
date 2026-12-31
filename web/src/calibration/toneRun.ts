@@ -21,15 +21,12 @@ export interface ToneRun {
   volume: number;
 }
 
-/** How far ahead of the context's time the first tone is scheduled, s. */
-const LEAD_SECONDS = 0.1;
-
 /** Each tone fades in and out over this long, s, so it starts and ends without a click. */
 const RAMP_SECONDS = 0.005;
 
 /**
  * The run's EBU R128 integrated loudness at amplitude 1, LUFS: 8 tones of
- * 200 ms at 440 Hz, 600 ms apart, with the 5 ms ramps. The Library's
+ * 200 ms at 440 Hz with the 5 ms ramps, 600 ms or 1000 ms apart alike. The Library's
  * ffmpeg `ebur128` command read the run rendered at 48 kHz with amplitude
  * −18 dB as −25.83 LUFS (`integratedLoudness`: −25.82). Loudness scales dB for dB with amplitude, so this sets the
  * amplitude for any target.
@@ -56,7 +53,7 @@ export function playToneRun(
   const volume = chain.volume;
   const durationSeconds = CALIBRATION.toneDurationMs / 1000;
   const spacingSeconds = CALIBRATION.toneOnsetSpacingMs / 1000;
-  const firstStart = context.currentTime + LEAD_SECONDS;
+  const firstStart = context.currentTime + CALIBRATION.leadMs / 1000;
 
   return new Promise<ToneRun>((resolve, reject) => {
     const toneOutputTimesMs: number[] = [];

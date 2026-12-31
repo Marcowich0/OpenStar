@@ -465,6 +465,9 @@ const MIGRATIONS: &[&str] = &[
     // only the recent ones. NULL while it waits or runs, and for the jobs
     // that ended before this.
     "ALTER TABLE jobs ADD COLUMN ended_ms INTEGER;",
+    // 35: a Phone's Mic delay set by hand, beside the calibrated one (whose
+    // bleed level it has not). It wins until a Calibration clears it.
+    "ALTER TABLE mic_settings ADD COLUMN hand_mic_delay_ms REAL;",
 ];
 
 /// The schema version this build migrates to.

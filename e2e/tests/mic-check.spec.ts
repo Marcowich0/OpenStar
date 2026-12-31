@@ -5,7 +5,8 @@ import { writeSungWav } from "../wav";
 // Check my mic: a Phone that is no seat's Mic turns its mic on from the
 // Stage tab, sees its level against its Mic threshold, and the Stage's Mics
 // screen meters it at the same time in the Phones group, where the line
-// moves with ←/→ and the Phone shows the hand setting. Back on the Phone
+// moves with ←/→ and the Phone shows the hand setting. Its Mic delay is set
+// by hand from either. Back on the Phone
 // turns its mic off again, and the Stage says so.
 
 test("Check my mic: a Phone's level and Mic threshold on the Phone and on the Stage's Mics screen", async ({
@@ -31,7 +32,8 @@ test("Check my mic: a Phone's level and Mic threshold on the Phone and on the St
   const slider = check.getByRole("slider", { name: /Mic threshold/ });
   await expect(slider).toBeEnabled();
   await expect(slider).toHaveValue("-30");
-  await expect(check.getByText("Default: not calibrated")).toBeVisible();
+  const threshold = check.getByTestId("threshold-meter");
+  await expect(threshold.getByText("Default: not calibrated")).toBeVisible();
 
   // The Stage meters this Phone while its mic is on.
   await openBackstage(stage, "Sound check");
@@ -50,7 +52,21 @@ test("Check my mic: a Phone's level and Mic threshold on the Phone and on the St
   await expect(line).toHaveAttribute("aria-valuenow", "-34");
   await expect(row.getByText("set by hand")).toBeVisible();
   await expect(slider).toHaveValue("-34");
-  await expect(check.getByText("Set by hand")).toBeVisible();
+  await expect(threshold.getByText("Set by hand")).toBeVisible();
+
+  // The Mic delay by hand, from the Stage and from the Phone.
+  const delay = check.getByRole("slider", { name: /Mic delay/ });
+  await expect(delay).toHaveValue("300");
+  const onStage = row.getByRole("group", { name: /^Mic delay/ });
+  await onStage.getByRole("button", { name: /^More/ }).click();
+  await expect(delay).toHaveValue("310");
+  await delay.fill("250");
+  await expect(onStage).toHaveAttribute("data-phone-delay", "250");
+  await stage.screenshot({ path: testInfo.outputPath("stage-delay.png") });
+  await delay.scrollIntoViewIfNeeded();
+  await phone.screenshot({ path: testInfo.outputPath("phone-delay.png") });
+  await check.getByRole("button", { name: "Undo hand setting" }).click();
+  await expect(onStage).toHaveAttribute("data-phone-delay", "300");
 
   // Back on the Phone turns its mic off; the Stage stops metering it.
   await check.getByRole("button", { name: "Back" }).click();

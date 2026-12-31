@@ -1,7 +1,7 @@
 // This Phone's own Mic settings at the Stage's current output: the Mic delay
 // and effective Mic threshold the Stage would score it with now (the same
 // `resolveMicSettings` the Stage uses), and setting the threshold by hand
-// from the Phone's own meter. The Stage output and the OpenStar volume come
+// or the Mic delay by hand from the Phone. The Stage output and the OpenStar volume come
 // with the server's `volume`; the stored values from `GET /api/mic-settings`,
 // refetched after every `micSettings` change notice.
 
@@ -15,10 +15,12 @@ import type { LiveStore } from "../../live/liveStore";
 import { useLive } from "../../live/useLive";
 import {
   resolveMicSettings,
+  withHandMicDelay,
   type MicSettings,
   type StoredMicSettings,
 } from "../../mics/micSettings";
 import {
+  handMicDelayMs,
   handReferenceDbfs,
   stageOutputMicSettingsQuery,
 } from "../../mics/micSettingsQuery";
@@ -38,23 +40,25 @@ export interface PhoneMicSettings extends MicSettings {
    * current volume: shown at once, sent once the slider rests.
    */
   setByHand: (effectiveDbfs: number) => void;
+  /**
+   * Sets this Phone's Mic delay by hand, shown at once and sent once the
+   * slider rests; `null` goes back to the calibrated or default one.
+   */
+  setDelayByHand: (micDelayMs: number | null) => void;
 }
 
 const selectOutput = (state: LiveState) => state.stageOutput;
 const selectVolume = (state: LiveState) => state.volume;
 
-/** `values` with this Phone's threshold set by hand to `referenceDbfs`. */
-export function withHandThreshold(
+/** `values` with this Phone's stored settings changed by `change`. */
+function withMine(
   values: StageOutputMicSettings,
   phoneId: PhoneId,
-  referenceDbfs: number,
+  change: (stored: StoredMicSettings) => StoredMicSettings,
 ): StageOutputMicSettings {
   const mine = (entry: StageOutputMicSettings["mics"][number]) =>
     entry.mic.kind === "phone" && entry.mic.phoneId === phoneId;
-  const settings: StoredMicSettings = {
-    ...values.mics.find(mine)?.settings,
-    micThreshold: { referenceDbfs, setBy: "hand" },
-  };
+  const settings = change(values.mics.find(mine)?.settings ?? {});
   return {
     ...values,
     mics: [
@@ -62,6 +66,18 @@ export function withHandThreshold(
       { mic: { kind: "phone", phoneId }, settings },
     ],
   };
+}
+
+/** `values` with this Phone's threshold set by hand to `referenceDbfs`. */
+export function withHandThreshold(
+  values: StageOutputMicSettings,
+  phoneId: PhoneId,
+  referenceDbfs: number,
+): StageOutputMicSettings {
+  return withMine(values, phoneId, (stored) => ({
+    ...stored,
+    micThreshold: { referenceDbfs, setBy: "hand" },
+  }));
 }
 
 export function usePhoneMicSettings(
@@ -80,13 +96,8 @@ export function usePhoneMicSettings(
   )?.settings;
   const resolved = resolveMicSettings({ kind: "phone", stored, volume });
 
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current !== null) clearTimeout(timer.current);
-    },
-    [],
-  );
+  const sendThreshold = useSendAtRest();
+  const sendDelay = useSendAtRest();
 
   return {
     ...resolved,
@@ -97,16 +108,51 @@ export function usePhoneMicSettings(
       queryClient.setQueryData(query.queryKey, (old) =>
         old ? withHandThreshold(old, phoneId, referenceDbfs) : old,
       );
-      if (timer.current !== null) clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        timer.current = null;
+      sendThreshold(() => {
         store.send({
           type: "setPhoneMicThreshold",
           stageOutput,
           phoneId,
           referenceDbfs,
         });
-      }, HAND_SETTING_SEND_AFTER_MS);
+      });
     },
+    setDelayByHand(ms) {
+      if (values === null || stageOutput === null) return;
+      const micDelayMs = ms === null ? null : handMicDelayMs(ms);
+      queryClient.setQueryData(query.queryKey, (old) =>
+        old
+          ? withMine(old, phoneId, (stored) =>
+              withHandMicDelay(stored, micDelayMs),
+            )
+          : old,
+      );
+      sendDelay(() => {
+        store.send({
+          type: "setPhoneMicDelay",
+          stageOutput,
+          phoneId,
+          micDelayMs,
+        });
+      });
+    },
+  };
+}
+
+/** Runs the newest `send` once none came for `HAND_SETTING_SEND_AFTER_MS`. */
+function useSendAtRest(): (send: () => void) => void {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
+  return (send) => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      send();
+    }, HAND_SETTING_SEND_AFTER_MS);
   };
 }

@@ -4,9 +4,9 @@
  * gathers the Pitch readings each Mic in the run sends meanwhile (a Phone's
  * or a Mic bridge's relayed, the Stage browser's own Local mics' from its
  * capture; window-centre stamps on the Stage's clock), runs the Calibration analysis
- * and reports only the successes with `finishCalibration`. The server stores
- * them against the Stage output in effect when the run started; every other
- * Mic in the run failed and keeps its values.
+ * and reports with `finishCalibration`. The server stores the successes
+ * against the Stage output in effect when the run started; every other Mic in
+ * the run failed, keeps its values and says why in its result row.
  */
 
 import type { LiveStore } from "../live/liveStore";
@@ -104,7 +104,7 @@ export async function runCalibrationTones({
     }
     if (signal.aborted) return;
     if (!run) {
-      store.send({ type: "finishCalibration", results: [] });
+      store.send({ type: "finishCalibration", results: [], failures: [] });
       return;
     }
     const outcomes = analyseCalibration({
@@ -120,6 +120,19 @@ export async function runCalibrationTones({
       results: outcomes.flatMap(({ mic, outcome }) =>
         outcome.result === "calibrated"
           ? [calibrationResult(mic, outcome)]
+          : [],
+      ),
+      failures: outcomes.flatMap(({ mic, outcome }) =>
+        outcome.result === "failed"
+          ? [
+              {
+                mic,
+                failure: {
+                  reason: outcome.reason,
+                  tonesHeard: outcome.tonesHeard,
+                },
+              },
+            ]
           : [],
       ),
     });

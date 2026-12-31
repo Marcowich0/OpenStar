@@ -54,7 +54,7 @@ function render(context: FakeToneContext): Float32Array {
 }
 
 describe("the Calibration tone run", () => {
-  it("is 8 sine tones of 200 ms at 440 Hz, starting 600 ms apart", () => {
+  it("is 8 sine tones of 200 ms at 440 Hz, starting 1000 ms apart", () => {
     const { context, chain } = setUp();
     void playToneRun(chain);
 
@@ -68,11 +68,11 @@ describe("the Calibration tone run", () => {
         9,
       );
       if (i > 0) {
-        expect((starts[i] ?? NaN) - (starts[i - 1] ?? NaN)).toBeCloseTo(0.6, 9);
+        expect((starts[i] ?? NaN) - (starts[i - 1] ?? NaN)).toBeCloseTo(1, 9);
       }
     }
-    // Scheduled ahead of the context's time, never in its past.
-    expect(starts[0]).toBeGreaterThan(3);
+    // The Mics get 1.5 s to settle before the first tone.
+    expect(starts[0]).toBeCloseTo(4.5, 9);
   });
 
   it("enters the chain after the Song gain and passes through the OpenStar volume", () => {
@@ -181,7 +181,7 @@ describe("the tone run's constants", () => {
           toneCount: 3,
           toneDurationMs: 150,
           toneFrequencyHz: 880,
-          toneOnsetSpacingMs: 1000,
+          toneOnsetSpacingMs: 700,
           toneLoudnessLufs: -24,
         },
       };
@@ -194,7 +194,7 @@ describe("the tone run's constants", () => {
     const [a, b] = context.oscillators;
     expect(a?.frequency.value).toBe(880);
     expect((a?.stopTime ?? NaN) - (a?.startTime ?? NaN)).toBeCloseTo(0.15, 9);
-    expect((b?.startTime ?? NaN) - (a?.startTime ?? NaN)).toBeCloseTo(1, 9);
+    expect((b?.startTime ?? NaN) - (a?.startTime ?? NaN)).toBeCloseTo(0.7, 9);
     // The level follows the target: 6 dB under the real run's tone.
     expect(
       (envelopeOf(a as FakeOscillator).gain.events[1]?.value ?? NaN) /

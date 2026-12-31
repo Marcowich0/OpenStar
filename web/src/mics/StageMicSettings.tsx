@@ -14,8 +14,9 @@ import type { LiveStore } from "../live/liveStore";
 import { useLive } from "../live/useLive";
 import { OPENSTAR_VOLUME } from "../playback/gain";
 import { useStageOutput } from "../stage/output/StageOutput";
-import { type ThresholdSource } from "./micSettings";
+import { type DelaySource, type ThresholdSource } from "./micSettings";
 import {
+  handMicDelayMs,
   handReferenceDbfs,
   stageOutputMicSettingsQuery,
 } from "./micSettingsQuery";
@@ -102,6 +103,10 @@ export interface MicThresholds {
    * whose hand setting goes to the server as `setPhoneMicThreshold`.
    */
   nudgeMic: (mic: MicKey, stepDb: number) => void;
+  /** The Mic delay Start would score a Mic with now, and what set it. */
+  delay: (mic: MicKey) => { ms: number; source: DelaySource };
+  /** Sets a Phone's Mic delay by hand; `null` removes the hand setting. */
+  setDelayByHand: (phoneId: string, micDelayMs: number | null) => void;
   /**
    * Whether a Stage output's stored values have loaded: until then a hand
    * setting has no output to be kept for, so the lines cannot be moved.
@@ -152,6 +157,21 @@ export function useMicThresholds(
   return {
     effectiveDbfs,
     source: (mic) => resolved(mic).thresholdSource,
+    delay: (mic) => {
+      const { micDelayMs, micDelaySource } = resolved(mic);
+      return { ms: micDelayMs, source: micDelaySource };
+    },
+    setDelayByHand: (phoneId, ms) => {
+      const micDelayMs = ms === null ? null : handMicDelayMs(ms);
+      const stageOutput = settings.setDelayByHand(phoneId, micDelayMs);
+      if (stageOutput === null) return;
+      store.send({
+        type: "setPhoneMicDelay",
+        stageOutput,
+        phoneId,
+        micDelayMs,
+      });
+    },
     ready: loaded !== null,
     setByHand,
     setByHandMic: setByHandFor,

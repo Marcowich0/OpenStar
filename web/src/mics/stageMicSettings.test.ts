@@ -11,13 +11,15 @@ describe("the Mic settings of the Stage's current output", () => {
     const settings = createStageMicSettings();
     expect(settings.storedFor(PHONE)).toBeUndefined();
     expect(seatMicSettings(PHONE, settings.storedFor(PHONE), 80)).toEqual({
-      micDelayMs: 100,
+      micDelayMs: 300,
+      micDelaySource: "default",
       effectiveThresholdDbfs: -30,
       calibrated: false,
       thresholdSource: "default",
     });
     expect(seatMicSettings(RED, settings.storedFor(RED), 80)).toEqual({
       micDelayMs: 0,
+      micDelaySource: "default",
       effectiveThresholdDbfs: -40,
       calibrated: false,
       thresholdSource: "default",
@@ -46,6 +48,7 @@ describe("the Mic settings of the Stage's current output", () => {
     expect(listener).toHaveBeenCalledTimes(1);
     expect(seatMicSettings(PHONE, settings.storedFor(PHONE), 80)).toEqual({
       micDelayMs: 240,
+      micDelaySource: "calibration",
       effectiveThresholdDbfs: -44,
       calibrated: true,
       thresholdSource: "calibration",

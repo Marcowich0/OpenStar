@@ -6,18 +6,27 @@ import {
   MIC_THRESHOLD,
   atReferenceVolume,
   resolveMicSettings,
+  withHandMicDelay,
   storedAtStageOutput,
   volumeLevelDb,
 } from "./micSettings";
-import type { MicSettings } from "./micSettings";
+import type { MicSettings, StoredMicSettings } from "./micSettings";
+
+/** No case here has a Mic delay set by hand. */
+const withDelaySource = <T extends { calibrated: boolean }>(expected: T) => ({
+  micDelaySource: expected.calibrated ? "calibration" : "default",
+  ...expected,
+});
 
 function expectSettings(
   actual: MicSettings,
-  expected: Omit<MicSettings, "thresholdSource"> & { thresholdSource: string },
+  expected: Omit<MicSettings, "thresholdSource" | "micDelaySource"> & {
+    thresholdSource: string;
+  },
 ) {
   const { effectiveThresholdDbfs, ...rest } = actual;
   const { effectiveThresholdDbfs: expectedDbfs, ...expectedRest } = expected;
-  expect(rest).toEqual(expectedRest);
+  expect(rest).toEqual(withDelaySource(expectedRest));
   expect(effectiveThresholdDbfs).toBeCloseTo(expectedDbfs, 3);
 }
 
@@ -64,7 +73,7 @@ describe("a Phone's Mic settings", () => {
       stored: undefined,
       volume: 80,
       expected: {
-        micDelayMs: 100,
+        micDelayMs: 300,
         effectiveThresholdDbfs: -30,
         calibrated: false,
         thresholdSource: "default",
@@ -75,7 +84,7 @@ describe("a Phone's Mic settings", () => {
       stored: undefined,
       volume: 40,
       expected: {
-        micDelayMs: 100,
+        micDelayMs: 300,
         effectiveThresholdDbfs: -42.0412,
         calibrated: false,
         thresholdSource: "default",
@@ -86,7 +95,7 @@ describe("a Phone's Mic settings", () => {
       stored: undefined,
       volume: 0,
       expected: {
-        micDelayMs: 100,
+        micDelayMs: 300,
         effectiveThresholdDbfs: -78.1648,
         calibrated: false,
         thresholdSource: "default",
@@ -98,7 +107,7 @@ describe("a Phone's Mic settings", () => {
       reportedInputDelayMs: 12,
       volume: 80,
       expected: {
-        micDelayMs: 100,
+        micDelayMs: 300,
         effectiveThresholdDbfs: -50,
         calibrated: false,
         thresholdSource: "hand",
@@ -109,7 +118,7 @@ describe("a Phone's Mic settings", () => {
       stored: { micThreshold: { referenceDbfs: -36, setBy: "hand" as const } },
       volume: 40,
       expected: {
-        micDelayMs: 100,
+        micDelayMs: 300,
         effectiveThresholdDbfs: -48.0412,
         calibrated: false,
         thresholdSource: "hand",
@@ -373,7 +382,7 @@ describe("Mic settings stored for several Stage outputs", () => {
       byOutput: phoneByOutput,
       stageOutput: "Bluetooth soundbar",
       expected: {
-        micDelayMs: 100,
+        micDelayMs: 300,
         effectiveThresholdDbfs: -30,
         calibrated: false,
         thresholdSource: "default",
@@ -421,7 +430,7 @@ describe("Mic settings stored for several Stage outputs", () => {
         reportedInputDelayMs: 7,
         volume: 80,
       });
-      expect(settings).toEqual(expected);
+      expect(settings).toEqual(withDelaySource(expected));
     },
   );
 });
@@ -437,7 +446,11 @@ describe("the Calibration and Mic threshold constants", () => {
   });
 
   it("hold the Phone default Mic delay", () => {
-    expect(MIC_DELAY).toEqual({ phoneDefaultMs: 100 });
+    expect(MIC_DELAY).toEqual({
+      phoneDefaultMs: 300,
+      handMaxMs: 1000,
+      handStepMs: 10,
+    });
   });
 
   it("hold the Calibration run and its acceptance rules", () => {
@@ -445,16 +458,47 @@ describe("the Calibration and Mic threshold constants", () => {
       toneCount: 8,
       toneDurationMs: 200,
       toneFrequencyHz: 440,
-      toneOnsetSpacingMs: 600,
+      leadMs: 1500,
+      toneOnsetSpacingMs: 1000,
       toneLoudnessLufs: -18,
-      readingWindowStartMs: -150,
-      readingWindowEndMs: 700,
+      readingWindowStartMs: -50,
+      readingWindowEndMs: 900,
       onsetSilenceMs: 200,
+      onsetLevelWindowMs: 150,
+      onsetLevelDropDb: 6,
       pitchToleranceCents: 50,
       minClarity: 0.8,
       minTonesHeard: 5,
+      maxDelayFromMedianMs: 75,
       maxDelayStandardDeviationMs: 25,
       bleedLevelPercentile: 95,
     });
+  });
+});
+
+describe("a Phone's Mic delay set by hand", () => {
+  const calibration = { micDelayMs: 104, bleedLevelDbfs: -38 };
+  const resolve = (stored: StoredMicSettings) =>
+    resolveMicSettings({ kind: "phone", stored, volume: 80 });
+
+  it("wins over the calibrated one and the default, and leaves the Mic threshold alone", () => {
+    expect(resolve({ handMicDelayMs: 0 })).toMatchObject({
+      micDelayMs: 0,
+      micDelaySource: "hand",
+      thresholdSource: "default",
+    });
+    expect(resolve({ calibration, handMicDelayMs: 320 })).toEqual({
+      micDelayMs: 320,
+      micDelaySource: "hand",
+      effectiveThresholdDbfs: -32,
+      calibrated: true,
+      thresholdSource: "calibration",
+    });
+  });
+
+  it("goes back to the calibrated one once removed", () => {
+    const set = withHandMicDelay({ calibration }, 320);
+    expect(set).toEqual({ calibration, handMicDelayMs: 320 });
+    expect(withHandMicDelay(set, null)).toEqual({ calibration });
   });
 });

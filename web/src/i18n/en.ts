@@ -121,6 +121,19 @@ export const en = {
   "micCheck.nextSong": "A new threshold counts from the next song.",
   "micCheck.hint":
     "Sing: the bar should pass the line. With the song playing and nobody singing, it should stay under it.",
+  "micDelay.label": "Mic delay",
+  "micDelay.ms": "{value, number} ms",
+  "micDelay.hint":
+    "How long after the Stage plays a sound this phone hears it. Calibrate mics measures it. If you sing in time but the notes land late on the Stage, raise it; if they land early, lower it.",
+  "micDelay.reset": "Undo hand setting",
+  "micDelay.resetOf": "Undo the Mic delay set by hand for {name}",
+  "micDelay.minus": "−",
+  "micDelay.plus": "+",
+  "micDelay.less": "Less Mic delay for {name}",
+  "micDelay.more": "More Mic delay for {name}",
+  "micDelay.of": "Mic delay of {name}",
+  "micDelay.nextSong": "A new Mic delay counts from the next song.",
+  "micDelay.notReady": "The Mic delay can be set once the Stage is open.",
   "micCheck.notReady": "The line can be moved once the Stage is open.",
   // Check my mic, on the Stage tab: the same check at any time.
   "micCheck.open": "Check my mic",
@@ -633,6 +646,12 @@ export const en = {
   "calibration.success": "{name} · {ms, number} ms ✓",
   "calibration.failed":
     "{name} couldn't hear the Stage: move closer or turn the sound up",
+  "calibration.failed.noReadings":
+    "Nothing arrived from {name}'s mic: keep the phone awake with OpenStar open, and try again",
+  "calibration.failed.tooFewTones":
+    "{name} heard {heard, number} of {count, number} beeps: move closer or turn the sound up",
+  "calibration.failed.delaysTooSpread":
+    "{name} heard the beeps at uneven times: hold still, stay quiet and try again",
   "calibration.aPhone": "A Phone",
   // "Calibrate this mic now" on the Mics screen (#210).
   "mics.calibrateOffer":

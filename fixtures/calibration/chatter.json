@@ -113,7 +113,7 @@
     },
     {
       "name": "clean with chatter",
-      "comment": "The clean Mic plus -20 dBFS chatter: before each tone's onset, readings 60 cents sharp, 55 cents sharp an octave up, at clarity 0.79 and without a pitch; 330 ms after the onset, an on-pitch reading that is not the tone's first; on pitch but outside every tone's window (151 and 400 ms before the first tone, 701 and 900 ms after the last). None of them is during the tones once the Mic delay is subtracted.",
+      "comment": "The clean Mic plus -20 dBFS chatter: before each tone's onset, readings 60 cents sharp, 55 cents sharp an octave up, at clarity 0.79 and without a pitch; 330 ms after the onset, an on-pitch reading that is not the tone's first; on pitch but outside every tone's window (151 and 400 ms before the first tone, 701 ms after the last tone, inside its window but never its first, and 900 ms after it). None of them is during the tones once the Mic delay is subtracted.",
       "readings": [
         [600, 69, 0.95, -20],
         [849, 69, 0.95, -20],

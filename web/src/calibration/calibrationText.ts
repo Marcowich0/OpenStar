@@ -8,6 +8,7 @@ import type { PartySnapshot } from "../generated/PartySnapshot";
 import type { Profile } from "../generated/Profile";
 import { t } from "../i18n/t";
 import { localMicName } from "../mics/localMics";
+import { CALIBRATION } from "../mics/micSettings";
 import { memberLook } from "../phone/memberLook";
 
 /** A Mic's name on its row: a Phone's Party member's name. */
@@ -32,10 +33,25 @@ export function calibrationResultText(
   entry: CalibrationMic,
   name: string,
 ): string {
-  return entry.outcome?.result === "calibrated"
-    ? t("calibration.success", {
+  const { outcome } = entry;
+  if (outcome?.result === "calibrated")
+    return t("calibration.success", {
+      name,
+      ms: Math.round(outcome.micDelayMs),
+    });
+  const failure = outcome?.failure;
+  switch (failure?.reason) {
+    case "noReadings":
+      return t("calibration.failed.noReadings", { name });
+    case "tooFewTones":
+      return t("calibration.failed.tooFewTones", {
         name,
-        ms: Math.round(entry.outcome.micDelayMs),
-      })
-    : t("calibration.failed", { name });
+        heard: failure.tonesHeard,
+        count: CALIBRATION.toneCount,
+      });
+    case "delaysTooSpread":
+      return t("calibration.failed.delaysTooSpread", { name });
+    case undefined:
+      return t("calibration.failed", { name });
+  }
 }

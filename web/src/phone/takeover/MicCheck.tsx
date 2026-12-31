@@ -7,6 +7,9 @@
 // should push the bar past the line; the Song alone, with nobody singing,
 // should stay under it.
 //
+// `MicDelaySetting`: this Phone's Mic delay, with a slider that sets it by
+// hand.
+//
 // `MicDiagnostics`: behind a toggle, everything needed to tell why a Phone
 // misses singing or lags: the level against the threshold, the share of the
 // last two seconds' readings that were gated, unvoiced or voiced, the pitch
@@ -19,7 +22,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { t, type MessageKey } from "../../i18n/t";
-import type { ThresholdSource } from "../../mics/micSettings";
+import { MIC_DELAY, type ThresholdSource } from "../../mics/micSettings";
 import { METER_RANGE_DBFS } from "../../mics/micSettingsQuery";
 import {
   MIC_PROCESSINGS,
@@ -140,6 +143,67 @@ export function ThresholdMeter({
         )}
       </label>
       <p className="text-sm text-white/80">{t("micCheck.hint")}</p>
+    </div>
+  );
+}
+
+/**
+ * This Phone's Mic delay, set by hand: a slider and what set it, with the
+ * way back to the calibrated or default one. It needs no open mic.
+ */
+export function MicDelaySetting({
+  settings,
+  started,
+}: {
+  settings: PhoneMicSettings;
+  /** A Song is playing: a new Mic delay counts from the next one. */
+  started: boolean;
+}) {
+  const shown = Math.round(settings.micDelayMs);
+  return (
+    <div className="flex w-full flex-col gap-2" data-testid="mic-delay">
+      <label className="flex flex-col gap-1 text-left">
+        <span className="flex justify-between text-base font-semibold">
+          <span>{t("micDelay.label")}</span>
+          <span className="tabular-nums">
+            {t("micDelay.ms", { value: shown })}
+          </span>
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={MIC_DELAY.handMaxMs}
+          step={MIC_DELAY.handStepMs}
+          value={shown}
+          disabled={!settings.ready}
+          aria-valuetext={t("micDelay.ms", { value: shown })}
+          onChange={(event) => {
+            settings.setDelayByHand(Number(event.currentTarget.value));
+          }}
+          className="w-full accent-current disabled:opacity-45"
+        />
+        <span className="text-sm opacity-80">
+          {t(SOURCE_TEXT[settings.micDelaySource])}
+        </span>
+        {!settings.ready && (
+          <span className="text-sm opacity-80">{t("micDelay.notReady")}</span>
+        )}
+        {started && (
+          <span className="text-sm opacity-80">{t("micDelay.nextSong")}</span>
+        )}
+      </label>
+      {settings.micDelaySource === "hand" && (
+        <button
+          type="button"
+          onClick={() => {
+            settings.setDelayByHand(null);
+          }}
+          className="min-h-11 cursor-pointer self-start rounded-full text-base font-semibold underline outline-none focus-visible:outline-4 focus-visible:outline-yellow"
+        >
+          {t("micDelay.reset")}
+        </button>
+      )}
+      <p className="text-left text-sm opacity-80">{t("micDelay.hint")}</p>
     </div>
   );
 }

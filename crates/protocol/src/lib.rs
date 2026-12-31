@@ -141,6 +141,16 @@ pub enum ClientMessage {
         phone_id: PhoneId,
         reference_dbfs: f64,
     },
+    /// Sets a Phone's Mic delay by hand at `stage_output`, in milliseconds
+    /// (0 to [`mics::MAX_HAND_MIC_DELAY_MS`], else refused with
+    /// [`UserMessage::InvalidMessage`]), or with `None` goes back to the
+    /// calibrated or default one. The next Calibration replaces it. Accepted
+    /// from, and refused like, [`ClientMessage::SetPhoneMicThreshold`].
+    SetPhoneMicDelay {
+        stage_output: String,
+        phone_id: PhoneId,
+        mic_delay_ms: Option<f64>,
+    },
     /// A Phone's mic diagnostics ask what the Stage receives from it, about
     /// once a second while they are open: relayed to the current Stage as
     /// [`ServerMessage::MicReportRequest`] (dropped while there is none).
@@ -293,10 +303,13 @@ pub enum ClientMessage {
     CalibrationGo,
     /// Stage only: the analysis after the tones. `results` (successes) are
     /// stored against the Stage output of [`ClientMessage::StartCalibration`];
-    /// every other Mic in the run failed and keeps its values. Refused with
+    /// every other Mic in the run failed and keeps its values, and
+    /// `failures` says why. Refused with
     /// [`UserMessage::CalibrationNotRunning`] unless the tones play.
     FinishCalibration {
         results: Vec<mics::CalibrationResult>,
+        #[serde(default)]
+        failures: Vec<mics::FailedCalibration>,
     },
     /// "Calibrate this mic now" (#210), offered when a Local mic is switched
     /// on: the normal run with that Local mic as the only chosen Mic, past

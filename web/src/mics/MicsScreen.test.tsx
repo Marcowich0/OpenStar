@@ -1206,6 +1206,36 @@ describe("the Phones group", () => {
     ]);
     expect(within(rowOf("Jonas")).getByText("set by hand")).toBeVisible();
   });
+
+  it("sets a Phone's Mic delay by hand with − and +, and undoes it", () => {
+    setup({ members, phones });
+    act(() => {
+      stageMicSettings().set({ stageOutput: "Speakers", mics: [] });
+    });
+    openMicsScreen();
+    const delay = within(rowOf("Jonas")).getByRole("group", {
+      name: "Mic delay of Jonas's phone",
+    });
+    expect(delay).toHaveTextContent("300 ms");
+    fireEvent.click(within(delay).getByRole("button", { name: /^More/ }));
+    expect(delay).toHaveTextContent("310 ms");
+    fireEvent.click(within(delay).getByRole("button", { name: /^Less/ }));
+    fireEvent.click(within(delay).getByRole("button", { name: /^Less/ }));
+    expect(delay).toHaveTextContent("290 ms");
+    expect(within(delay).getByText("set by hand")).toBeVisible();
+    fireEvent.click(within(delay).getByRole("button", { name: /^Undo/ }));
+    expect(delay).toHaveTextContent("300 ms");
+    expect(
+      sent.flatMap((m) => (m.type === "setPhoneMicDelay" ? [m] : [])),
+    ).toEqual(
+      [310, 300, 290, null].map((micDelayMs) => ({
+        type: "setPhoneMicDelay",
+        stageOutput: "Speakers",
+        phoneId: "jonas-phone",
+        micDelayMs,
+      })),
+    );
+  });
 });
 
 function press(key: string) {
